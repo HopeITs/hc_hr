@@ -48,6 +48,9 @@ select2();
 // The single-page composer behind both creating and editing a contract.
 import './contract-composer.js';
 
+// Org chart canvas: tidy-tree layout + pan/zoom (x-data="orgChart").
+import './org-chart/chart.js';
+
 // Context-aware "Take a tour" walkthrough; steps live in config/tours.php.
 import './product-tour.js';
 
