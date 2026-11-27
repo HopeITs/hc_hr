@@ -112,6 +112,9 @@
                                     · <bdi>{{ $row['leave_type'] }}</bdi>
                                     · <bdi dir="ltr">{{ $row['type'] === 'hour' ? $row['start_at']?->format('d-m-Y H:i').'–'.$row['end_at']?->format('H:i') : $row['start_at']?->format('d-m-Y').($row['end_at'] && ! $row['start_at']->isSameDay($row['end_at']) ? ' – '.$row['end_at']->format('d-m-Y') : '') }}</bdi>
                                     · <bdi>{{ $row['duration'] }}</bdi>
+                                    @if ($row['exceptional'] ?? false)
+                                        <x-tag class="ms-1" variant="act" data-testid="exceptional-tag">{{ __('leaves.exceptional-december') }}</x-tag>
+                                    @endif
                                 @elseif ($row['action'] !== 'journey')
                                     · <bdi>{{ $row['item'] }}</bdi>
                                 @endif

@@ -49,6 +49,7 @@ return [
 
     // Separator between the start and end of a period ("from → to").
     'range-separator' => '→',
+    'exceptional-december' => 'Exceptional December leave',
 
     // Counted durations. Always pass the number as :count.
     'duration' => [

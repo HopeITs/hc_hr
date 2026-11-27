@@ -286,6 +286,10 @@ class AllLeaveRequestTable extends LivewireTable
                 ->searchable(),
             SelectColumn::make(trans_choice('general.leave-type', 1), 'leaveBalance.leaveType.'.transColumn('name'))
                 ->options(LeaveType::query()->pluck(transColumn('name'), transColumn('name'))->toArray())
+                // Exceptional December leave is tagged where the manager decides it (T1).
+                ->displayUsing(fn ($v, Model $m) => e($v).($m->is_exceptional
+                    ? ' '.Blade::render('<x-tag class="ms-1" variant="act">{{ $label }}</x-tag>', ['label' => __('leaves.exceptional-december')])
+                    : ''))
                 ->sortable()
                 ->searchable(),
             SelectColumn::make(trans_choice('general.type', 1), 'type')
