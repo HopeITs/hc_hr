@@ -249,8 +249,8 @@ class PublicCareerController extends Controller
 
     private function setLocale(Request $request): string
     {
-        $locale = (string) ($request->input('locale') ?: $request->query('lang', 'en'));
-        $locale = in_array($locale, ['en', 'ar'], true) ? $locale : 'en';
+        $locale = (string) ($request->input('locale') ?: $request->query('lang', 'ar'));
+        $locale = in_array($locale, ['en', 'ar'], true) ? $locale : 'ar';
         app()->setLocale($locale);
 
         return $locale;

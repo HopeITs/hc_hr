@@ -26,6 +26,8 @@ class Editor extends Component
 
     public string $program = '';
 
+    public string $programAr = '';
+
     /** @var array<int, string> */
     public array $cityOptions = [];
 
@@ -152,6 +154,11 @@ class Editor extends Component
         $this->infoToast($this->notice);
     }
 
+    public function updatedProgram(): void
+    {
+        $this->programAr = '';
+    }
+
     public function updated(): void
     {
         if (! $this->hasConflict) {
@@ -159,9 +166,10 @@ class Editor extends Component
         }
     }
 
-    public function render()
+    public function render(RecruitmentJobPostService $service)
     {
         return view('livewire.recruitment.job-posts.editor', [
+            'context' => $service->announcementContext($this->campaign, ['city' => $this->city, 'program' => $this->program, 'program_ar' => $this->programAr]),
             'nextStep' => $this->justPublished ? $this->nextStep() : null,
         ]);
     }
@@ -190,13 +198,14 @@ class Editor extends Component
     {
         $validated = $this->validate([
             'city' => ['required', 'string', 'max:80'], 'program' => ['required', 'string', 'max:100'],
+            'programAr' => ['nullable', 'string', 'max:100'],
             'jobTitle' => ['required', 'string', 'max:120'],
             'bodyEn' => ['nullable', 'string', 'max:10000'],
             'bodyAr' => ['nullable', 'string', 'max:10000'],
         ]);
 
         return [
-            'city' => $validated['city'], 'program' => $validated['program'], 'job_title' => $validated['jobTitle'],
+            'city' => $validated['city'], 'program' => $validated['program'], 'program_ar' => $validated['programAr'] ?? '', 'job_title' => $validated['jobTitle'],
             // The bilingual headings are part of the public snapshot, but
             // they are a fixed Hope Center format rather than a second pair
             // of fields HR needs to maintain.
@@ -211,6 +220,7 @@ class Editor extends Component
     {
         $this->city = $values['city'];
         $this->program = $values['program'];
+        $this->programAr = $values['program_ar'] ?? '';
         $this->jobTitle = $values['job_title'];
         $this->titleEn = $values['title_en'];
         $this->titleAr = $values['title_ar'];
@@ -251,7 +261,7 @@ class Editor extends Component
         $payload = $version->public_payload_json;
 
         return [
-            'city' => (string) ($payload['city'] ?? ''), 'program' => (string) ($payload['program'] ?? ''),
+            'city' => (string) ($payload['city'] ?? ''), 'program' => (string) ($payload['program'] ?? ''), 'program_ar' => (string) ($payload['program_ar'] ?? ''),
             'job_title' => (string) ($payload['job_title'] ?? ''), 'title_en' => (string) $version->title_en,
             'title_ar' => (string) $version->title_ar, 'body_en' => (string) $version->body_en, 'body_ar' => (string) $version->body_ar,
         ];

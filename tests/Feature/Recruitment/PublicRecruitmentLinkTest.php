@@ -155,10 +155,14 @@ class PublicRecruitmentLinkTest extends TestCase
         ]);
         $form->forceFill(['current_version_id' => $newFormVersion->id])->save();
 
+        $this->get(route('careers.show', ['token' => $result['token'], 'lang' => 'en']))
+            ->assertOk()->assertSee('lang="en" dir="ltr"', false)->assertSee("We're Hiring — IT Specialist");
+
         $response = $this->get(route('careers.show', $result['token']));
 
         $response->assertOk()
-            ->assertSee("We're Hiring — IT Specialist")
+            ->assertSee('lang="ar" dir="rtl"', false)
+            ->assertSee('مطلوب متطوع — اختصاصي تقنية معلومات')
             ->assertDontSee('New internal title')
             ->assertDontSee($request->request_number)
             ->assertDontSee('campaign_id')
@@ -196,6 +200,8 @@ class PublicRecruitmentLinkTest extends TestCase
             ->assertSee('assets/recruitment/hope-center/logo.svg', false)
             ->assertSee('data-recruitment-wizard', false)
             ->assertSee('data-wizard-step', false)
+            ->assertSee('name="answers[vacancy_city]" value="homs"', false)
+            ->assertDontSee('value="aleppo"', false)
             ->assertSee('data-wizard-next', false)
             ->assertSee('name="answers[first_name_ar]"', false)
             ->assertSee('name="answers[mother_name_en]"', false)
@@ -627,9 +633,9 @@ class PublicRecruitmentLinkTest extends TestCase
         Livewire::actingAs($hr)
             ->test(Manager::class, ['campaign' => $campaign])
             ->set('customExpiry', true)
-            ->set('customExpiry', true)
             ->set('expiresAt', now()->addDays(5)->format('Y-m-d\TH:i'))
             ->assertSee('id="public-link-expiry" type="date"', false)
+            ->assertSee(__('recruitment.public_link.earlier_date', ['date' => $campaign->ends_at->translatedFormat('j M Y')]))
             ->assertDontSee('datetime-local', false)
             ->call('generate')
             ->assertSet('notice', __('recruitment.public_link.generated'))
@@ -666,6 +672,49 @@ class PublicRecruitmentLinkTest extends TestCase
         $link = $campaign->publicLinks()->where('status', PublicRecruitmentLink::STATUS_ACTIVE)->sole();
         $this->assertTrue($link->expires_at->equalTo($end));
         $this->assertTrue($campaign->fresh()->isInvitationOnly());
+
+        $hr->roles()->wherePivot('is_active', true)->firstOrFail()
+            ->givePermissionTo(Permission::findOrCreate('recruitment-campaigns.manage', 'web'));
+        app(HiringCampaignService::class)->setWindow($hr, $campaign, ['ends_at' => null]);
+        $this->assertNull($link->fresh()->expires_at);
+    }
+
+    public function test_hr_can_remove_a_legacy_expiry_without_replacing_the_shared_address(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $campaign->update(['ends_at' => null]);
+        $result = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(30));
+        $link = $result['link'];
+
+        $this->travel(31)->days();
+        $this->get($result['url'])->assertNotFound();
+
+        Livewire::actingAs($hr)
+            ->test(Manager::class, ['campaign' => $campaign])
+            ->assertSee(__('recruitment.public_link.follow_campaign_end'))
+            ->call('followCampaignEnd', $link->id)
+            ->assertDispatched('campaign-status-changed')
+            ->assertSee(__('recruitment-campaign.no_end_date'))
+            ->assertDontSee(__('recruitment.public_link.follow_campaign_end'));
+
+        $updated = $campaign->publicLinks()->sole();
+        $this->assertTrue($updated->is($link));
+        $this->assertNull($updated->expires_at);
+        $this->assertTrue($updated->follows_campaign_end);
+        $this->assertSame($link->token_hash, $updated->token_hash);
+        $this->assertSame($link->url_encrypted, $updated->url_encrypted);
+        $this->get($result['url'])->assertOk()->assertSee('data-recruitment-wizard', false);
+    }
+
+    public function test_a_campaign_without_a_deadline_keeps_its_default_link_open(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $campaign->update(['ends_at' => null]);
+        $link = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr);
+        $this->assertNull($link['link']->expires_at);
+
+        $this->travel(40)->days();
+        $this->get($link['url'])->assertOk()->assertSee('data-recruitment-wizard', false);
     }
 
     /** The encrypted stored address remains recoverable after the session is cleared. */
@@ -776,7 +825,7 @@ class PublicRecruitmentLinkTest extends TestCase
             ->assertOk()
             ->assertSee('data-internal-state="ready"', false)
             ->assertSee(__('careers.internal.applying_as'))
-            ->assertSee('Rami Haddad')
+            ->assertSee('رامي حداد')
             ->assertSee('data-recruitment-wizard', false)
             // The names come from the record one by one (InternalRecruitmentApplicantService::prefill).
             ->assertSee('value="Rami"', false)
@@ -1265,6 +1314,8 @@ class PublicRecruitmentLinkTest extends TestCase
         $employee = $this->makeEmployee($city, 'rami-'.uniqid(), [
             'first_name_en' => 'Rami',
             'last_name_en' => 'Haddad',
+            'first_name_ar' => 'رامي',
+            'last_name_ar' => 'حداد',
             'personal_phone' => '+963 944 000 111',
             'dob' => '1994-05-12',
         ]);

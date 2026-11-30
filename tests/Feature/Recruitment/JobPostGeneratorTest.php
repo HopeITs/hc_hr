@@ -120,6 +120,31 @@ class JobPostGeneratorTest extends TestCase
         $this->assertSame(2, JobPostVersion::query()->where('status', 'published')->count());
     }
 
+    public function test_public_job_details_stay_with_the_published_version(): void
+    {
+        [$campaign, $hr, , $detail] = $this->makeCampaign();
+        $detail->update(['volunteer_period_start_date' => '2027-01-01', 'volunteer_period_end_date' => '2027-01-31',
+            'main_duties' => null, 'weekly_hours' => 20]);
+        $campaign->vacancy->position->update(['responsibilities' => 'Teach engineering']);
+        $campaign->update(['ends_at' => '2026-12-31']);
+        $service = app(RecruitmentJobPostService::class);
+        $state = $service->openEditor($campaign->fresh(), $hr);
+        $published = $service->publish($state['job_post'], [...$state['values'], 'program_ar' => 'مشروع التعليم'], $hr);
+        $detail->update(['main_duties' => 'Changed after publication', 'weekly_hours' => 35]);
+        $campaign->update(['ends_at' => null]);
+
+        $context = $service->publicSnapshot($campaign->fresh(), $published->id)['context'];
+        $this->assertSame('Teach engineering', $context['responsibilities']['en']);
+        $this->assertSame('شهادة في تكنولوجيا المعلومات أو مجال ذي صلة.', $context['qualifications']['ar']);
+        $this->assertSame('2027-01-01', $context['period_start']);
+        $this->assertSame('2027-01-31', $context['period_end']);
+        $this->assertSame(31, $context['duration_days']);
+        $this->assertSame(20, $context['weekly_hours']);
+        $this->assertSame('2026-12-31', $context['deadline']);
+        $this->assertSame('حمص', $context['city_name']['ar']);
+        $this->assertSame('مشروع التعليم', $context['program_name']['ar']);
+    }
+
     public function test_the_livewire_editor_is_available_only_to_hr_inside_the_request_scope(): void
     {
         [$campaign, $hr] = $this->makeCampaign();
