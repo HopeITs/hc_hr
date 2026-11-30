@@ -22,6 +22,8 @@ class Position extends Model
         'exist_emp' => 'integer',
         'is_active' => 'boolean',
         'is_critical' => 'boolean',
+        // Ids of the electronics items its holders are asked for at onboarding; null = all of them.
+        'onboarding_electronics' => 'array',
     ];
 
     // --------------------------------------------

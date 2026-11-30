@@ -4,11 +4,11 @@ namespace App\Livewire\Recruitment\Offers;
 
 use App\Enums\SalaryPer;
 use App\Livewire\Concerns\WithFeedback;
-use App\Models\ChecklistItem;
 use App\Models\RecruitmentHiringConversion;
 use App\Models\RecruitmentJobOffer;
 use App\Services\EmployeeActivation;
 use App\Services\OnboardingChecklist;
+use App\Services\OnboardingDeliveries;
 use App\Services\RecruitmentHiringConversionService as Conversions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -53,7 +53,14 @@ class Convert extends Component
 
     public string $sessionDuration = '';
 
-    public function mount(int $offerId, Conversions $conversions): void
+    /**
+     * @var list<string> the electronics items IT will be asked for (a new
+     *                   employee): the position's list, which HR may change
+     *                   for this one person
+     */
+    public array $electronics = [];
+
+    public function mount(int $offerId, Conversions $conversions, OnboardingDeliveries $deliveries): void
     {
         $this->offerId = $offerId;
         $conversion = $this->resolveConversion();
@@ -65,6 +72,7 @@ class Convert extends Component
         Gate::authorize('convert', $conversion);
 
         $this->employee = $conversions->prefill($conversion);
+        $this->electronics = array_map('strval', $deliveries->electronicsFor($conversion->jobOffer?->position));
 
         // A member of staff who signed in to apply is that employee: linking
         // is preselected. No other match is ever preselected.
@@ -119,6 +127,9 @@ class Convert extends Component
                 'employee' => $this->employee,
                 'confirmNotDuplicate' => $this->confirmNotDuplicate,
                 'sessionDuration' => $this->sessionDuration,
+                // Linking keeps the position's list: whether a journey starts
+                // at all depends on the contracts the employee already has.
+                ...($this->mode === Conversions::MODE_CREATE ? ['electronics' => $this->electronics] : []),
             ]);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $field => $messages) {
@@ -211,9 +222,8 @@ class Convert extends Component
             'onboarding' => $converted ? app(OnboardingChecklist::class)->for($conversion, auth()->user()) : [],
             'canCreateLoginAccount' => $converted && $conversion->employee !== null
                 && (auth()->user()?->activeRoleIs('HR') ?? false) && Gate::allows('update', $conversion->employee),
-            // Every new employee's onboarding asks IT for these (OnboardingDeliveries).
-            'electronics' => $converted ? collect() : ChecklistItem::query()
-                ->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->orderBy('id')->pluck('name'),
+            // A new employee's onboarding asks IT for the ones ticked (OnboardingDeliveries).
+            'electronicsItems' => $converted ? collect() : app(OnboardingDeliveries::class)->electronicsItems(),
             'needsSessionDuration' => (int) $conversion->jobOfferVersion?->salary_per === SalaryPer::Session,
         ]);
     }

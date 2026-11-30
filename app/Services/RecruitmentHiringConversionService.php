@@ -289,7 +289,8 @@ class RecruitmentHiringConversionService
      * @param  array<string, mixed>  $input  mode ('create' | 'link'); employeeId (link);
      *                                       employee (create: the form, see prefill());
      *                                       confirmNotDuplicate (create, when someone matched);
-     *                                       sessionDuration (when the pay is per session)
+     *                                       sessionDuration (when the pay is per session);
+     *                                       electronics (item ids IT is asked for; absent = the position's list)
      */
     public function convert(User $actor, Conversion $conversion, array $input): Conversion
     {
@@ -303,6 +304,7 @@ class RecruitmentHiringConversionService
         $person = (array) ($input['employee'] ?? []);
         $employee = $mode === self::MODE_CREATE ? $this->validateEmployee($person) : null;
         $sessionDuration = filter_var($input['sessionDuration'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        $electronics = array_key_exists('electronics', $input) ? array_values((array) $input['electronics']) : null;
 
         try {
             return DB::transaction(fn (): Conversion => $this->run(
@@ -314,6 +316,7 @@ class RecruitmentHiringConversionService
                 $this->normalizeNationalNumber($person['nationalNumber'] ?? null),
                 (bool) ($input['confirmNotDuplicate'] ?? false),
                 $sessionDuration,
+                $electronics,
             ));
         } catch (HiringConversionBlocked $blocked) {
             $this->recordFailure($actor, $conversion, $blocked->reason);
@@ -365,6 +368,7 @@ class RecruitmentHiringConversionService
         ?string $nationalNumber,
         bool $confirmNotDuplicate,
         ?int $sessionDuration,
+        ?array $electronics = null,
     ): Conversion {
         $applicationId = Offer::query()->whereKey($conversion->job_offer_id)->value('application_id');
         $application = RecruitmentApplication::query()->whereKey($applicationId)->lockForUpdate()->firstOrFail();
@@ -408,7 +412,7 @@ class RecruitmentHiringConversionService
         $contract = new Contract($this->contractAttributes($employee, $offer, $version, $sessionDuration));
         $contract->save();
         $this->leaveBalances->create($contract);
-        $this->onboarding->startForContract($employee, $contract);
+        $this->onboarding->startForContract($employee, $contract, $electronics);
 
         [$vacancyStatus, $campaignsClosed, $campaignsLeftOpen] = $this->fillSeat($actor, $vacancy);
 

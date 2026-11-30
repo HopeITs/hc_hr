@@ -1074,7 +1074,7 @@ return [
      */
     'conversions' => [
         'electronics_title' => 'IT will be asked to hand over',
-        'electronics_hint' => 'Every new employee gets these on the onboarding journey. An item they do not need can be closed by IT with a note.',
+        'electronics_hint' => 'Ticked from the position list. Untick what this person does not need: only the ticked items go to IT on the onboarding journey.',
         'title' => 'Hire the candidate',
         'hint' => 'Creates the employee and the contract in the HR system from the accepted offer, in one step: all of it is saved, or none of it. A hire is made once.',
         'open' => 'Hire: create employee and contract',
