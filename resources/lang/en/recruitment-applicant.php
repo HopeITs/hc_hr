@@ -911,6 +911,14 @@ return [
      * internal; nothing here is sent to the candidate by the system.
      */
     'offers' => [
+        'from_request_hint' => 'Filled in from the approved recruitment request. A term you change is marked; it is allowed and recorded.',
+        'approved_value' => 'Approved request: :value',
+        'letter' => 'Offer letter (PDF)',
+        'letter_hint' => 'The sent terms, to print and hand to the candidate. Nothing is emailed.',
+        'letter_failed' => 'The offer letter could not be made. Try again in a minute.',
+        'seat_held' => 'This seat is held by this offer until the hire.',
+        'differs_from_request' => 'Differs from the approved request',
+        'service_is_freelance' => 'A service contract is freelance work: it allows no other work type.',
         // Under the list title (quick fix 7): where offers come from and what follows acceptance.
         'intro' => 'An offer is made from the applicant\'s page after the interviews. Once it is accepted, open the offer and convert it to an employee: that creates the employee record and the contract.',
         'title' => 'Job offers',
