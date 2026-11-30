@@ -453,6 +453,7 @@ return [
         ],
         'default_minimum' => 'الحد الأدنى في قواعد المطابقة',
         'levels' => [
+            'secondary_school' => 'ثانوي',
             'institute' => 'معهد', 'university' => 'جامعة',
             'master' => 'ماجستير', 'doctorate' => 'دكتوراه',
         ],

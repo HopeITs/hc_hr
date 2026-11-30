@@ -45,11 +45,10 @@ class PublicRecruitmentLinkService
         $expiresAt = match (true) {
             $expiresAt instanceof CarbonInterface => CarbonImmutable::instance($expiresAt)->endOfDay(),
             filled($expiresAt) => CarbonImmutable::parse($expiresAt)->endOfDay(),
-            $campaign->ends_at !== null && $campaign->ends_at->isFuture() => CarbonImmutable::instance($campaign->ends_at)->endOfDay(),
-            default => CarbonImmutable::now()->addDays((int) config('recruitment.public_link_default_days', 30))->endOfDay(),
+            default => null,
         };
 
-        if ($expiresAt->lessThanOrEqualTo(now())) {
+        if ($expiresAt?->lessThanOrEqualTo(now())) {
             throw new DomainException(__('recruitment.public_link.errors.future_expiry'));
         }
 
@@ -86,11 +85,11 @@ class PublicRecruitmentLinkService
                 throw new DomainException(__('recruitment.public_link.errors.publish_form'));
             }
 
-            $effectiveExpiry = $lockedCampaign->ends_at && $lockedCampaign->ends_at->lessThan($expiresAt)
+            $effectiveExpiry = $lockedCampaign->ends_at && (! $expiresAt || $lockedCampaign->ends_at->lessThan($expiresAt))
                 ? CarbonImmutable::instance($lockedCampaign->ends_at)
                 : $expiresAt;
 
-            if ($effectiveExpiry->lessThanOrEqualTo(now())) {
+            if ($effectiveExpiry?->lessThanOrEqualTo(now())) {
                 throw new DomainException(__('recruitment.public_link.errors.campaign_ended'));
             }
 
@@ -110,6 +109,7 @@ class PublicRecruitmentLinkService
                 'url_encrypted' => Crypt::encryptString($url),
                 'status' => PublicRecruitmentLink::STATUS_ACTIVE,
                 'expires_at' => $effectiveExpiry,
+                'follows_campaign_end' => $expiresAt === null,
                 'created_by_user_id' => $actor->getKey(),
             ]);
             $lockedCampaign->forceFill(['link_mode' => $linkMode])->save();
@@ -117,14 +117,14 @@ class PublicRecruitmentLinkService
             $this->recordEvent($lockedCampaign, $actor, RecruitmentEventType::PublicLinkChanged, 'Public recruitment link generated.', [
                 'public_link_id' => $link->getKey(),
                 'link_mode' => $linkMode,
-                'expires_at' => $effectiveExpiry->toIso8601String(),
+                'expires_at' => $effectiveExpiry?->toIso8601String(),
                 'job_post_version' => $jobVersion->version_no,
                 'form_version' => $formVersion->version_no,
             ]);
             $this->activityLogger->log('public_recruitment_link_generated', $link, $actor, [
                 'campaign_id' => $lockedCampaign->getKey(),
                 'link_mode' => $linkMode,
-                'expires_at' => $effectiveExpiry->toIso8601String(),
+                'expires_at' => $effectiveExpiry?->toIso8601String(),
             ], 'recruitment');
 
             return [
@@ -191,6 +191,44 @@ class PublicRecruitmentLinkService
 
             return $lockedLink->fresh();
         });
+    }
+
+    public function followCampaignEnd(PublicRecruitmentLink $link, User $actor): void
+    {
+        DB::transaction(function () use ($link, $actor): void {
+            $campaign = HiringCampaign::query()->lockForUpdate()->findOrFail($link->campaign_id);
+            $lockedLink = $campaign->publicLinks()->lockForUpdate()->findOrFail($link->getKey());
+
+            if ($lockedLink->status !== PublicRecruitmentLink::STATUS_ACTIVE) {
+                throw new DomainException(__('recruitment.public_link.errors.link_not_active'));
+            }
+
+            if (! $this->canFollowCampaignEnd($campaign)) {
+                throw new DomainException(__('recruitment.public_link.errors.campaign_ended'));
+            }
+
+            $previousExpiry = $lockedLink->expires_at?->toIso8601String();
+            $lockedLink->fill(['expires_at' => $campaign->ends_at, 'follows_campaign_end' => true]);
+            if (! $lockedLink->isDirty()) {
+                return;
+            }
+            $lockedLink->save();
+
+            $meta = [
+                'public_link_id' => $lockedLink->getKey(),
+                'previous_expiry' => $previousExpiry,
+                'expires_at' => $campaign->ends_at?->toIso8601String(),
+                'follows_campaign_end' => true,
+            ];
+            $this->recordEvent($campaign, $actor, RecruitmentEventType::PublicLinkChanged, 'Public recruitment link expiry set to follow the campaign.', $meta);
+            $this->activityLogger->log('public_recruitment_link_expiry_updated', $lockedLink, $actor, $meta, 'recruitment');
+        });
+    }
+
+    public function canFollowCampaignEnd(HiringCampaign $campaign): bool
+    {
+        return in_array((int) $campaign->status, [HiringCampaignStatus::Draft, HiringCampaignStatus::Published, HiringCampaignStatus::Open], true)
+            && ($campaign->ends_at === null || $campaign->ends_at->isFuture());
     }
 
     /** Does the active link still show the newest published advert and form? */
@@ -365,8 +403,7 @@ class PublicRecruitmentLinkService
     public function assertSubmissionLink(PublicRecruitmentLink $link): void
     {
         if ($link->status !== PublicRecruitmentLink::STATUS_ACTIVE
-            || ! $link->expires_at
-            || $link->expires_at->isPast()) {
+            || $link->expires_at?->isPast()) {
             throw PublicRecruitmentSubmissionException::because('link_expired');
         }
 
@@ -401,7 +438,7 @@ class PublicRecruitmentLinkService
             ->where('status', PublicRecruitmentLink::STATUS_ACTIVE)
             ->first();
 
-        if (! $link || ! $link->expires_at || $link->expires_at->isPast()) {
+        if (! $link || $link->expires_at?->isPast()) {
             throw new PublicRecruitmentUnavailableException;
         }
 
@@ -426,10 +463,12 @@ class PublicRecruitmentLinkService
     {
         $campaign = $link->campaign;
 
+        $jobPost = $this->jobPosts->publicSnapshot($campaign, (int) $link->job_post_version_id);
+
         return [
-            'job_post' => $this->jobPosts->publicSnapshot($campaign, (int) $link->job_post_version_id),
+            'job_post' => $jobPost,
             'form' => $this->applicationForms->publicSchema($campaign, (int) $link->form_version_id),
-            'context' => $this->applicationForms->formContext($campaign),
+            'context' => $jobPost['context'],
             'age_range' => [
                 'minimum' => $campaign->minimum_age,
                 'maximum' => $campaign->maximum_age,

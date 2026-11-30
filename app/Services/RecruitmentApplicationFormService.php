@@ -153,6 +153,7 @@ class RecruitmentApplicationFormService
             'type' => 'radio', 'required' => true, 'locked' => false, 'section' => 'education',
             'label' => ['en' => 'Education', 'ar' => 'المستوى التعليمي'], 'help' => ['en' => '', 'ar' => ''],
             'options' => [
+                ['value' => 'secondary_school', 'label' => ['en' => 'Secondary school', 'ar' => 'ثانوي']],
                 ['value' => 'institute', 'label' => ['en' => 'Institute', 'ar' => 'معهد']],
                 ['value' => 'university', 'label' => ['en' => 'University', 'ar' => 'جامعة']],
                 ['value' => 'master', 'label' => ['en' => 'Master', 'ar' => 'ماجستير']],
@@ -343,7 +344,7 @@ class RecruitmentApplicationFormService
             throw new DomainException('This campaign does not have the requested published application form.');
         }
 
-        $fields = $this->normalizeFields($version->fields_json);
+        $fields = $this->vacancyFields($version, $campaign);
 
         return [
             'version' => $version->version_no,
@@ -365,15 +366,25 @@ class RecruitmentApplicationFormService
         $detail = $campaign->vacancy?->createdFromRequest?->latestVersion?->positionDetail;
         $position = $campaign->vacancy?->position;
 
+        $start = $detail?->volunteer_period_start_date ?? $detail?->expected_start_date;
+        $end = $detail?->volunteer_period_end_date;
+
         return [
             'title' => [
                 'en' => $detail?->role_title_en ?: $position?->title_en ?: '',
                 'ar' => $detail?->role_title_ar ?: $position?->title_ar ?: '',
             ],
+            'contract_type' => [
+                'en' => $detail?->contractType?->name_en,
+                'ar' => $detail?->contractType?->name_ar ?: $detail?->contractType?->name_en,
+            ],
             'weekly_hours' => $detail?->weekly_hours,
+            'period_start' => $start?->toDateString(),
+            'period_end' => $end?->toDateString(),
+            'duration_days' => $start && $end ? (int) $start->diffInDays($end) + 1 : null,
             'deadline' => $campaign->ends_at?->toDateString(),
-            'responsibilities' => $this->localizedDetailText($detail, 'main_duties'),
-            'qualifications' => $this->localizedDetailText($detail, 'required_qualifications'),
+            'responsibilities' => filled($detail?->main_duties) ? $this->localizedDetailText($detail, 'main_duties') : $this->localizedDetailText($position, 'responsibilities'),
+            'qualifications' => filled($detail?->required_qualifications) ? $this->localizedDetailText($detail, 'required_qualifications') : $this->localizedDetailText($position, 'qualifications'),
         ];
     }
 
@@ -469,7 +480,7 @@ class RecruitmentApplicationFormService
             throw new DomainException('Applications must use a published form version.');
         }
 
-        $fields = $this->normalizeFields($version->fields_json);
+        $fields = $this->vacancyFields($version, $version->applicationForm->campaign);
         $keys = array_column($fields, 'key');
         $rules = ['answers' => ['required', 'array:'.implode(',', $keys)]];
         $attributes = [];
@@ -651,6 +662,35 @@ class RecruitmentApplicationFormService
         $at = $at === false ? 0 : $at;
 
         return array_values([...array_slice($rest, 0, $at, true), ...$names, ...array_slice($rest, $at, null, true)]);
+    }
+
+    private function vacancyFields(ApplicationFormVersion $version, HiringCampaign $campaign): array
+    {
+        $fields = $this->normalizeFields($version->fields_json);
+        $position = $campaign->vacancy?->position;
+        $cities = collect([$position?->city, $position?->center?->city])
+            ->filter(fn ($city) => $city && $city->slug !== 'SYR')->unique('id');
+        if ($cities->isEmpty()) {
+            $scope = $campaign->vacancy?->createdFromRequest?->scopeCity;
+            if (! $scope || $scope->slug === 'SYR') {
+                return $fields;
+            }
+            $cities->push($scope);
+        }
+
+        $values = array_flip(config('recruitment.indicators.city_answers'));
+        $options = $cities->map(fn ($city) => [
+            'value' => $values[$city->slug] ?? strtolower($city->slug),
+            'label' => ['en' => $city->name_en, 'ar' => $city->name_ar ?: $city->name_en],
+        ])->values()->all();
+        foreach ($fields as $index => $field) {
+            if ($field['key'] === 'vacancy_city') {
+                $fields[$index]['required'] = true;
+                $fields[$index]['options'] = $options;
+            }
+        }
+
+        return $fields;
     }
 
     /** @param array<int, array<string, mixed>> $fields @return array<int, array<string, mixed>> */

@@ -52,9 +52,9 @@ return [
         'invitation_only' => 'لمن تُدخَل أسماؤهم وإيميلاتهم مسبقاً لا غير.',
     ],
     'notify' => [
-        'restricted_launched_subject' => 'تم إطلاق حملة توظيف محدودة',
-        'restricted_launched_line' => 'تم إطلاق الحملة رقم :campaign للمتقدمين من فئة «:audience». افتحها في نظام HC-HR لمراجعة التفاصيل.',
-        'open_campaign' => 'فتح الحملة',
+        'restricted_launched_subject' => 'تم إطلاق حملة توظيف',
+        'restricted_launched_line' => 'بدأت الحملة رقم :campaign لفئة «:audience».',
+        'open_campaign' => 'فتح الإعلان',
     ],
     'starts_at' => 'تبدأ',
     'ends_at' => 'تنتهي',

@@ -7,11 +7,6 @@
     'locked' => false,
 ])
 
-{{--
-    One row of the campaign checklist. State is carried by an icon and a text
-    label, never by colour alone: brand red for "done" and "next", neutrals
-    for everything waiting.
---}}
 <li {{ $attributes->class([
     'scroll-mt-24 rounded-surface border bg-card p-5 shadow-e1 transition sm:p-6',
     'border-primary' => $current && ! $locked,
@@ -20,7 +15,7 @@
     <div class="flex items-start gap-4">
         <span @class([
             'flex size-9 shrink-0 items-center justify-center rounded-full text-body font-bold',
-            'bg-primary text-white' => $done,
+            'bg-surface text-ink' => $done,
             'border-2 border-primary bg-card text-primary' => ! $done && $current && ! $locked,
             'border border-secondary-light bg-secondary-soft/30 text-secondary-light' => ! $done && (! $current || $locked),
         ]) aria-hidden="true">
@@ -41,22 +36,8 @@
                         <p class="mt-1 text-body text-secondary-medium">{{ $summary }}</p>
                     @endif
                 </div>
-                <span @class([
-                    'shrink-0 rounded-full px-2.5 py-0.5 text-small font-semibold',
-                    'bg-primary text-white' => $done,
-                    'border border-primary text-primary' => ! $done && $current && ! $locked,
-                    'bg-secondary-soft/60 text-secondary-medium' => ! $done && (! $current || $locked),
-                ])>
-                    @if ($done)
-                        {{ __('recruitment-campaign.page.done') }}
-                    @elseif ($locked)
-                        {{ __('recruitment-campaign.page.waiting') }}
-                    @elseif ($current)
-                        {{ __('recruitment-campaign.page.next') }}
-                    @else
-                        {{ __('recruitment-campaign.page.to_do') }}
-                    @endif
-                </span>
+                <x-status :tone="$done ? 'done' : ($current && ! $locked ? 'attn' : 'wait')"
+                    :label="__('recruitment-campaign.page.'.($done ? 'done' : ($locked ? 'waiting' : ($current ? 'next' : 'to_do'))))" />
             </div>
 
             <div class="mt-4">

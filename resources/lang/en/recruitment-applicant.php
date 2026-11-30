@@ -453,6 +453,7 @@ return [
         ],
         'default_minimum' => 'The minimum set in the matching rules',
         'levels' => [
+            'secondary_school' => 'Secondary school',
             'institute' => 'Institute', 'university' => 'University',
             'master' => 'Master', 'doctorate' => 'Doctorate',
         ],

@@ -1,12 +1,27 @@
 <?php
 
 return [
+    'program_names' => [
+        'children university' => 'جامعة الأطفال', 'study zone' => 'مساحة الدراسة',
+        'hope center' => 'مركز الأمل', 'christian hope center' => 'مركز الأمل المسيحي',
+        'micro project' => 'المشاريع الصغيرة', 'relief programs' => 'برامج الإغاثة',
+        'family to family' => 'من عائلة إلى عائلة', 'earthquake assistance' => 'مساعدات الزلزال',
+        'school to school' => 'من مدرسة إلى مدرسة', 'development impact and support center' => 'مركز الدعم والأثر التنموي',
+        'homework room' => 'غرفة الواجبات', 'sha8er' => 'شاغر', 'entrepreneurship project' => 'مشروع ريادة الأعمال',
+        'leadership empowerment & achievement program' => 'برنامج التمكين القيادي والإنجاز',
+    ],
     'title' => 'فرص العمل والتطوع',
     'meta_description' => 'فرص العمل والتطوع لدى مركز الرجاء المسيحي.',
     'vacancy_announcement' => 'إعلان شاغر',
     'invitation_only' => 'للمدعوين فقط',
     'city' => 'المحافظة',
+    'program_ar' => 'اسم المشروع بالعربية',
     'program' => 'المشروع',
+    'weekly' => 'أسبوعياً',
+    'contract_type' => 'نوع العقد',
+    'period_start' => 'بداية العقد',
+    'period_end' => 'نهاية العقد',
+    'duration_days' => 'مدة العقد بالأيام',
     'working_hours' => 'ساعات العمل',
     'deadline' => 'آخر موعد للتقديم',
     'age_requirement' => 'العمر المطلوب',
