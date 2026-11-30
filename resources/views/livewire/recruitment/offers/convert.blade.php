@@ -246,6 +246,15 @@
                 </section>
             @endif
 
+            {{-- What IT will be asked to hand over (the onboarding journey's electronics step), before HR confirms. --}}
+            @if ($mode === 'create' && $electronics->isNotEmpty())
+                <section class="space-y-2 rounded-surface border border-secondary-soft bg-card p-6" data-testid="convert-electronics">
+                    <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.conversions.electronics_title') }}</h2>
+                    <p class="text-small text-ink-2">{{ $electronics->implode(' · ') }}</p>
+                    <p class="text-small text-ink-2">{{ __('recruitment-applicant.conversions.electronics_hint') }}</p>
+                </section>
+            @endif
+
             <div class="flex flex-wrap items-center gap-3">
                 {{-- Disabled only while the hire itself runs: a field update fired by leaving an input (national number) must not disable it under the click. --}}
                 <x-button type="submit" wire:target="confirmHire,save" data-tour="convert.confirm">{{ __('recruitment-applicant.conversions.confirm') }}</x-button>

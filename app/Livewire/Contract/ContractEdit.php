@@ -10,9 +10,8 @@ use App\Livewire\Forms\ContractForm;
 use App\Livewire\Forms\LeaveBalanceForm;
 use App\Models\Contract;
 use App\Models\TerminationReason;
-use App\Models\User;
-use App\Notifications\NewEmployeeWelcome;
 use App\Services\EmployeeActivation;
+use App\Services\NewColleagueWelcome;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -248,14 +247,8 @@ class ContractEdit extends Component
 
     private function notifyIfFirstContract(): void
     {
-        $employee = $this->contract->employee;
-
-        if ($employee->allContracts()->count() !== 1) {
-            return;
-        }
-
-        // Queued notifications to active colleagues in the employee's city.
-        User::sendBroadcast(new NewEmployeeWelcome($employee), $employee->city_id);
+        // To the department on the first day (NewColleagueWelcome), once.
+        app(NewColleagueWelcome::class)->forContract($this->contract);
     }
 
     private function guardAutoRenewPayload(array $payload): void

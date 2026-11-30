@@ -61,7 +61,9 @@ class OnboardingChecklist
             ]);
         }
 
-        $steps[] = $this->step('account', $employee->account !== null, $employee->account ? null : $editUrl);
+        // The login account is made on the Contact tab; its link may wait for the work mailbox.
+        $steps[] = $this->step('account', $employee->account !== null, $employee->account || ! $editUrl ? null : $editUrl.'?tab=contact',
+            note: $employee->account?->password_setup_held_at ? __('employees.journey.account-link-held') : null);
         $steps[] = $this->cardStep($employee, $conversion, $this->latestEarlierContract($employee, $conversion), $editUrl);
         // The message itself is chosen with the template menu on the page.
         $steps[] = $this->step($existing ? 'announce' : 'welcome', false, null);

@@ -207,8 +207,10 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertNotNull($conversion->converted_at);
         $this->assertSame(OfferStatus::Accepted, $offer->fresh()->status);
 
-        // Colleagues are welcomed, as for any first contract.
-        Notification::assertSentTo($this->hr, NewEmployeeWelcome::class);
+        // Colleagues are welcomed on the first day, not at the hire
+        // (NewColleagueWelcome; the contract starts after "today" here).
+        Notification::assertNotSentTo($this->hr, NewEmployeeWelcome::class);
+        $this->assertNull($employee->fresh()->welcomed_at);
 
         // Point 4: the account step creates the login here instead of sending
         // HR to another page and a hidden control.
@@ -290,6 +292,32 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertNotSame('', $prefill['username']);
         $this->assertSame((string) \App\Enums\MaritalStatus::Married, $prefill['maritalStatus']);
         $this->assertSame('1994-02-18', $prefill['dob']);
+    }
+
+    public function test_the_hire_form_takes_place_of_birth_and_address_from_the_application(): void
+    {
+        Notification::fake();
+        [$application, , $conversion] = $this->accepted();
+        foreach (['place_of_birth' => 'حمص', 'address' => 'Homs, Al-Hamidiyah St.', 'city' => 'حمص'] as $key => $value) {
+            $application->answers()->create(['form_version_id' => $application->form_version_id, 'field_key' => $key, 'answer_json' => ['value' => $value]]);
+        }
+
+        $prefill = $this->conversions()->prefill($conversion->fresh());
+
+        $this->assertSame(['حمص', ''], [$prefill['pobAr'], $prefill['pobEn']]);
+        $this->assertSame(['Homs, Al-Hamidiyah St.', ''], [$prefill['addressEn'], $prefill['addressAr']], 'The full address wins over the residence.');
+    }
+
+    public function test_the_hire_page_lists_the_electronics_it_will_request(): void
+    {
+        Notification::fake();
+        \App\Models\ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 1, 'onboarding_group' => \App\Models\ChecklistItem::GROUP_ELECTRONICS]);
+        [, $offer] = $this->accepted();
+        $this->actingAs($this->hr);
+
+        Livewire::test(Convert::class, ['offerId' => $offer->id])
+            ->assertSeeHtml('data-testid="convert-electronics"')
+            ->assertSee('Laptop');
     }
 
     /** An application made before the names were asked keeps the old split of the full name. */
