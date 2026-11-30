@@ -10,7 +10,7 @@ use App\Services\EmployeeActivation;
 use Illuminate\Console\Command;
 
 /**
- * Active employees without a login account (T9, HR decision 2026-11-26).
+ * Missing login accounts for active employees (T9) and legacy draft promotions (T13b).
  *
  * B5D-Q8 still holds for the system itself: accounts are made by
  * EmployeeActivation when a contract starts, never by a scheduled sweep. This
@@ -30,28 +30,30 @@ use Illuminate\Console\Command;
 class CreateMissingAccounts extends Command
 {
     protected $signature = 'employees:create-missing-accounts
+        {--include-inactive : Also include inactive employees with a running contract}
+        {--dry-run : Preview without writes or emails, even if --apply is present}
         {--apply : Create the accounts and send the password-setup emails}';
 
-    protected $description = 'List active employees without a login account, and create them with --apply';
+    protected $description = 'Preview or backfill missing employee login accounts';
 
     public function handle(EmployeeActivation $activation): int
     {
-        $apply = (bool) $this->option('apply');
+        $apply = $this->option('apply') && ! $this->option('dry-run');
+        $includeInactive = (bool) $this->option('include-inactive');
         $created = 0;
 
         $employees = Employee::query()
             ->completeRecords()
-            ->where('employees.is_active', true)
             ->whereDoesntHave('account')
-            ->orderBy('id')
-            ->get();
+            ->unless($includeInactive, fn ($query) => $query->where('employees.is_active', true));
 
         $recruitmentHires = RecruitmentHiringConversion::query()
             ->where('status', RecruitmentHiringConversion::STATUS_CONVERTED)
-            ->whereIn('employee_id', $employees->modelKeys())
+            ->whereNotNull('employee_id')
             ->pluck('employee_id');
 
-        foreach ($employees as $employee) {
+        $eligible = 0;
+        foreach ($employees->lazyById() as $employee) {
             $contract = Contract::query()
                 ->activeNow()
                 ->where('employee_id', $employee->id)
@@ -61,6 +63,10 @@ class CreateMissingAccounts extends Command
                 ->first();
 
             $label = sprintf('#%d %s', $employee->id, $employee->username ?: '(no username)');
+
+            if ($contract === null && ! $employee->is_active) {
+                continue;
+            }
 
             if (blank($employee->username)) {
                 $this->line("{$label}: skipped, no username to make a work email from");
@@ -80,8 +86,10 @@ class CreateMissingAccounts extends Command
                 continue;
             }
 
+            $eligible++;
+
             if (! $apply) {
-                $this->line("{$label}: would get ".strtolower($employee->username).'@hcsyria.org');
+                $this->line("{$label}: would get ".strtolower(trim($employee->username)).'@hcsyria.org');
 
                 continue;
             }
@@ -93,7 +101,7 @@ class CreateMissingAccounts extends Command
 
         $this->info($apply
             ? "{$created} account(s) created."
-            : $employees->count().' active employee(s) without an account. Nothing was written; run with --apply to create them.');
+            : "{$eligible} employee(s) with a username and a running contract. Nothing was written; run with --apply to create accounts.");
 
         return self::SUCCESS;
     }

@@ -123,6 +123,29 @@ class RecruitmentHiringConversionTest extends TestCase
     // The hire
     // ------------------------------------------------------------------
 
+    public function test_legacy_account_backfill_excludes_recruitment_hires(): void
+    {
+        Notification::fake();
+        [, , $pending] = $this->accepted();
+        $conversion = $this->hire($pending);
+        Carbon::setTestNow('2026-11-05 09:00:00');
+        $employee = $conversion->employee;
+        $this->assertNull($employee->account);
+
+        $this->artisan('employees:create-missing-accounts', ['--apply' => true])
+            ->expectsOutput('0 account(s) created.')
+            ->assertSuccessful();
+
+        $employee->forceFill(['is_active' => false])->saveQuietly();
+
+        $this->artisan('employees:create-missing-accounts', ['--include-inactive' => true, '--apply' => true])
+            ->expectsOutput('0 account(s) created.')
+            ->assertSuccessful();
+
+        $this->assertFalse($employee->fresh()->is_active);
+        $this->assertNull($employee->fresh()->account);
+    }
+
     /** acceptance + scope: the accepted candidate becomes an employee with a contract, from the hire page, and everything around it follows. */
     public function test_hr_hires_the_accepted_candidate_as_a_new_employee_with_a_contract(): void
     {
