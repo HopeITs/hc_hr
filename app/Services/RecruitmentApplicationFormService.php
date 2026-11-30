@@ -9,6 +9,7 @@ use App\Models\ApplicationForm;
 use App\Models\ApplicationFormVersion;
 use App\Models\HiringCampaign;
 use App\Models\Position;
+use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentRequestEvent;
 use App\Models\User;
 use DomainException;
@@ -182,9 +183,9 @@ class RecruitmentApplicationFormService
             'help' => ['en' => '', 'ar' => ''],
             'options' => [
                 ['value' => 'less_than_1', 'label' => ['en' => 'Less than 1 year', 'ar' => 'أقل من سنة']],
-                ['value' => '1_3', 'label' => ['en' => '1-3 years', 'ar' => '1-3 سنوات']],
-                ['value' => '3_5', 'label' => ['en' => '3-5 years', 'ar' => '3-5 سنوات']],
-                ['value' => '5_plus', 'label' => ['en' => '5+ years', 'ar' => 'أكثر من 5 سنوات']],
+                ['value' => '1_under_3', 'label' => ['en' => '1 to less than 3 years', 'ar' => 'من سنة إلى أقل من 3 سنوات']],
+                ['value' => '3_under_5', 'label' => ['en' => '3 to less than 5 years', 'ar' => 'من 3 إلى أقل من 5 سنوات']],
+                ['value' => '5_plus', 'label' => ['en' => '5 years or more', 'ar' => '5 سنوات أو أكثر']],
             ],
         ],
         'experience' => [
@@ -240,6 +241,23 @@ class RecruitmentApplicationFormService
         'expected_salary' => [
             'type' => 'number', 'required' => false, 'locked' => false, 'section' => 'salary',
             'label' => ['en' => 'Expected salary', 'ar' => 'الراتب المتوقع'], 'help' => ['en' => '', 'ar' => ''],
+        ],
+        'expected_salary_currency' => [
+            'type' => 'select', 'required' => false, 'locked' => false, 'section' => 'salary',
+            'label' => ['en' => 'Expected salary currency', 'ar' => 'عملة الراتب المتوقع'],
+            'options' => [
+                ['value' => 'syp', 'label' => ['en' => 'Syrian pound (SYP)', 'ar' => 'ليرة سورية']],
+                ['value' => 'usd', 'label' => ['en' => 'US dollar (USD)', 'ar' => 'دولار أمريكي']],
+            ],
+        ],
+        'expected_salary_period' => [
+            'type' => 'select', 'required' => false, 'locked' => false, 'section' => 'salary',
+            'label' => ['en' => 'Expected salary period', 'ar' => 'دورية الراتب المتوقع'],
+            'options' => [
+                ['value' => 'month', 'label' => ['en' => 'Per month', 'ar' => 'شهرياً']],
+                ['value' => 'hour', 'label' => ['en' => 'Per hour', 'ar' => 'بالساعة']],
+                ['value' => 'session', 'label' => ['en' => 'Per session', 'ar' => 'بالجلسة']],
+            ],
         ],
         'privacy_consent' => [
             'type' => 'checkbox', 'required' => true, 'locked' => true, 'section' => 'declaration',
@@ -502,6 +520,10 @@ class RecruitmentApplicationFormService
             $attributes[$path] = $attributes[$path.'.*'] = $label !== '' ? $label : $field['label']['en'];
             $presence = $field['required'] ? ['required'] : ['nullable'];
             $options = array_column($field['options'], 'value');
+            if (in_array($field['key'], ['expected_salary_currency', 'expected_salary_period'], true)
+                && in_array('expected_salary', $keys, true)) {
+                $presence[] = 'required_with:answers.expected_salary';
+            }
 
             if ($field['type'] === 'file' && $field['multiple']) {
                 // An untouched `name="x[]"` file input still posts one empty
@@ -555,6 +577,34 @@ class RecruitmentApplicationFormService
             fn (string $key): array => ['key' => $key, ...self::FIELD_CATALOG[$key]],
             array_keys(self::FIELD_CATALOG),
         ));
+    }
+
+    /** @return list<array{label: string, value: string}> */
+    public function responseSummary(RecruitmentApplication $application, string $locale): array
+    {
+        $answers = $application->answers->keyBy('field_key');
+        $summary = [];
+
+        foreach ($this->normalizeFields($application->formVersion?->fields_json ?? []) as $field) {
+            if ($field['type'] === 'file' || in_array($field['key'], ['privacy_consent', 'response_copy'], true)) {
+                continue;
+            }
+
+            $value = $answers->get($field['key'])?->answer_json['value'] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $option = collect($field['options'])->firstWhere('value', $value);
+            $summary[] = [
+                'label' => $field['label'][$locale] ?: $field['label']['en'],
+                'value' => (string) ($option['label'][$locale] ?? $option['label']['en'] ?? (is_bool($value)
+                    ? __('recruitment-applicant.response_receipt.'.($value ? 'yes' : 'no'), [], $locale)
+                    : $value)),
+            ];
+        }
+
+        return $summary;
     }
 
     /** @return array<string, mixed> */

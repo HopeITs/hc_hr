@@ -18,6 +18,7 @@
     $showForm = ($internal === null || $internal['state'] === 'ready')
         && ($invitation === null || $invitation['state'] === 'ready');
     $prefill = $internal['prefill'] ?? ($invitedEmail !== null ? ['email' => $invitedEmail] : []);
+    $retryAnswers = $retryAnswers ?? [];
     $careerUrl = fn (string $language): string => route('careers.show', [
         'token' => request()->route('token'),
         'lang' => $language,
@@ -93,6 +94,12 @@
     @if ($submissionError)
         <div class="mt-4 rounded-control border border-primary bg-card p-4 text-body text-primary" role="alert">
             <p class="font-semibold">{{ $submissionError }}</p>
+            @if ($knownDuplicate ?? false)
+                <p class="mt-1">{{ __('careers.submitted_replay') }}</p>
+            @endif
+            @if ($retryAnswers !== [])
+                <p class="mt-1">{{ __('careers.retry_uploads') }}</p>
+            @endif
             @if ($submissionErrors ?? [])
                 <ul class="mt-2 list-disc space-y-1 ps-5">
                     @foreach ($submissionErrors as $error)
@@ -171,7 +178,7 @@
 
                             @switch($field['type'])
                                 @case('textarea')
-                                    <textarea id="field-{{ $key }}" name="answers[{{ $key }}]" rows="1" placeholder="{{ __('careers.your_answer') }}" class="mt-2 block min-h-9 w-full max-w-xl field-sizing-content resize-none rounded-none border-0 border-b border-neutral-300 bg-transparent px-0 py-1 text-body shadow-none outline-none placeholder:text-neutral-500 focus:border-primary focus:ring-0" @if ($field['required']) required @endif></textarea>
+                                    <textarea id="field-{{ $key }}" name="answers[{{ $key }}]" rows="1" placeholder="{{ __('careers.your_answer') }}" class="mt-2 block min-h-9 w-full max-w-xl field-sizing-content resize-none rounded-none border-0 border-b border-neutral-300 bg-transparent px-0 py-1 text-body shadow-none outline-none placeholder:text-neutral-500 focus:border-primary focus:ring-0" @if ($field['required']) required @endif>{{ $retryAnswers[$key] ?? $prefill[$key] ?? '' }}</textarea>
                                     @break
                                 @case('select')
                                     @if ($key === 'vacancy_city' && count($field['options']) === 1)
@@ -183,7 +190,7 @@
                                         <select id="field-{{ $key }}" name="answers[{{ $key }}]" class="public-career-select block w-full cursor-pointer rounded-control border border-neutral-300 bg-card px-3 py-3 text-body shadow-e1 outline-none focus:border-primary focus:ring-1 focus:ring-primary" @if ($field['required']) required @endif>
                                             <option value="">{{ __('careers.choose') }}</option>
                                             @foreach ($field['options'] as $option)
-                                                <option value="{{ $option['value'] }}">{{ $option['label'][$locale] ?: $option['label']['en'] }}</option>
+                                                <option value="{{ $option['value'] }}" @selected((string) ($retryAnswers[$key] ?? $prefill[$key] ?? '') === $option['value'])>{{ $option['label'][$locale] ?: $option['label']['en'] }}</option>
                                             @endforeach
                                         </select>
                                         <p id="field-{{ $key }}-error" data-public-select-error class="mt-2 text-small text-primary" role="alert" hidden>{{ __('careers.choose_an_option') }}</p>
@@ -193,7 +200,7 @@
                                     <div class="mt-3 space-y-2">
                                         @foreach ($field['options'] as $option)
                                             <label class="flex cursor-pointer items-center gap-3 text-body text-neutral-700">
-                                                <input type="radio" name="answers[{{ $key }}]" value="{{ $option['value'] }}" class="text-primary focus:ring-primary" @if ($field['required']) required @endif>
+                                                <input type="radio" name="answers[{{ $key }}]" value="{{ $option['value'] }}" class="text-primary focus:ring-primary" @checked((string) ($retryAnswers[$key] ?? $prefill[$key] ?? '') === $option['value']) @if ($field['required']) required @endif>
                                                 <span>{{ $option['label'][$locale] ?: $option['label']['en'] }}</span>
                                             </label>
                                         @endforeach
@@ -201,7 +208,7 @@
                                     @break
                                 @case('checkbox')
                                     <label class="mt-3 flex cursor-pointer items-start gap-3 text-body text-neutral-700">
-                                        <input type="checkbox" name="answers[{{ $key }}]" value="1" class="mt-1 rounded text-primary focus:ring-primary" @if ($field['required']) required @endif>
+                                        <input type="checkbox" name="answers[{{ $key }}]" value="1" class="mt-1 rounded text-primary focus:ring-primary" @checked(($retryAnswers[$key] ?? null) === '1') @if ($field['required']) required @endif>
                                         <span>{{ __('careers.agree') }}</span>
                                     </label>
                                     @break
@@ -236,7 +243,7 @@
                                         id="field-{{ $key }}"
                                         type="{{ in_array($field['type'], ['email', 'tel', 'number', 'date', 'url'], true) ? $field['type'] : 'text' }}"
                                         name="answers[{{ $key }}]"
-                                        value="{{ $prefill[$key] ?? '' }}"
+                                        value="{{ $workEmail || $invitedEmailField ? ($prefill[$key] ?? '') : ($retryAnswers[$key] ?? $prefill[$key] ?? '') }}"
                                         placeholder="{{ $field['type'] === 'date' ? '' : __('careers.your_answer') }}"
                                         class="mt-4 block w-full max-w-sm rounded-none border-0 border-b border-neutral-300 bg-transparent px-0 py-2 text-body shadow-none outline-none placeholder:text-neutral-500 focus:border-primary focus:ring-0 {{ in_array($field['type'], ['email', 'tel'], true) ? 'rtl:text-right' : '' }} {{ $workEmail || $invitedEmailField ? 'cursor-not-allowed text-neutral-600' : '' }}"
                                         @if ($field['type'] === 'email' || $field['type'] === 'tel') dir="ltr" @endif
@@ -300,11 +307,20 @@
                             {{ __('careers.next') }}
                         </button>
                     @else
-                        <button type="submit" @disabled(! $accepting_applications) class="cursor-pointer rounded-control bg-primary px-6 py-2.5 font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-neutral-300">
+                        <button type="button" data-review-open @disabled(! $accepting_applications) class="cursor-pointer rounded-control bg-primary px-6 py-2.5 font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-neutral-300">
+                            {{ __('careers.review') }}
+                        </button>
+                        <button type="submit" data-review-submit hidden @disabled(! $accepting_applications) class="cursor-pointer rounded-control bg-primary px-6 py-2.5 font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-neutral-300">
                             {{ $accepting_applications ? __('careers.submit_application') : __('careers.not_accepting') }}
                         </button>
                     @endif
                 </footer>
+                @if ($loop->last)
+                    <section data-review-panel hidden aria-labelledby="public-review-title" class="mt-4 rounded-control border border-line-soft bg-card p-4">
+                        <h2 id="public-review-title" tabindex="-1" class="font-semibold">{{ __('careers.review') }}</h2>
+                        <dl data-review-responses class="mt-3 grid gap-3"></dl>
+                    </section>
+                @endif
             </section>
         @endforeach
     </form>
@@ -327,6 +343,15 @@
         }
 
         const steps = Array.from(form.querySelectorAll('[data-wizard-step]'));
+        const reviewButton = form.querySelector('[data-review-open]');
+        const submitButton = form.querySelector('[data-review-submit]');
+        const reviewPanel = form.querySelector('[data-review-panel]');
+        const reviewResponses = form.querySelector('[data-review-responses]');
+        const closeReview = () => {
+            reviewPanel.hidden = true;
+            submitButton.hidden = true;
+            reviewButton.hidden = false;
+        };
         const segments = Array.from(form.querySelectorAll('[data-progress-segment]'));
         const currentStep = form.querySelector('[data-current-step]');
         const currentSection = form.querySelector('[data-current-section]');
@@ -512,9 +537,51 @@
                     return;
                 }
             }
+            if (reviewPanel.hidden) {
+                event.preventDefault();
+                showStep(steps.length - 1, false);
+                reviewButton.click();
+            }
         });
 
-        showStep(0, false);
+        reviewButton.addEventListener('click', () => {
+            for (let index = 0; index < steps.length; index += 1) {
+                if (!validateStep(index)) return;
+            }
+            reviewResponses.replaceChildren();
+            const seen = new Set();
+            for (const field of form.querySelectorAll('[name^="answers["]')) {
+                const key = field.name.match(/^answers\[([^\]]+)\]/)?.[1];
+                if (!key || seen.has(key) || (['radio', 'checkbox'].includes(field.type) && !field.checked)) continue;
+                const label = document.getElementById('field-' + key + '-label')?.textContent?.trim();
+                let value = field.value;
+                if (field.type === 'file') value = Array.from(field.files ?? [], file => file.name).join(', ');
+                if (field.type === 'radio' || field.type === 'checkbox') value = field.closest('label')?.textContent?.trim();
+                if (field.tagName === 'SELECT') value = field.value ? field.selectedOptions[0]?.textContent : '';
+                if (!label || !value) continue;
+                seen.add(key);
+                const group = document.createElement('div');
+                const term = document.createElement('dt');
+                const answer = document.createElement('dd');
+                term.textContent = label;
+                answer.textContent = value.trim();
+                group.append(term, answer);
+                reviewResponses.append(group);
+            }
+            reviewPanel.hidden = false;
+            reviewButton.hidden = true;
+            submitButton.hidden = false;
+            reviewPanel.querySelector('h2')?.focus();
+        });
+
+        form.addEventListener('input', (event) => {
+            if (!reviewPanel.hidden && event.target.matches('[name^="answers["]')) closeReview();
+        });
+
+        const retryStep = @json($retryAnswers !== [] && $submissionError === __('careers.errors.generic'))
+            ? steps.findIndex(step => step.querySelector('[name="answers[email]"]'))
+            : 0;
+        showStep(Math.max(0, retryStep), false);
     });
 </script>
 @endpush
