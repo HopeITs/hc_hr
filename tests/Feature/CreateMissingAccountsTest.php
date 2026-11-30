@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ContractType;
 use App\Models\City;
 use App\Models\Role;
 use App\Models\User;
@@ -76,5 +77,44 @@ class CreateMissingAccountsTest extends TestCase
 
         $this->assertFalse(User::query()->where('employee_id', $noContract->id)->exists());
         $this->assertFalse(User::query()->where('employee_id', $noUsername->id)->exists());
+    }
+
+    public function test_inactive_backfill_is_opt_in_and_dry_run_never_activates_or_sends_mail(): void
+    {
+        $employee = $this->makeEmployee($this->city, 't13b.legacy', ['is_active' => false]);
+        $running = ['start_date' => now()->subDay(), 'end_date' => now()->addYear()];
+        $this->makeContractFor($employee, $running + ['type' => ContractType::FullTime]);
+        $draftOnly = $this->makeEmployee($this->city, 't13b.draft', ['is_active' => false]);
+        $this->makeContractFor($draftOnly, $running + ['type' => ContractType::Draft]);
+        $future = $this->makeEmployee($this->city, 't13b.future', ['is_active' => false]);
+        $this->makeContractFor($future, [...$running, 'start_date' => now()->addDay()]);
+        $terminated = $this->makeEmployee($this->city, 't13b.terminated', ['is_active' => false]);
+        $this->makeContractFor($terminated, $running + ['terminated_at' => now()->subDay()]);
+
+        $this->artisan('employees:create-missing-accounts', ['--apply' => true])
+            ->expectsOutput('0 account(s) created.')
+            ->assertSuccessful();
+
+        $this->artisan('employees:create-missing-accounts', ['--include-inactive' => true, '--dry-run' => true, '--apply' => true])
+            ->expectsOutputToContain('t13b.legacy@hcsyria.org')
+            ->assertSuccessful();
+
+        $this->assertFalse($employee->fresh()->is_active);
+        $this->assertDatabaseEmpty('users');
+        Notification::assertNothingSent();
+
+        $options = ['--include-inactive' => true, '--apply' => true];
+        $this->artisan('employees:create-missing-accounts', $options)
+            ->expectsOutput('1 account(s) created.')
+            ->assertSuccessful();
+
+        $this->assertTrue($employee->fresh()->is_active);
+        $account = User::query()->sole();
+        $this->assertSame($employee->id, $account->employee_id);
+        Notification::assertSentTo($account, ResetPassword::class);
+
+        $this->artisan('employees:create-missing-accounts', $options)
+            ->expectsOutput('0 account(s) created.')
+            ->assertSuccessful();
     }
 }
