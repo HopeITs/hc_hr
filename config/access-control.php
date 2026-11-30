@@ -156,6 +156,9 @@ return [
             // Managers see and endorse applicants for their campaigns.
             'recruitment-vacancies.view', 'recruitment-campaigns.view',
             'recruitment-applicants.view', 'recruitment-applicants.endorse', 'recruitment-applicants.tag',
+            // The pay of an offer already sent for a position he requested, and only that
+            // (RecruitmentJobOfferPolicy::viewSalary). Never a draft, never another manager's.
+            'recruitment-applicants.view-offer-salary',
         ],
         'employee' => [
             'programs.view', 'centers.view', 'positions.view', 'leaves.view-own',
@@ -248,8 +251,8 @@ return [
             // needs User::canViewSalary(), checked by the policy.
             'view-offers', 'manage-offers',
             // The pay figure of a sent offer, for the manager who requested
-            // the position (RecruitmentJobOfferPolicy::viewSalary). Granted on
-            // purpose — to the manager role or to one user — never by default.
+            // the position (RecruitmentJobOfferPolicy::viewSalary). The manager
+            // role's baseline holds it; the policy keeps it to his own positions.
             'view-offer-salary',
             // Phase 2 Task 10: turn an accepted offer into an employee and a
             // contract. The policy also needs contracts.create and

@@ -79,7 +79,7 @@ class RecruitmentAuthorizationTest extends TestCase
             'super-admin' => 39,
             'HR-SYR' => 39,
             'general-manager' => 16,
-            'manager' => 13,
+            'manager' => 14,
             'employee' => 0,
         ];
 
