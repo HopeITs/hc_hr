@@ -496,8 +496,9 @@ class RecruitmentHiringConversionTest extends TestCase
     /** A hire that fails tells nobody: the notice goes out only after the commit. */
     public function test_a_failed_hire_notifies_nobody(): void
     {
-        Notification::fake();
         [, $offer, $conversion] = $this->accepted();
+        // From here: the offer's own notices (sent, accepted) are not the hire's.
+        Notification::fake();
         $offer->position->forceFill(['max_emp' => 0])->save();
 
         $this->assertBlocked($conversion, 'position_full');
