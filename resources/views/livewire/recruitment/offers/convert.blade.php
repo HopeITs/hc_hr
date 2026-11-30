@@ -194,6 +194,15 @@
                             <x-forms.input id="dob" type="date" :model="$field('dob')" />
                             <x-forms.input-error field="employee.dob" input-id="dob" />
                         </div>
+                        @foreach (['pob' => 'general.birth-place', 'address' => 'general.address'] as $name => $label)
+                            @foreach (['En', 'Ar'] as $locale)
+                                <div wire:key="field-{{ $name.$locale }}">
+                                    <x-forms.input-label for="{{ $name.$locale }}">{{ __($label) }} ({{ strtoupper($locale) }})</x-forms.input-label>
+                                    <x-forms.input id="{{ $name.$locale }}" :model="$field($name.$locale)" :dir="$locale === 'Ar' ? 'rtl' : 'ltr'" />
+                                    <x-forms.input-error :field="$field($name.$locale)" input-id="{{ $name.$locale }}" />
+                                </div>
+                            @endforeach
+                        @endforeach
                         <div>
                             <x-forms.input-label for="username" required>{{ __('general.username') }}</x-forms.input-label>
                             <x-forms.input id="username" :model="$field('username')" dir="ltr" required />

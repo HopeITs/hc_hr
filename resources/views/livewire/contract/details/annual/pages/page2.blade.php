@@ -69,6 +69,7 @@ $durationMonths = (int) round($contract->duration);
     <x-contract.dual 
         :en="'End date: <strong>' . $esc($endStr) . '</strong>'" 
         :ar="$Glyphs('وتنتهي إلى تاريخ:') . ' <strong>' . $wrapLtr($esc($endStrAr)) . '</strong>'" />
+    <x-contract.offer-terms :contract="$contract" :for-pdf="$forPdf" :probation="true" />
 </div> 
 
 

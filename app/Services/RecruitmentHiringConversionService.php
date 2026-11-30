@@ -249,6 +249,10 @@ class RecruitmentHiringConversionService
             default => '',
         };
         $dob = $answers['date_of_birth'] ?? '';
+        // The residence the applicant typed is the contract's address, in
+        // the column of its own script; HR adds the other one if needed.
+        $residence = (string) ($answers['city'] ?? '');
+        $residenceIsArabic = preg_match('/\p{Arabic}/u', $residence) === 1;
 
         return [
             'firstNameEn' => $name('first_name_en'),
@@ -264,6 +268,10 @@ class RecruitmentHiringConversionService
             'gender' => '',
             'maritalStatus' => $maritalStatus,
             'dob' => Validator::make(['dob' => $dob], ['dob' => ['required', 'date_format:Y-m-d', 'before:today']])->passes() ? $dob : '',
+            'pobEn' => '',
+            'pobAr' => '',
+            'addressEn' => $residenceIsArabic ? '' : $residence,
+            'addressAr' => $residenceIsArabic ? $residence : '',
             'personalPhone' => $this->localPhone($payload['phone'] ?? null) ?? '',
             'personalEmail' => (string) ($payload['email'] ?? ''),
             'username' => $name('first_name_en') !== '' ? $this->suggestUsername($name('first_name_en'), $name('last_name_en')) : '',
@@ -335,7 +343,7 @@ class RecruitmentHiringConversionService
         }
 
         return $application->answers()
-            ->whereIn('field_key', [...RecruitmentApplicationFormService::NAME_FIELDS, 'marital_status', 'date_of_birth'])
+            ->whereIn('field_key', [...RecruitmentApplicationFormService::NAME_FIELDS, 'marital_status', 'date_of_birth', 'city'])
             ->get()
             ->mapWithKeys(function ($answer): array {
                 $value = $answer->answer_json['value'] ?? null;
@@ -651,6 +659,14 @@ class RecruitmentHiringConversionService
         $weeklyHours = $version->weekly_hours
             ?? ($type->category === 'service' ? 0 : (int) config('recruitment.conversions.weekly_hours', 40));
 
+        // The offer carries the hours a week, never the days or the times.
+        // A full week prints the standard office hours; anything else (a
+        // 20-hour teacher) would print "20 hours a week, 8 hours a day, 9 to
+        // 5", which contradicts itself, so it prints the hours and leaves the
+        // days to the direct manager until HR sets them on the contract.
+        $fullWeek = $weeklyHours === (int) config('recruitment.conversions.weekly_hours', 40);
+        $otherTerms = trim((string) ($version->terms_json['notes'] ?? ''));
+
         return [
             'employee_id' => $employee->getKey(),
             'position_id' => $offer->position_id,
@@ -662,15 +678,23 @@ class RecruitmentHiringConversionService
             'end_date' => $end->toDateString(),
             'weekly_hours' => $weeklyHours,
 
-            'schedule_mode' => ScheduleMode::Fixed,
+            'schedule_mode' => $fullWeek ? ScheduleMode::Fixed : ScheduleMode::Flexible,
             'work_hours_from' => config('recruitment.conversions.work_hours_from', '09:00'),
             'work_hours_to' => config('recruitment.conversions.work_hours_to', '17:00'),
-            'show_days_per_week' => true,
+            'show_days_per_week' => $fullWeek,
             'show_hours_per_week' => true,
-            'show_hours_per_day' => true,
-            'show_day_range' => true,
+            'show_hours_per_day' => $fullWeek,
+            'show_day_range' => $fullWeek,
+            'flex_hours_per_week' => $fullWeek || $weeklyHours === 0 ? null : $weeklyHours,
             'flex_varies_by_requirements' => false,
-            'flex_coordinated_with_manager' => false,
+            'flex_coordinated_with_manager' => ! $fullWeek,
+
+            // What the candidate accepted, printed as accepted.
+            'probation_days' => $version->probation_days,
+            'other_terms' => $otherTerms === '' ? null : $otherTerms,
+            // The service contract's own clause says it never renews without
+            // both parties' written agreement.
+            'auto_renew' => $type->category !== 'service',
 
             'pay_mode' => PayMode::Fixed,
             'currency' => (int) $version->currency,
@@ -814,6 +838,14 @@ class RecruitmentHiringConversionService
             }
         }
 
+        $optional = [];
+        foreach (['pobEn' => 'pob_en', 'pobAr' => 'pob_ar', 'addressEn' => 'address_en', 'addressAr' => 'address_ar'] as $key => $column) {
+            $optional[$column] = $text($key) === '' ? null : $text($key);
+            if ($optional[$column] !== null && mb_strlen($optional[$column]) > 255) {
+                $errors['employee.'.$key] = __('recruitment-applicant.conversions.errors.required');
+            }
+        }
+
         $phone = $text('personalPhone') === '' ? null : en_digits($text('personalPhone'));
         if ($phone !== null && preg_match('/^09\d{8}$/', $phone) !== 1) {
             $errors['employee.personalPhone'] = __('recruitment-applicant.conversions.errors.phone');
@@ -836,6 +868,7 @@ class RecruitmentHiringConversionService
 
         return [
             ...$person,
+            ...$optional,
             'nationality' => $nationality,
             'national_number' => $nationalNumber,
             'gender' => $gender,
