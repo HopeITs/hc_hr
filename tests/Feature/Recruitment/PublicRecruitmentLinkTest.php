@@ -29,8 +29,10 @@ use App\Models\RecruitmentRequest;
 use App\Models\RecruitmentRequestVersion;
 use App\Models\User;
 use App\Models\Vacancy;
+use App\Notifications\RecruitmentApplicationReceived;
 use App\Services\HiringCampaignService;
 use App\Services\PublicRecruitmentLinkService;
+use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentCampaignInviteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -452,10 +454,86 @@ class PublicRecruitmentLinkTest extends TestCase
         $this->post(
             route('careers.submit', $result['token']),
             $this->validSubmission(' APPLICANT@example.com ', 'Duplicate Applicant'),
-        )->assertUnprocessable()->assertSee(__('careers.errors.generic'));
+        )->assertUnprocessable()
+            ->assertSee(__('careers.errors.generic'))
+            ->assertSee(__('careers.submitted_replay'))
+            ->assertSee('value="Duplicate"', false)
+            ->assertDontSee('cv.pdf');
 
         $this->assertDatabaseCount('recruitment_applicants', 1);
         $this->assertDatabaseCount('recruitment_applications', 1);
+    }
+
+    public function test_p3_confirmation_and_duplicate_details_are_private_to_the_submitting_browser(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $submit = route('careers.submit', $token);
+        $confirmation = route('careers.submitted', ['token' => $token, 'lang' => 'en']);
+        $key = bin2hex(random_bytes(32));
+
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)
+            ->assertSee(RecruitmentApplication::query()->sole()->referenceNumber())
+            ->assertSee('private@example.com')
+            ->assertDontSee(__('careers.submitted_replay'));
+
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)->assertSee(__('careers.submitted_replay'));
+
+        $this->flushSession();
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)->assertDontSee('private@example.com')->assertDontSee('APP-');
+        $this->post($submit, $this->validSubmission('private@example.com'))
+            ->assertUnprocessable()
+            ->assertSee(__('careers.errors.generic'))
+            ->assertDontSee(__('careers.submitted_replay'));
+    }
+
+    public function test_p3_notifies_governorate_hr_and_requester_only_on_the_first_submission(): void
+    {
+        [$campaign, $hr, $request] = $this->makePublishedCampaign();
+        $hr->roles()->firstOrFail()->givePermissionTo(Permission::findOrCreate('recruitment-applicants.view', 'web'));
+        $outside = $this->makeUser($this->makeCity('ALP', '001'), 'HR-ALP', ['recruitment-applicants.view']);
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $key = bin2hex(random_bytes(32));
+
+        $this->post(route('careers.submit', $token), $this->validSubmission('notify@example.com', submissionKey: $key))->assertRedirect();
+        $this->post(route('careers.submit', $token), $this->validSubmission('notify@example.com', submissionKey: $key))->assertRedirect();
+
+        foreach ([$hr, User::findOrFail($request->requester_user_id)] as $recipient) {
+            $notification = $recipient->notifications()->where('type', RecruitmentApplicationReceived::class)->sole();
+            $this->assertSame(route('recruitment.applicants.show', RecruitmentApplicant::query()->sole()->id), $notification->data['url']);
+        }
+        $this->assertFalse($outside->notifications()->where('type', RecruitmentApplicationReceived::class)->exists());
+    }
+
+    public function test_p3_captures_vacancy_city_salary_units_and_non_overlapping_experience_choices(): void
+    {
+        [$campaign, $hr, , , $form] = $this->makePublishedCampaign();
+        $catalog = collect(app(RecruitmentApplicationFormService::class)->defaultFields())->keyBy('key');
+        $keys = ['vacancy_city', 'experience_years', 'expected_salary', 'expected_salary_currency', 'expected_salary_period'];
+        $version = $form->versions()->findOrFail($form->current_version_id);
+        $version->forceFill(['fields_json' => [...$version->fields_json, ...$catalog->only($keys)->values()->all()]])->save();
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $answers = ['vacancy_city' => 'homs', 'experience_years' => '3_under_5', 'expected_salary' => '200'];
+        $payload = $this->validSubmission('details@example.com');
+        $payload['answers'] += $answers;
+
+        $this->get(route('careers.show', $token))
+            ->assertSee('1 to less than 3 years')->assertSee('3 to less than 5 years')->assertSee('5 years or more');
+        $this->post(route('careers.submit', $token), $payload)
+            ->assertUnprocessable()
+            ->assertViewHas('submissionErrors', fn (array $errors): bool => count($errors) === 2);
+
+        $payload = $this->validSubmission('details@example.com');
+        $payload['answers'] += $answers + ['expected_salary_currency' => 'usd', 'expected_salary_period' => 'month'];
+        $this->post(route('careers.submit', $token), $payload)->assertRedirect();
+
+        $application = RecruitmentApplication::query()->sole();
+        $this->assertSame($campaign->vacancy->position->city_id, $application->applicant->city_id);
+        $this->assertSame('usd', $application->answers()->where('field_key', 'expected_salary_currency')->sole()->answer_json['value']);
+        $this->assertSame('month', $application->answers()->where('field_key', 'expected_salary_period')->sole()->answer_json['value']);
     }
 
     public function test_an_applicant_can_request_a_queued_copy_of_their_responses(): void
@@ -485,6 +563,7 @@ class PublicRecruitmentLinkTest extends TestCase
         ]));
         $this->assertStringContainsString('Application received', $receipt->render());
         $this->assertStringContainsString('receipt@example.com', $receipt->render());
+        $this->assertStringContainsString($application->referenceNumber(), $receipt->render());
 
         $application->forceFill(['consent_payload_json' => ['response_copy' => true, 'locale' => 'ar']]);
         $arabicReceipt = new RecruitmentResponseReceiptMail($application);

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\PublicRecruitmentSubmissionException;
 use App\Exceptions\PublicRecruitmentUnavailableException;
+use App\Models\RecruitmentApplication;
 use App\Services\InternalRecruitmentApplicantService;
 use App\Services\Monitoring\SecurityMonitor;
 use App\Services\PublicRecruitmentApplicationService;
 use App\Services\PublicRecruitmentLinkService;
+use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentCampaignInviteService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -122,10 +124,17 @@ class PublicCareerController extends Controller
     public function submitted(Request $request, string $token): Response
     {
         $locale = $this->setLocale($request);
+        $receipt = $request->session()->get('careers.receipt');
+        $application = is_array($receipt) && $receipt['link'] === hash('sha256', $token)
+            ? RecruitmentApplication::query()->with('answers', 'formVersion')->find($receipt['id'])
+            : null;
 
         return response()->view('recruitment.careers.submitted', [
             'locale' => $locale,
-        ]);
+            'application' => $application,
+            'responses' => $application ? app(RecruitmentApplicationFormService::class)->responseSummary($application, $locale) : [],
+            'replayed' => $application && $request->session()->get('careers.replayed', false),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(
@@ -147,6 +156,8 @@ class PublicCareerController extends Controller
             );
         } catch (PublicRecruitmentUnavailableException|PublicRecruitmentSubmissionException $exception) {
             $reason = $exception instanceof PublicRecruitmentSubmissionException ? $exception->reason : 'link_expired';
+            $knownDuplicate = $reason === 'duplicate_email' && $this->sameBrowserSubmission($request, $token, $links);
+            $reason = $reason === 'duplicate_email' ? 'generic' : $reason;
             $message = __("careers.errors.{$reason}");
 
             $monitor->submissionFailed($request, $reason, $token);
@@ -160,25 +171,53 @@ class PublicCareerController extends Controller
                 ], 422);
             }
 
+            $postedAnswers = $request->input('answers');
+
             return response()->view('recruitment.careers.show', [
                 ...$page,
                 'locale' => $locale,
                 'internal' => $this->internalState($request, $token, $links, $locale),
                 'invitation' => $this->invitationState($request, $token, $links),
                 'submissionError' => $message,
+                'knownDuplicate' => $knownDuplicate,
                 'submissionErrors' => $exception instanceof PublicRecruitmentSubmissionException
                     ? collect($exception->errors)->flatten()->unique()->values()->all()
+                    : [],
+                'retryAnswers' => is_array($postedAnswers)
+                    ? array_filter($postedAnswers, fn (mixed $answer): bool => is_scalar($answer))
                     : [],
                 'submissionKey' => preg_match('/^[a-f0-9]{64}$/', (string) $request->input('submission_key')) === 1
                     ? Str::lower((string) $request->input('submission_key'))
                     : bin2hex(random_bytes(32)),
-            ], 422);
+            ], 422)->header('Cache-Control', 'private, no-store');
+        }
+
+        $application = $result['application'];
+        $receipt = ['link' => hash('sha256', $token), 'id' => $application->getKey()];
+
+        if (! $result['idempotent']) {
+            $request->session()->put('careers.last-accepted', $receipt);
+        }
+
+        if ($request->session()->get('careers.last-accepted') === $receipt) {
+            $request->session()->flash('careers.receipt', $receipt);
+            $request->session()->flash('careers.replayed', $result['idempotent'] && $this->sameBrowserSubmission($request, $token, $links));
         }
 
         return redirect()->route('careers.submitted', [
             'token' => $token,
             'lang' => $locale,
         ], 303);
+    }
+
+    private function sameBrowserSubmission(Request $request, string $token, PublicRecruitmentLinkService $links): bool
+    {
+        $receipt = $request->session()->get('careers.last-accepted');
+        $email = $request->input('answers.email');
+
+        return is_array($receipt) && $receipt['link'] === hash('sha256', $token) && is_string($email)
+            && RecruitmentApplication::query()->whereKey($receipt['id'])
+                ->where('email_normalized', $links->normalizeEmail($email))->exists();
     }
 
     /**

@@ -19,6 +19,11 @@ class RecruitmentApplication extends Model
 
     private static bool $applyingDecision = false;
 
+    public function referenceNumber(): string
+    {
+        return 'APP-'.strtoupper(base_convert((string) $this->getKey(), 10, 36));
+    }
+
     /**
      * @internal RecruitmentApplicationStatusService only, inside its
      *           transaction and after it has validated the transition.
