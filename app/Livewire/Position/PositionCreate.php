@@ -10,7 +10,6 @@ use App\Models\Department;
 use App\Models\JobLevel;
 use App\Models\Position;
 use App\Models\Program;
-use App\Services\OnboardingDeliveries;
 use Livewire\Component;
 
 class PositionCreate extends Component
@@ -19,11 +18,6 @@ class PositionCreate extends Component
     use WithFeedback;
 
     public PositionForm $form;
-
-    public function mount(): void
-    {
-        $this->form->startElectronics();
-    }
 
     public function render()
     {
@@ -41,9 +35,7 @@ class PositionCreate extends Component
         $departments = Department::orderby('name')->get();
         $title = __('general.add-new');
 
-        $electronicsItems = app(OnboardingDeliveries::class)->electronicsItems();
-
-        return view('livewire.position.form', compact('title', 'cities', 'programs', 'centers', 'jobLevels', 'departments', 'positions', 'electronicsItems'));
+        return view('livewire.position.form', compact('title', 'cities', 'programs', 'centers', 'jobLevels', 'departments', 'positions'));
     }
 
     public function save()

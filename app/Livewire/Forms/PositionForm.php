@@ -5,7 +5,6 @@ namespace App\Livewire\Forms;
 use App\Models\Center;
 use App\Models\City;
 use App\Models\Position;
-use App\Services\OnboardingDeliveries;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Form;
@@ -40,15 +39,6 @@ class PositionForm extends Form
 
     public $is_active = true;
 
-    /** @var list<string> ids of the electronics items its holders are asked for at onboarding */
-    public array $onboarding_electronics = [];
-
-    /** A new position asks for every electronics item until someone unticks one. */
-    public function startElectronics(): void
-    {
-        $this->onboarding_electronics = array_map('strval', app(OnboardingDeliveries::class)->electronicsFor($this->position));
-    }
-
     public function setPosition(Position $position): void
     {
         $this->position = $position;
@@ -65,7 +55,6 @@ class PositionForm extends Form
         $this->max_emp = $position->max_emp;
         $this->responsibilities = $position->responsibilities;
         $this->qualifications = $position->qualifications;
-        $this->startElectronics();
 
     }
 
@@ -74,8 +63,7 @@ class PositionForm extends Form
         $this->normalizeNullableManagers();
         $this->validate();
         $this->authorizeScope();
-        $electronics = $this->electronicsSelection();
-        $this->position = Position::create([...$this->pull(), 'onboarding_electronics' => $electronics]);
+        $this->position = Position::create($this->pull());
         $this->reset();
 
     }
@@ -87,7 +75,7 @@ class PositionForm extends Form
         $this->authorizeScope();
 
         $this->position->update(
-            [...$this->all(), 'onboarding_electronics' => $this->electronicsSelection()],
+            $this->all(),
         );
 
         $this->reset();
@@ -117,16 +105,8 @@ class PositionForm extends Form
             'qualifications' => 'required|string',
             'responsibilities' => 'required|string',
             'max_emp' => 'required|integer|min:1',
-            'onboarding_electronics' => 'array',
-            'onboarding_electronics.*' => 'integer|exists:checklist_items,id',
 
         ];
-    }
-
-    /** Null when every item is ticked, so an item added to the list later is asked for too. */
-    private function electronicsSelection(): ?array
-    {
-        return app(OnboardingDeliveries::class)->electronicsSelection($this->onboarding_electronics);
     }
 
     private function normalizeNullableManagers(): void

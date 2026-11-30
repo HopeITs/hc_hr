@@ -19,6 +19,8 @@ use App\Livewire\Recruitment\Applicants\ApplicationOffer;
 use App\Livewire\Recruitment\Offers\Convert;
 use App\Livewire\Recruitment\Offers\Show;
 use App\Models\AnnualLeaveRule;
+use App\Models\Checklist;
+use App\Models\ChecklistItem;
 use App\Models\City;
 use App\Models\Contract;
 use App\Models\ContractType;
@@ -311,13 +313,38 @@ class RecruitmentHiringConversionTest extends TestCase
     public function test_the_hire_page_lists_the_electronics_it_will_request(): void
     {
         Notification::fake();
-        \App\Models\ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 1, 'onboarding_group' => \App\Models\ChecklistItem::GROUP_ELECTRONICS]);
+        ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 1, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
         [, $offer] = $this->accepted();
         $this->actingAs($this->hr);
 
         Livewire::test(Convert::class, ['offerId' => $offer->id])
             ->assertSeeHtml('data-testid="convert-electronics"')
             ->assertSee('Laptop');
+    }
+
+    /** The hire page starts with every electronics item ticked; what HR unticks is never asked of IT. */
+    public function test_the_hire_page_ticks_every_item_and_keeps_what_hr_unticks(): void
+    {
+        Notification::fake();
+        ChecklistItem::query()->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->delete();
+        $email = ChecklistItem::query()->create(['name' => 'Email', 'order' => 1, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
+        $laptop = ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 2, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
+        $sim = ChecklistItem::query()->create(['name' => 'SIM', 'order' => 3, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
+        [, $offer] = $this->accepted();
+        $this->actingAs($this->hr);
+
+        Livewire::test(Convert::class, ['offerId' => $offer->id])
+            ->assertSet('electronics', [(string) $email->id, (string) $laptop->id, (string) $sim->id])
+            ->set('employee', $this->person())
+            ->set('electronics', [(string) $email->id])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $employee = Employee::query()->where('username', 'candidate.one')->sole();
+        $this->assertSame([$email->id], $employee->onboardingJourney?->electronics_item_ids);
+        $asked = Checklist::query()->where('employee_id', $employee->id)->pluck('item_id')->map(fn ($id) => (int) $id)->all();
+        $this->assertNotContains($laptop->id, $asked);
+        $this->assertNotContains($sim->id, $asked);
     }
 
     /** An application made before the names were asked keeps the old split of the full name. */

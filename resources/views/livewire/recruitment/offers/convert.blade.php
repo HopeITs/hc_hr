@@ -246,7 +246,7 @@
                 </section>
             @endif
 
-            {{-- What IT will be asked to hand over (the onboarding journey's electronics step): the position's list, which HR may change for this person. --}}
+            {{-- What IT will be asked to hand over (the onboarding journey's electronics step): all ticked, HR unticks what this person does not need. --}}
             @if ($mode === 'create' && $electronicsItems->isNotEmpty())
                 <section class="space-y-2 rounded-surface border border-secondary-soft bg-card p-6" data-testid="convert-electronics">
                     <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.conversions.electronics_title') }}</h2>

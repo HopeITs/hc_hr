@@ -53,11 +53,7 @@ class Convert extends Component
 
     public string $sessionDuration = '';
 
-    /**
-     * @var list<string> the electronics items IT will be asked for (a new
-     *                   employee): the position's list, which HR may change
-     *                   for this one person
-     */
+    /** @var list<string> the electronics items IT will be asked for (a new employee): all ticked, HR unticks what is not needed */
     public array $electronics = [];
 
     public function mount(int $offerId, Conversions $conversions, OnboardingDeliveries $deliveries): void
@@ -72,7 +68,7 @@ class Convert extends Component
         Gate::authorize('convert', $conversion);
 
         $this->employee = $conversions->prefill($conversion);
-        $this->electronics = array_map('strval', $deliveries->electronicsFor($conversion->jobOffer?->position));
+        $this->electronics = $deliveries->electronicsItems()->pluck('id')->map(fn ($id) => (string) $id)->all();
 
         // A member of staff who signed in to apply is that employee: linking
         // is preselected. No other match is ever preselected.
@@ -127,8 +123,8 @@ class Convert extends Component
                 'employee' => $this->employee,
                 'confirmNotDuplicate' => $this->confirmNotDuplicate,
                 'sessionDuration' => $this->sessionDuration,
-                // Linking keeps the position's list: whether a journey starts
-                // at all depends on the contracts the employee already has.
+                // Linking asks for every item: whether a journey starts at
+                // all depends on the contracts the employee already has.
                 ...($this->mode === Conversions::MODE_CREATE ? ['electronics' => $this->electronics] : []),
             ]);
         } catch (ValidationException $exception) {

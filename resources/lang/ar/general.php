@@ -193,8 +193,6 @@ return [
     'positions' => 'المناصب',
     'responsibilities' => 'المسؤوليات',
     'max' => 'أقصى عدد من الموظفين',
-    'onboarding-electronics' => 'العُهدة الإلكترونية لشاغل المنصب الجديد',
-    'onboarding-electronics-hint' => 'ما يُطلب من IT تسليمه عند بدء شخص بهذا المنصب. يبقى بإمكان HR تعديله لشخص بعينه عند التوظيف.',
     'existing' => 'الموظفين الحاليين',
 
     'default-deliverables' => 'مسؤولو التسليم',
