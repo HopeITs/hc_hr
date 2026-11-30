@@ -67,8 +67,10 @@ class ContractActivationPathsTest extends TestCase
         $this->assertSame('t13.reserved@hcsyria.org', $account->email);
         $this->assertSame('employee', $account->myRole());
         Notification::assertSentTo($account, ResetPassword::class);
-        // T13d: colleagues are welcomed as for a first contract made on the create screen.
-        Notification::assertSentTo($fixtures['hr'], NewEmployeeWelcome::class);
+        // T13d: colleagues are welcomed as for a first contract made on the create
+        // screen: on its first day, next month here (NewColleagueWelcome, P6).
+        Notification::assertNotSentTo($fixtures['hr'], NewEmployeeWelcome::class);
+        $this->assertNull($awaiting->welcomed_at);
     }
 
     public function test_editing_a_contract_that_was_already_real_creates_no_account(): void

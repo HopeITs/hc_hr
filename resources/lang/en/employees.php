@@ -156,6 +156,7 @@ return [
         'mug-due' => 'Due now. It does not hold the journey back.',
         'mug-done' => 'Delivered.',
         'open-contract' => 'Open contract',
+        'account-link-held' => 'The password setup link will be emailed once IT marks the work email delivered.',
         'account-missing' => 'No login account yet. Create it here; a password setup link will be emailed to the employee.',
         'create-account' => 'Create login account',
         'card-not-valid' => 'The digital card is not valid yet (inactive or disabled). Check it on the profile page.',

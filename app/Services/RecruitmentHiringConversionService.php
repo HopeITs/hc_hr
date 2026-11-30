@@ -26,7 +26,6 @@ use App\Models\RecruitmentJobOffer as Offer;
 use App\Models\RecruitmentJobOfferVersion as Version;
 use App\Models\User;
 use App\Models\Vacancy;
-use App\Notifications\NewEmployeeWelcome;
 use App\Notifications\RecruitmentCandidateHired;
 use App\Services\Recruitment\HiringConversionBlocked;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -249,10 +248,12 @@ class RecruitmentHiringConversionService
             default => '',
         };
         $dob = $answers['date_of_birth'] ?? '';
-        // The residence the applicant typed is the contract's address, in
-        // the column of its own script; HR adds the other one if needed.
-        $residence = (string) ($answers['city'] ?? '');
+        // Place of birth and address go in the column of their own script;
+        // HR adds the other one if needed. No full address: the residence.
+        $residence = (string) ($answers['address'] ?? $answers['city'] ?? '');
         $residenceIsArabic = preg_match('/\p{Arabic}/u', $residence) === 1;
+        $pob = (string) ($answers['place_of_birth'] ?? '');
+        $pobIsArabic = preg_match('/\p{Arabic}/u', $pob) === 1;
 
         return [
             'firstNameEn' => $name('first_name_en'),
@@ -268,8 +269,8 @@ class RecruitmentHiringConversionService
             'gender' => '',
             'maritalStatus' => $maritalStatus,
             'dob' => Validator::make(['dob' => $dob], ['dob' => ['required', 'date_format:Y-m-d', 'before:today']])->passes() ? $dob : '',
-            'pobEn' => '',
-            'pobAr' => '',
+            'pobEn' => $pobIsArabic ? '' : $pob,
+            'pobAr' => $pobIsArabic ? $pob : '',
             'addressEn' => $residenceIsArabic ? '' : $residence,
             'addressAr' => $residenceIsArabic ? $residence : '',
             'personalPhone' => $this->localPhone($payload['phone'] ?? null) ?? '',
@@ -343,7 +344,7 @@ class RecruitmentHiringConversionService
         }
 
         return $application->answers()
-            ->whereIn('field_key', [...RecruitmentApplicationFormService::NAME_FIELDS, 'marital_status', 'date_of_birth', 'city'])
+            ->whereIn('field_key', [...RecruitmentApplicationFormService::NAME_FIELDS, 'marital_status', 'date_of_birth', 'city', 'place_of_birth', 'address'])
             ->get()
             ->mapWithKeys(function ($answer): array {
                 $value = $answer->answer_json['value'] ?? null;
@@ -453,13 +454,9 @@ class RecruitmentHiringConversionService
             'attempt_count' => $locked->attempt_count,
         ]);
 
-        // As the contract page does for a first contract; after commit, so a
-        // rolled-back hire never welcomes anybody.
-        DB::afterCommit(function () use ($employee): void {
-            if ($employee->allContracts()->count() === 1) {
-                User::sendBroadcast(new NewEmployeeWelcome($employee), $employee->city_id);
-            }
-        });
+        // As the contract page does for a first contract: to the department on
+        // the first day. After commit, so a rolled-back hire welcomes nobody.
+        DB::afterCommit(fn () => app(NewColleagueWelcome::class)->forContract($contract));
 
         $this->notifyRequester($actor, $vacancy, $offer, $employee);
 
