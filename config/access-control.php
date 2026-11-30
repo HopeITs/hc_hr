@@ -1053,6 +1053,10 @@ return [
         // after re-resolving the offer through the scoped query; the employee
         // and contract edit pages check their own permissions.
         'recruitment.offers.convert' => ['openEmployee', 'openContract'],
+        // P5: picking the contract type narrows the work type in the form's own
+        // state; nothing is written until save.
+        'recruitment.offers.form' => ['updatedContractTypeId'],
+        'recruitment.offers.revise' => ['updatedContractTypeId'],
 
         // --- Authentication -------------------------------------------------
         // Reached before a session exists, or acting only on the caller's own

@@ -4,6 +4,7 @@ namespace App\Livewire\Recruitment\Offers;
 
 use App\Enums\SalaryPer;
 use App\Livewire\Concerns\WithFeedback;
+use App\Models\ChecklistItem;
 use App\Models\RecruitmentHiringConversion;
 use App\Models\RecruitmentJobOffer;
 use App\Services\EmployeeActivation;
@@ -210,6 +211,9 @@ class Convert extends Component
             'onboarding' => $converted ? app(OnboardingChecklist::class)->for($conversion, auth()->user()) : [],
             'canCreateLoginAccount' => $converted && $conversion->employee !== null
                 && (auth()->user()?->activeRoleIs('HR') ?? false) && Gate::allows('update', $conversion->employee),
+            // Every new employee's onboarding asks IT for these (OnboardingDeliveries).
+            'electronics' => $converted ? collect() : ChecklistItem::query()
+                ->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->orderBy('id')->pluck('name'),
             'needsSessionDuration' => (int) $conversion->jobOfferVersion?->salary_per === SalaryPer::Session,
         ]);
     }

@@ -76,8 +76,10 @@
                             {{-- What this step is waiting on, or how it was done. --}}
                             @switch($key)
                                 @case('account')
-                                    @if ($step['note'] && $canCreateLoginAccount)
+                                    @if ($step['note'] === 'account-missing' && $canCreateLoginAccount)
                                         <p class="mt-1 text-small text-ink-2">@lang('employees.journey.account-missing')</p>
+                                    @elseif ($step['note'] === 'account-link-held')
+                                        <p class="mt-1 text-small text-ink-2">@lang('employees.journey.account-link-held')</p>
                                     @endif
                                     @break
 

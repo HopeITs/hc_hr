@@ -539,6 +539,7 @@ class User extends Authenticatable implements HasLocalePreference
     {
         return [
             'email_verified_at' => 'datetime',
+            'password_setup_held_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

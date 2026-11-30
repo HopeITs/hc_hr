@@ -267,9 +267,12 @@
                     'field' => 'volunteer_period_end_date', 'inputType' => 'date', 'min' => $endMin,
                     'hint' => __('recruitment.form_ui.period_end_help'),
                 ])
+                {{-- P5: a service contract is freelance work, the one work type the offer will allow. --}}
                 @include('livewire.recruitment.requests.partials.select', [
                     'field' => 'contract_type_id', 'label' => 'contract_type',
-                    'options' => $contractTypes->pluck('name', 'id')->all(),
+                    'options' => $contractTypes->pluck('name', 'id')->all(), 'live' => true,
+                    'hint' => $contractTypes->firstWhere('id', (int) ($data['contract_type_id'] ?? 0))?->category === 'service'
+                        ? __('recruitment-applicant.offers.service_is_freelance') : null,
                 ])
             </div>
         </section>

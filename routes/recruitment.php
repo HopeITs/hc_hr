@@ -101,6 +101,9 @@ Route::prefix('recruitment/offers')->name('recruitment.offers.')
     ->group(function () {
         Route::get('/', OfferIndex::class)->name('index');
         Route::get('/{offerId}', OfferShow::class)->whereNumber('offerId')->name('show');
+        // P5: the letter of the sent version, as a PDF; the controller checks access like the page.
+        Route::get('/{offerId}/letter', App\Http\Controllers\RecruitmentJobOfferLetterController::class)->whereNumber('offerId')
+            ->middleware('throttle:20,1')->name('letter');
         Route::get('/{offerId}/edit', OfferForm::class)->whereNumber('offerId')
             ->middleware('active_permission:recruitment-applicants.manage-offers')->name('edit');
         // Its own component, not a route default on OfferForm: see OfferForm::mount().

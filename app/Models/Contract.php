@@ -81,6 +81,8 @@ class Contract extends Model
         'session_duration',
         'is_active',
         'auto_renew',
+        'probation_days',
+        'other_terms',
     ];
 
     protected $casts = [
@@ -109,6 +111,7 @@ class Contract extends Model
         'currency' => 'integer',
         'salary' => EncryptedSalary::class,
         'auto_renew' => 'boolean',
+        'probation_days' => 'integer',
     ];
 
     //    protected function work_days(): Attribute

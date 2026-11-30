@@ -117,6 +117,7 @@ class Employee extends Model implements HasMedia
         'board_member_started_at' => 'datetime',
         'board_member_end_at' => 'datetime',
         'joined_at' => 'date',
+        'welcomed_at' => 'datetime',
         'is_active' => 'boolean',
         'is_board_member' => 'boolean',
         'children' => 'integer',

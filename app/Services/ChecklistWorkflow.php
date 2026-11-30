@@ -113,6 +113,8 @@ class ChecklistWorkflow
         // completion (it owns that write), once the delivery is committed.
         if ($checklist->employee) {
             app(OnboardingJourneys::class)->settle($checklist->employee);
+            // The work mailbox now exists: a password link held for it goes out.
+            app(EmployeeActivation::class)->releaseHeldPasswordSetup($checklist->employee);
         }
 
         return $checklist;
