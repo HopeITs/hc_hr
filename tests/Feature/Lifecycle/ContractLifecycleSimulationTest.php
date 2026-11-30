@@ -206,7 +206,8 @@ class ContractLifecycleSimulationTest extends TestCase
         $this->assertTrue($successor->is_active);
         $this->assertTrue($successor->leaveBalances()->exists());
         $this->assertSame('2026-12-31', $successor->created_at->toDateString(), 'Made on the last night of the source.');
-        $this->assertSame(1, RenewalJourney::query()->whereNotNull('completed_at')->count());
+        // R2-8: an automatic renewal needs no decision, so no journey opens.
+        $this->assertSame(0, RenewalJourney::query()->count());
         $this->assertSame(0, OffboardingJourney::query()->where('employee_id', $employee->id)->count());
     }
 
