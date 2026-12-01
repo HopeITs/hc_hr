@@ -73,11 +73,11 @@ class RecruitmentEvaluationIndicatorsTest extends TestCase
     {
         $city = $this->makeCity('HMS', '002');
         $withoutPermission = $this->makeUser($city, 'HR-HMS');
-        $manager = $this->makeUser($city, 'HR-HMS', ['recruitment-indicators.manage']);
 
         $this->actingAs($withoutPermission);
         Livewire::test(EvaluationCatalogue::class)->assertForbidden();
 
+        $manager = $this->makeUser($city, 'HR-HMS', ['recruitment-indicators.manage']);
         $this->actingAs($manager);
         Livewire::test(EvaluationCatalogue::class)
             ->set('labelEn', 'Test indicator')
