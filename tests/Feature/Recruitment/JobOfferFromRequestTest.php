@@ -93,6 +93,10 @@ class JobOfferFromRequestTest extends TestCase
             ->assertSet('weeklyHours', 20)
             ->assertSet('startDate', '2027-01-04')
             ->assertSet('endDate', '2027-12-31')
+            // The fields a request does not carry start from the contract rules.
+            ->assertSet('probationDays', 90)
+            ->assertSet('notes', '')
+            ->assertSeeHtml('data-approved="probationDays"')
             ->assertSeeHtml('data-testid="offer-from-request"')
             ->assertSeeHtml('data-approved="salary"')
             ->assertDontSeeHtml('data-differs=');
@@ -100,7 +104,6 @@ class JobOfferFromRequestTest extends TestCase
         // HR may change a term: it is marked, saved, and recorded by name only.
         $page->set('salary', '175')
             ->assertSeeHtml('data-differs="salary"')
-            ->set('probationDays', 30)
             ->set('notes', 'Three days a week.')
             ->call('save')
             ->assertHasNoErrors();
@@ -110,17 +113,92 @@ class JobOfferFromRequestTest extends TestCase
             ->where('description', 'recruitment_job_offer.created')->sole();
         $this->assertSame(['salary'], $logged->properties['differs_from_request'] ?? null);
         $this->assertStringNotContainsString('175', json_encode($logged->properties));
+        $this->assertSame(90, $offer->currentVersion->probation_days);
     }
 
-    public function test_an_offer_without_an_approved_request_starts_empty(): void
+    public function test_a_prefilled_term_that_is_edited_is_saved_and_marked_as_differing(): void
+    {
+        $application = $this->selected();
+        $this->approveRequest($application);
+        $this->actingAs($this->hr);
+
+        Livewire::test(Form::class, ['applicationId' => $application->id])
+            ->set('probationDays', 30)
+            ->assertSeeHtml('data-differs="probationDays"')
+            ->set('notes', 'Hours to be agreed.')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $offer = Offer::query()->where('application_id', $application->id)->sole();
+        $this->assertSame(30, $offer->currentVersion->probation_days);
+        $logged = Activity::query()->where('subject_id', $offer->id)->where('description', 'recruitment_job_offer.created')->sole();
+        $this->assertSame(['probationDays'], $logged->properties['differs_from_request'] ?? null);
+    }
+
+    public function test_a_request_leaving_fields_out_still_opens_with_no_empty_required_field_but_notes(): void
+    {
+        $application = $this->selected();
+        $this->approveRequest($application);
+        RecruitmentRequestPositionDetail::query()->update(['contract_type_id' => $this->trial->id, 'weekly_hours' => null, 'volunteer_type' => null, 'volunteer_period_end_date' => null]);
+        $this->actingAs($this->hr);
+
+        Livewire::test(Form::class, ['applicationId' => $application->id])
+            ->assertSet('contractTypeId', $this->trial->id)
+            ->assertSet('employmentType', EmploymentType::FullTime)
+            ->assertSet('place', ContractPlace::Onsite)
+            ->assertSet('weeklyHours', 40)
+            ->assertSet('probationDays', 90)
+            ->assertSet('endDate', '2027-04-04')
+            ->set('notes', 'Standard trial.')
+            ->call('save')
+            ->assertHasNoErrors();
+    }
+
+    public function test_a_direct_opening_gets_the_same_prefill_without_a_differs_marker(): void
     {
         $application = $this->selected();
         $this->actingAs($this->hr);
 
-        Livewire::test(Form::class, ['applicationId' => $application->id])
+        $page = Livewire::test(Form::class, ['applicationId' => $application->id])
             ->assertSet('salary', '')
             ->assertSet('contractTypeId', '')
-            ->assertDontSeeHtml('data-testid="offer-from-request"');
+            ->assertSet('probationDays', 90)
+            ->assertSet('place', ContractPlace::Onsite)
+            ->assertSet('weeklyHours', 40)
+            ->assertSeeHtml('data-testid="offer-from-request"')
+            ->assertDontSeeHtml('data-differs=');
+
+        // Choosing the contract type completes the work type.
+        $page->set('contractTypeId', $this->trial->id)->assertSet('employmentType', EmploymentType::FullTime);
+        $page->set('contractTypeId', $this->service->id)->assertSet('employmentType', EmploymentType::Freelance);
+    }
+
+    public function test_a_salary_blind_role_cannot_open_the_prefilled_form_and_the_figure_stays(): void
+    {
+        $application = $this->selected();
+        $this->approveRequest($application);
+        $offer = $this->offers()->create($this->hr, $application, $this->terms());
+
+        $admin = $this->makeUser($this->homs, 'super-admin');
+        $this->actingAs($admin);
+        Livewire::test(Form::class, ['applicationId' => $application->id])->assertForbidden();
+        Livewire::test(Form::class, ['offerId' => $offer->id])->assertForbidden();
+
+        $this->assertSame('1500.00', $offer->fresh()->currentVersion->salary_amount);
+    }
+
+    public function test_edit_loads_the_current_version_not_the_request(): void
+    {
+        $application = $this->selected();
+        $this->approveRequest($application);
+        $offer = $this->offers()->create($this->hr, $application, $this->terms());
+        $this->actingAs($this->hr);
+
+        Livewire::test(Form::class, ['offerId' => $offer->id])
+            ->assertSet('salary', '1500.00')
+            ->assertSet('probationDays', 90)
+            ->assertSet('weeklyHours', '40')
+            ->assertSet('notes', 'Transport allowance included.');
     }
 
     public function test_a_service_contract_offers_only_freelance_and_a_trial_never_offers_it(): void
