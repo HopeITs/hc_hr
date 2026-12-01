@@ -230,7 +230,7 @@ class RecruitmentInterviewEvaluationService
             $ordered[$value] = (int) ($counts[$value] ?? 0);
         }
 
-        return ['total' => array_sum($ordered), 'counts' => $ordered];
+        return ['total' => array_sum($ordered) + (int) ($counts[''] ?? 0), 'counts' => $ordered];
     }
 
     /** @return array{green_count: int, red_count: int, red_in_general: bool} */
