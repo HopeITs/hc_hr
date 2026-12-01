@@ -151,7 +151,12 @@ class EmployeeChecklistDeliverersTest extends TestCase
         $comm = $this->staff('comm.one', 'Comm');
         $teacher = $this->staff('teacher.one', 'PRG');
 
+        // The older "CT" code is not a delivering department any more.
+        $oldCode = $this->staff('old.ct', 'CT');
+
+        $this->assertSame(['IT', 'Comm', 'HR'], \App\Services\OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES);
         $this->assertTrue(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $comm->id])));
+        $this->assertFalse(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $oldCode->id])));
         $this->assertFalse(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $teacher->id])));
     }
 
