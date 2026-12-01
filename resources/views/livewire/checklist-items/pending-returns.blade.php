@@ -17,7 +17,7 @@
             <table class="min-w-full text-body text-start text-ink">
                 <thead class="bg-surface text-ink-2 uppercase text-small tracking-wider">
                     <tr>
-                        <th scope="col" class="px-4 py-3">{{ __('general.employee') }}</th>
+                        <th scope="col" class="px-4 py-3">{{ trans_choice('general.employee', 1) }}</th>
                         <th scope="col" class="px-4 py-3">{{ __('general.item') }}</th>
                         <th scope="col" class="px-4 py-3">{{ __('general.return_requested_at') }}</th>
                         <th scope="col" class="px-4 py-3">{{ __('general.note') }}</th>

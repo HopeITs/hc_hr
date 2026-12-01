@@ -102,6 +102,27 @@ class PositionForm extends Form
         );
     }
 
+    /** The fields' names in the page's language, for the validation messages. */
+    public function validationAttributes(): array
+    {
+        return [
+            'title_en' => __('general.title').' (EN)',
+            'title_ar' => __('general.title').' (AR)',
+            'program_id' => trans_choice('general.program', 1),
+            'center_id' => trans_choice('general.center', 1),
+            'city_id' => trans_choice('general.city', 1),
+            'tech_manager_id' => __('general.tech-manager'),
+            'direct_manager_id' => __('general.direct-manager'),
+            'job_level_id' => trans_choice('general.job-level', 1),
+            'department_id' => trans_choice('general.department', 1),
+            'qualifications' => __('general.qualifications'),
+            'responsibilities' => __('general.responsibilities'),
+            'max_emp' => __('general.max'),
+            'onboarding_electronics' => __('general.onboarding-electronics'),
+            'onboarding_electronics.*' => __('general.onboarding-electronics'),
+        ];
+    }
+
     protected function rules()
     {
         return [
