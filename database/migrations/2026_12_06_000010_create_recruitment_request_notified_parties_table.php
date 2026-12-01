@@ -13,12 +13,22 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // MySQL does not roll a CREATE TABLE back: a run that failed on a
+        // constraint leaves the table behind, and the next run would stop on
+        // "already exists". This migration is the table's only author.
+        Schema::dropIfExists('recruitment_request_notified_parties');
+
+        // The constraints are named by hand: with the `hchr_` prefix the
+        // generated name of the version one is 68 characters, and MySQL
+        // stops at 64.
         Schema::create('recruitment_request_notified_parties', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('request_id')->constrained('recruitment_requests')->cascadeOnDelete();
+            $table->foreignId('request_id')
+                ->constrained('recruitment_requests', indexName: 'rrnp_request_fk')->cascadeOnDelete();
             $table->foreignId('request_version_id')->nullable()
-                ->constrained('recruitment_request_versions')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+                ->constrained('recruitment_request_versions', indexName: 'rrnp_version_fk')->cascadeOnDelete();
+            $table->foreignId('user_id')
+                ->constrained('users', indexName: 'rrnp_user_fk')->cascadeOnDelete();
             $table->string('party', 20);
             $table->timestamp('notified_at');
 
