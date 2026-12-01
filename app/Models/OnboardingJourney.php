@@ -22,6 +22,8 @@ class OnboardingJourney extends Model
         'manager_orientation_scheduled_for' => 'date',
         'manager_orientation_completed_at' => 'datetime',
         'completed_at' => 'datetime',
+        // The electronics items asked for this person (position default or HR's choice at the hire); null = all of them.
+        'electronics_item_ids' => 'array',
     ];
 
     public function employee(): BelongsTo

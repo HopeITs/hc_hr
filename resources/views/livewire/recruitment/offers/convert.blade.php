@@ -246,11 +246,17 @@
                 </section>
             @endif
 
-            {{-- What IT will be asked to hand over (the onboarding journey's electronics step), before HR confirms. --}}
-            @if ($mode === 'create' && $electronics->isNotEmpty())
+            {{-- What IT will be asked to hand over (the onboarding journey's electronics step): all ticked, HR unticks what this person does not need. --}}
+            @if ($mode === 'create' && $electronicsItems->isNotEmpty())
                 <section class="space-y-2 rounded-surface border border-secondary-soft bg-card p-6" data-testid="convert-electronics">
                     <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.conversions.electronics_title') }}</h2>
-                    <p class="text-small text-ink-2">{{ $electronics->implode(' · ') }}</p>
+                    <div class="flex flex-wrap gap-x-4 gap-y-2">
+                        @foreach ($electronicsItems as $item)
+                            <x-forms.checkbox-input id="electronics-{{ $item->id }}" type="checkbox" :value="(string) $item->id" wire:model="electronics">
+                                {{ $item->name }}
+                            </x-forms.checkbox-input>
+                        @endforeach
+                    </div>
                     <p class="text-small text-ink-2">{{ __('recruitment-applicant.conversions.electronics_hint') }}</p>
                 </section>
             @endif

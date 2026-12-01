@@ -82,8 +82,13 @@ class OnboardingJourneys
      * Start the journey for a volunteer whose first real contract just
      * activated them. Call inside the activation's transaction, with the
      * employee row locked. Returns null when this is not a first contract.
+     *
+     * The electronics asked for are what HR left ticked at the hire
+     * ($electronics, item ids); null asks for every item.
+     *
+     * @param  array<int, int|string>|null  $electronics
      */
-    public function startForContract(Employee $employee, Contract $contract): ?OnboardingJourney
+    public function startForContract(Employee $employee, Contract $contract, ?array $electronics = null): ?OnboardingJourney
     {
         if ((int) $contract->type === ContractTypeEnum::Draft) {
             return null;
@@ -107,6 +112,7 @@ class OnboardingJourneys
             'contract_id' => $contract->id,
             'started_at' => now(),
             'orientation_due_on' => $start->copy()->addDays(self::ORIENTATION_DAYS)->toDateString(),
+            'electronics_item_ids' => $this->deliveries->electronicsSelection($electronics),
         ])->save();
 
         $this->record($journey, 'onboarding_started', null, ['contract_id' => $contract->id]);

@@ -285,6 +285,52 @@ class OnboardingExtendedTest extends TestCase
         $this->assertSame('done', $this->stepState($volunteer, 'electronics'));
     }
 
+    public function test_a_part_time_volunteer_asked_only_for_email_completes_with_the_email(): void
+    {
+        [$email, $laptop, $sim] = $this->electronics('Email', 'Laptop', 'SIM');
+
+        // HR left only the email ticked on the hire page.
+        $volunteer = $this->volunteer(electronics: [(string) $email->id]);
+
+        $this->assertSame([$email->id], $volunteer->onboardingJourney->electronics_item_ids);
+        $step = collect(app(OnboardingJourneys::class)->steps($volunteer))->firstWhere('key', 'electronics');
+        $this->assertSame(['Email'], $step['data']['items']->pluck('name')->all());
+
+        // Only the email goes on IT's list; the laptop and the SIM are never asked for.
+        $asked = Checklist::query()->where('employee_id', $volunteer->id);
+        $this->assertSame([$email->id], (clone $asked)->pluck('item_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame($this->it->id, (int) (clone $asked)->value('delivered_id'));
+        $this->assertSame('todo', $this->stepState($volunteer, 'electronics'));
+
+        (clone $asked)->update(['delivered_status' => 'delivered']);
+        $this->assertSame('done', $this->stepState($volunteer, 'electronics'));
+        $this->assertSame(0, Checklist::query()->whereIn('item_id', [$laptop->id, $sim->id])->count());
+    }
+
+    public function test_without_a_choice_every_item_is_asked_and_all_ticked_is_stored_as_all(): void
+    {
+        [$email, $laptop] = $this->electronics('Email', 'Laptop');
+
+        $journeyless = $this->volunteer('no.choice');
+        $this->assertNull($journeyless->onboardingJourney->electronics_item_ids);
+        $this->assertSame(2, Checklist::query()->where('employee_id', $journeyless->id)->count());
+
+        // Everything ticked is stored as "all", so an item added later is asked for too.
+        $all = $this->volunteer('all.ticked', electronics: [$email->id, $laptop->id]);
+        $this->assertNull($all->onboardingJourney->electronics_item_ids);
+    }
+
+    public function test_nothing_ticked_leaves_nothing_to_wait_on(): void
+    {
+        $this->electronics('Email', 'Laptop');
+
+        $volunteer = $this->volunteer(electronics: []);
+
+        $this->assertSame([], $volunteer->onboardingJourney->electronics_item_ids);
+        $this->assertSame('done', $this->stepState($volunteer, 'electronics'));
+        $this->assertSame(0, Checklist::query()->where('employee_id', $volunteer->id)->count());
+    }
+
     public function test_a_pending_delivery_does_not_count_and_no_items_or_no_it_is_a_problem(): void
     {
         $volunteer = $this->volunteer();
@@ -780,7 +826,7 @@ Be **kind**. <script>alert(1)</script>', 'source_modified_at' => now()->subMonth
     }
 
     /** A volunteer whose first contract started today, with the journey it starts (written the way EmployeeActivation does). */
-    private function volunteer(string $username = 'new.volunteer', ?ContractType $type = null, bool $accountless = false): Employee
+    private function volunteer(string $username = 'new.volunteer', ?ContractType $type = null, bool $accountless = false, ?array $electronics = null): Employee
     {
         $volunteer = $this->makeEmployee($this->city, $username);
         $contract = $this->contract($volunteer, $this->position, now(), $type);
@@ -789,7 +835,7 @@ Be **kind**. <script>alert(1)</script>', 'source_modified_at' => now()->subMonth
             User::factory()->create(['employee_id' => $volunteer->id]);
         }
 
-        app(OnboardingJourneys::class)->startForContract($volunteer, $contract);
+        app(OnboardingJourneys::class)->startForContract($volunteer, $contract, $electronics);
 
         return $volunteer->fresh();
     }
@@ -804,6 +850,18 @@ Be **kind**. <script>alert(1)</script>', 'source_modified_at' => now()->subMonth
         }
 
         return $item;
+    }
+
+    /**
+     * Exactly these electronics items, in order (the migrations seed some).
+     *
+     * @return list<ChecklistItem>
+     */
+    private function electronics(string ...$names): array
+    {
+        ChecklistItem::query()->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->delete();
+
+        return array_map(fn (string $name) => $this->item($name, ChecklistItem::GROUP_ELECTRONICS, $this->it), $names);
     }
 
     private function deliver(Employee $volunteer, ChecklistItem $item, Employee $deliverer, string $status = 'delivered'): void

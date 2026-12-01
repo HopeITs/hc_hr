@@ -20,6 +20,10 @@ use Illuminate\Support\Collection;
  * the journey, "other" items count for completion without a deadline, the Mug
  * (after_probation) is outside the journey, and "exit" items are returns.
  *
+ * Which electronics: the ones asked for this person, kept on their journey
+ * (electronics_item_ids): what HR left ticked on the hire page. Null asks for
+ * every item, as before (older journeys, and ones started outside a hire).
+ *
  * Who delivers: the electronics are handed over by IT of the volunteer's city.
  * With one IT person it is that person; with several, HR picks one for the
  * volunteer (OnboardingJourneys::chooseElectronicsDeliverer); with none the
@@ -56,9 +60,12 @@ class OnboardingDeliveries
         $items = $entries->map(fn (array $entry): array => $entry + ['delivered' => $delivered->has($entry['id'])])->values();
         $missing = $items->reject(fn (array $item) => $item['delivered'])->values();
 
+        // HR unticked every item at the hire: nothing to wait for.
+        $noneNeeded = $electronics && $employee->onboardingJourney?->electronics_item_ids === [];
+
         return [
-            'configured' => $items->isNotEmpty(),
-            'complete' => $items->isNotEmpty() && $missing->isEmpty(),
+            'configured' => $noneNeeded || $items->isNotEmpty(),
+            'complete' => $noneNeeded || ($items->isNotEmpty() && $missing->isEmpty()),
             'items' => $items,
             'missing' => $missing,
         ];
@@ -186,10 +193,45 @@ class OnboardingDeliveries
             ->contains(fn ($contract) => ! $contract->isTrial());
     }
 
+    /**
+     * Every electronics item of the delivery list, in order.
+     *
+     * @return Collection<int, ChecklistItem>
+     */
+    public function electronicsItems(): Collection
+    {
+        return ChecklistItem::query()->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->orderBy('id')->get();
+    }
+
+    /**
+     * What to store for a chosen set of electronics: only real electronics
+     * items, and null when that is all of them, so an item added to the list
+     * later is asked for too.
+     *
+     * @param  array<int, mixed>|null  $ids
+     * @return list<int>|null
+     */
+    public function electronicsSelection(?array $ids): ?array
+    {
+        if ($ids === null) {
+            return null;
+        }
+
+        $all = $this->electronicsItems()->pluck('id')->map(fn ($id) => (int) $id);
+        $wanted = array_map('intval', $ids);
+        $kept = $all->filter(fn (int $id) => in_array($id, $wanted, true))->values()->all();
+
+        return count($kept) === $all->count() ? null : $kept;
+    }
+
     /** @return Collection<int, array{id: int, name: string, deliverer: ?Employee}> */
     private function electronicsEntries(Employee $volunteer): Collection
     {
-        $items = ChecklistItem::query()->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->orderBy('id')->get();
+        // Only what HR left ticked at the hire; a journey started before
+        // that, or outside a hire, asks for every item.
+        $chosenItems = $volunteer->onboardingJourney?->electronics_item_ids;
+        $items = $this->electronicsItems()
+            ->when($chosenItems !== null, fn (Collection $items) => $items->whereIn('id', array_map('intval', $chosenItems))->values());
 
         $defaults = $volunteer->city_id === null || $items->isEmpty()
             ? collect()
