@@ -8,8 +8,9 @@ The matching ClickUp tasks live in the list **HR System** and are named `M1` …
 
 1. Open a new Claude Code session in the repository root.
 2. Set the model and effort named in the prompt's **Model setup** block before the first message.
-3. Send: `Run prompt M<n> from docs/recruitment-hiring-meeting-prompts.md` (or `/clickup-task-runner M<n>`, which also handles the branch, the commit and the ClickUp report).
+3. Send `/hiring M<n>`. It reads the shared rules and that task's section only, checks the start state, plans, builds, and closes the task with a handoff file. (`/clickup-task-runner M<n>` does the same work and also writes the ClickUp report and moves the status; it must still finish with the handoff.)
 4. One prompt per session. Do not chain two prompts in one session: the context of the first crowds out the second.
+5. A task is finished when its handoff file exists in `docs/recruitment-hiring-meeting-handoffs/`, not when the chat says so.
 
 ## Order and dependencies
 
@@ -42,6 +43,22 @@ Read these once; each prompt assumes them.
 - A product decision the prompt leaves open is not yours to take: ask the user one short question with the options, then continue.
 - Finish with: the nearest tests, then `./vendor/bin/pint --dirty`. Report failing tests honestly.
 - Commit on a task branch only. Never push, merge or open a PR unless the user asks in the conversation.
+
+## Start state (run before planning)
+
+1. `git status` is clean, or the work goes into a separate worktree; never stash or discard the user's changes. Branch from `origin/main` as `task/<clickup id>-<slug>`.
+2. For each task under **Depends on**: its handoff `docs/recruitment-hiring-meeting-handoffs/M<n>.md` exists with `Status: done`, and what it lists under "Delivered" is present on `main`. Run the test files it names; they must pass.
+3. If a check fails, report exactly what failed and stop. Never stub, fake or rebuild an upstream task.
+
+## Finish: the handoff
+
+The handoff file is how a finished task is handed to the next session. A later session does not see this chat.
+
+1. The task's **Done when** is met, with the real test output.
+2. Write `docs/recruitment-hiring-meeting-handoffs/M<n>.md` from `_TEMPLATE.md` in that folder. Copy signatures, names and config keys from the code as it is on the branch. Record every answer the user gave to an open question, and every deviation from the prompt with its reason.
+3. Commit the handoff in the same commit as the task's work.
+4. The final chat message is short: what changed, the branch and commit, the test result, what was not verified, and the path of the handoff file.
+5. If the session runs out of context before the task is done, stop: write what is done, what is next and which test is red under "In progress", set `Status: in progress`, and tell the user to resume in a new session with `/hiring M<n>`.
 
 ---
 
@@ -279,7 +296,7 @@ Run `php artisan test tests/Feature/Recruitment`.
 
 ### Done when
 
-The tests pass, a second run of the ranking changes nothing, and the report states the formula and the weights chosen.
+The tests pass, a second run of the ranking changes nothing, and the handoff states the formula, the weights and limits chosen, and how a campaign is excluded from the automatic run (M5 needs it).
 
 ### Depends on
 
@@ -296,7 +313,7 @@ None.
 - **Skills to load:** `laravel-best-practices`, `laravel-security`, `livewire-development`, `testing-best-practices`.
 - **Working style:**
   - Start in plan mode. First list every place that reads form answers, CV analysis or matching indicators of an application (use an `Explore` subagent); each one must cope with an application that has none.
-  - Confirm M4 is merged before branching; this task edits the same files and must exclude the new mode from M4's ranking.
+  - Read the handoff `docs/recruitment-hiring-meeting-handoffs/M4.md` and confirm M4 is on `main` before branching; this task edits the same files and must exclude the new mode from M4's ranking, through whatever M4's handoff names for that.
   - Check the careers page and the add-candidate form in the browser in both locales.
 
 ### Context
@@ -417,7 +434,7 @@ Run `php artisan test tests/Feature/Recruitment tests/Feature/Access` and the id
 
 ### Done when
 
-The tests pass, an evaluator can complete an evaluation with indicators only, an evaluation written before this change still reads as it did, and the totals method M7 needs exists and is documented.
+The tests pass, an evaluator can complete an evaluation with indicators only, an evaluation written before this change still reads as it did, and the totals method M7 needs exists, with its exact signature and return shape written in the handoff under "For downstream tasks".
 
 ### Depends on
 
@@ -433,7 +450,7 @@ None. M7 depends on this task.
 - **Why this model:** the rule is short, but it fires without a human, must be idempotent, and must refuse to decide in every doubtful case. The value of the work is in the cases where it does nothing.
 - **Skills to load:** `laravel-best-practices`, `livewire-development`, `testing-best-practices`.
 - **Working style:**
-  - Confirm M6 is merged and read its totals method first; do not recompute indicator counts here.
+  - Read the handoff `docs/recruitment-hiring-meeting-handoffs/M6.md` and confirm M6 is on `main`. Use the totals method it lists under "Delivered"; do not recompute indicator counts here.
   - Start in plan mode. Write the decision table (clear winner, excluded top scorer, tie, nobody eligible, several seats, legacy evaluations, revised evaluation) and confirm the assumption below with the user.
   - Write one test per row of that table before the service.
 

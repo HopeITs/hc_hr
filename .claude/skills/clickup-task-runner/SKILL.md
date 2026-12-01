@@ -56,16 +56,17 @@ Run tasks (R-tasks), live scenarios on `hr_db`:
 ## 5. Finish
 
 1. Run the tests again and show the result honestly; a failing test is reported, not hidden.
-2. **Commit on the task branch** (the user has allowed this for every task run):
+2. **Write the handoff file when the task belongs to a set that keeps one.** The hiring-meeting tasks (M1–M7, tag `hiring-meeting-fixes`) do: write `docs/recruitment-hiring-meeting-handoffs/M<n>.md` from `_TEMPLATE.md` in that folder, as "Finish: the handoff" in `docs/recruitment-hiring-meeting-prompts.md` says, and commit it with the task's work. The handoff is what the next task reads; the ClickUp comment is not. Before starting such a task, the handoff of every task it depends on must exist with `Status: done`.
+3. **Commit on the task branch** (the user has allowed this for every task run):
    - stage by explicit path, only the files this task changed; never `git add -A` or `git add .`, and never a file that was already modified before the task started.
    - one commit, message in the repo's style: a short subject saying what changed for the user, a body saying why, then the attribution line the session gives (`Co-Authored-By: ...`).
    - never skip hooks. If a hook fails, fix the cause and commit again.
    - do not commit the dump of a database, `.env`, or a password.
    If the tests fail, still commit nothing that breaks them: report first and ask.
-3. `clickup_create_task_comment`: what changed (files), the commit hash and branch name, what was tested, what was not, and any follow-up.
-4. `clickup_update_task` → status `under review` for a fix task, `complete` for a run task whose report is written. Never mark a fix task `complete` yourself unless the user says so in this conversation: the reviewer does.
-5. New findings become new tasks in the same list (tag `scenario-run-2026-11-26`, Arabic title, Arabic explanation, English prompt), with `clickup_add_task_dependency` where one needs another.
-6. Give the user the task link, the branch and commit, and one or two sentences. Say that nothing is pushed or merged yet.
+4. `clickup_create_task_comment`: what changed (files), the commit hash and branch name, what was tested, what was not, any follow-up, and the path of the handoff file when one was written.
+5. `clickup_update_task` → status `under review` for a fix task, `complete` for a run task whose report is written. Never mark a fix task `complete` yourself unless the user says so in this conversation: the reviewer does.
+6. New findings become new tasks in the same list (tag `scenario-run-2026-11-26`, Arabic title, Arabic explanation, English prompt), with `clickup_add_task_dependency` where one needs another.
+7. Give the user the task link, the branch and commit, and one or two sentences. Say that nothing is pushed or merged yet.
 
 ## Limits
 
