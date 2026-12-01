@@ -69,7 +69,7 @@ class EmployeeChecklistDeliverersTest extends TestCase
     public function test_the_card_starts_with_the_one_default_deliverer_even_after_the_hire_asked_it(): void
     {
         $it = $this->staff('it.one', 'IT');
-        $comm = $this->staff('comm.one', 'Comm');
+        $comm = $this->staff('ct.one', 'CT');
         $this->default($this->card, $comm);
         // What the hire leaves behind: the electronics already on IT's list.
         $this->asked($this->email, $it);
@@ -82,8 +82,8 @@ class EmployeeChecklistDeliverersTest extends TestCase
 
     public function test_with_several_named_none_is_guessed_and_hr_must_pick_one(): void
     {
-        $first = $this->staff('comm.one', 'Comm');
-        $second = $this->staff('comm.two', 'Comm');
+        $first = $this->staff('ct.one', 'CT');
+        $second = $this->staff('ct.two', 'CT');
         $this->default($this->card, $first);
         $this->default($this->card, $second);
         $this->asked($this->email, $this->staff('it.one', 'IT'));
@@ -108,11 +108,11 @@ class EmployeeChecklistDeliverersTest extends TestCase
 
     public function test_hr_may_pick_any_colleague_of_the_city_teams_but_not_another_city(): void
     {
-        $listed = $this->staff('comm.listed', 'Comm');
-        $colleague = $this->staff('comm.colleague', 'Comm');
+        $listed = $this->staff('ct.listed', 'CT');
+        $colleague = $this->staff('ct.colleague', 'CT');
         $it = $this->staff('it.one', 'IT');
         $programs = $this->staff('teacher.one', 'PRG');
-        $elsewhere = $this->staff('comm.aleppo', 'Comm', $this->makeCity('ALP', '001'));
+        $elsewhere = $this->staff('ct.aleppo', 'CT', $this->makeCity('ALP', '001'));
         $this->default($this->card, $listed);
 
         $ids = $this->tab()->viewData('delivereds')->pluck('id');
@@ -128,7 +128,7 @@ class EmployeeChecklistDeliverersTest extends TestCase
 
     public function test_a_default_deliverer_who_left_is_not_offered_as_the_default(): void
     {
-        $gone = $this->staff('comm.gone', 'Comm');
+        $gone = $this->staff('ct.gone', 'CT');
         $gone->forceFill(['is_active' => false])->save();
         $this->default($this->card, $gone);
 
@@ -148,13 +148,13 @@ class EmployeeChecklistDeliverersTest extends TestCase
 
     public function test_the_communication_team_is_a_delivering_department(): void
     {
-        $comm = $this->staff('comm.one', 'Comm');
+        $comm = $this->staff('ct.one', 'CT');
         $teacher = $this->staff('teacher.one', 'PRG');
 
-        // The older "CT" code is not a delivering department any more.
-        $oldCode = $this->staff('old.ct', 'CT');
+        // The older "Comm" code is not a delivering department any more.
+        $oldCode = $this->staff('old.comm', 'Comm');
 
-        $this->assertSame(['IT', 'Comm', 'HR'], \App\Services\OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES);
+        $this->assertSame(['IT', 'CT', 'HR'], \App\Services\OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES);
         $this->assertTrue(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $comm->id])));
         $this->assertFalse(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $oldCode->id])));
         $this->assertFalse(Navigation::isDeliverResponsible(User::factory()->create(['employee_id' => $teacher->id])));

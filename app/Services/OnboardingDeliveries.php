@@ -39,10 +39,9 @@ class OnboardingDeliveries
     /**
      * Departments whose staff hand items over and take them back: IT, the
      * Communication team and HR, by department code. Communication's code is
-     * "Comm" (the departments table and the Permissions Library); the older
-     * "CT" is not a department any more.
+     * "CT" (it was "Comm" until 2026_12_09_000001_rename_communication_department_code).
      */
-    public const DELIVERER_DEPARTMENT_CODES = ['IT', 'Comm', 'HR'];
+    public const DELIVERER_DEPARTMENT_CODES = ['IT', 'CT', 'HR'];
 
     public function __construct(private readonly SeatSuccession $succession) {}
 

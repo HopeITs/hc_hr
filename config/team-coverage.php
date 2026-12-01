@@ -19,7 +19,7 @@ return [
      * every program in the same governorate. Codes, not ids, so the list
      * survives a reseed; re-check against production before release.
      */
-    'service_department_codes' => ['Comm', 'IT', 'HR', 'Fund', 'Fin', 'MEAL', 'Logi', 'LegA'],
+    'service_department_codes' => ['CT', 'IT', 'HR', 'Fund', 'Fin', 'MEAL', 'Logi', 'LegA'],
 
     /*
      * Leave types colleagues see as a neutral "On leave" (§3.1 Q1): sick,
