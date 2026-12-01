@@ -15,6 +15,7 @@ use App\Models\Program;
 use App\Models\RecruitmentRequest;
 use App\Models\RecruitmentWorkflowDefinition;
 use App\Models\User;
+use App\Models\Vacancy;
 use App\Services\RecruitmentRequestDraftService;
 use App\Services\RecruitmentRequestSubmissionService;
 use Database\Seeders\RecruitmentWorkflowSeeder;
@@ -73,6 +74,57 @@ class RecruitmentRequestFormFlowTest extends TestCase
         Livewire::actingAs($this->manager)->test(Create::class)->assertViewHas('canSubmit', true);
     }
 
+    public function test_a_position_with_a_pending_fill_request_is_hidden_from_the_fill_picker(): void
+    {
+        Livewire::actingAs($this->manager)->test(Create::class)
+            ->assertViewHas('positions', fn ($positions): bool => $positions->contains($this->target));
+
+        $draft = app(RecruitmentRequestDraftService::class)->create(
+            $this->manager,
+            $this->recruitmentFormDefaults(Type::FillVacancy, [
+                'request_type' => Type::FillVacancy,
+                'position_id' => $this->target->id,
+            ]),
+        );
+        $draft->update(['status' => Status::Submitted]);
+
+        Livewire::test(Create::class)
+            ->assertViewHas('positions', fn ($positions): bool => ! $positions->contains($this->target));
+    }
+
+    public function test_the_fill_picker_keeps_a_position_with_another_requestable_vacancy(): void
+    {
+        $drafts = app(RecruitmentRequestDraftService::class);
+        $vacancies = collect(['ORIGIN-1', 'ORIGIN-2'])->map(function (string $number): Vacancy {
+            $origin = RecruitmentRequest::create([
+                'request_number' => $number,
+                'requester_user_id' => $this->manager->id,
+                'request_type' => Type::IncreaseHeadcount,
+                'status' => Status::Applied,
+                'target_position_id' => $this->target->id,
+                'scope_city_id' => $this->target->city_id,
+            ]);
+
+            return $this->target->vacancies()->create([
+                'created_from_request_id' => $origin->id,
+                'status' => Vacancy::OPEN,
+                'needed_count' => 1,
+                'open_at' => now(),
+            ]);
+        });
+        $drafts->create($this->manager, $this->recruitmentFormDefaults(Type::FillVacancy, [
+            'request_type' => Type::FillVacancy,
+            'position_id' => $this->target->id,
+            'vacancy_id' => $vacancies[0]->id,
+        ]))->update(['status' => Status::Submitted]);
+
+        Livewire::actingAs($this->manager)->test(Create::class)
+            ->assertViewHas('positions', fn ($positions): bool => $positions->contains($this->target))
+            ->set('data.position_id', $this->target->id)
+            ->assertSet('data.vacancy_id', $vacancies[1]->id)
+            ->assertViewHas('vacancies', fn ($options): bool => $options->modelKeys() === [$vacancies[1]->id]);
+    }
+
     public function test_save_and_submit_creates_and_submits_a_valid_fill_request(): void
     {
         $screen = Livewire::actingAs($this->manager)->test(Create::class)
@@ -98,6 +150,7 @@ class RecruitmentRequestFormFlowTest extends TestCase
             ->set('data.weekly_hours', 200)
             ->call('saveAndSubmit')
             ->assertHasErrors(['data.priority', 'data.weekly_hours', 'data.salary_amount'])
+            ->assertSeeHtml('data-testid="error-summary"')
             ->assertNoRedirect();
 
         $this->assertSame(0, RecruitmentRequest::query()->count());

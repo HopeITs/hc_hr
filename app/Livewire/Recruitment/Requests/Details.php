@@ -114,7 +114,7 @@ class Details extends Component
         $version = $this->versionId === null
             ? $request->versions->first()
             : $request->versions()->findOrFail($this->versionId);
-        $version?->load('positionDetail');
+        $version?->load('positionDetail.contractType');
 
         $draftContext = [];
         if ($request->status === RecruitmentRequestStatus::Draft) {

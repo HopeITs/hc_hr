@@ -143,7 +143,8 @@
                     @endif
                 </div>
 
-                @if ($type === $Type::FillVacancy && $vacancies->count() > 1)
+                @if ($type === $Type::FillVacancy && $vacancies->isNotEmpty()
+                    && ($vacancies->count() > 1 || (int) ($data['vacancy_id'] ?? 0) !== $vacancies->first()->id))
                     <div class="min-w-0 md:col-span-2">
                         @include('livewire.recruitment.requests.partials.select', [
                             'field' => 'vacancy_id', 'label' => 'vacancy',
