@@ -141,8 +141,10 @@ class OnboardingDeliveries
     }
 
     /**
-     * Whether a person may open the hand-over page: IT by position, anyone the
-     * delivery list names, anyone with something waiting for them. The rows
+     * Whether a person may open the hand-over page: the delivering departments
+     * by position (IT, CT, HR: the same rule as the menu link, so the link
+     * never leads to a refusal), anyone the delivery list names, anyone with
+     * something waiting for them. The rows
      * themselves are scoped to the person (ChecklistWorkflow), so this only
      * decides who sees the page, not what they can touch.
      */
@@ -152,7 +154,7 @@ class OnboardingDeliveries
             ->whereKey($employeeId)
             ->whereHas('contracts', fn ($contract) => $contract
                 ->activeNow()
-                ->whereHas('position.department', fn ($department) => $department->where('code', self::IT_DEPARTMENT_CODE)))
+                ->whereHas('position.department', fn ($department) => $department->whereIn('code', self::DELIVERER_DEPARTMENT_CODES)))
             ->exists()
             || DefaultDeliverable::query()->where('employee_id', $employeeId)->exists()
             || Checklist::query()->where('delivered_id', $employeeId)->where('delivered_status', 'pending')->exists();
