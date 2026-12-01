@@ -795,6 +795,13 @@ return [
             'open' => 'recruitment-applicants.bulk-reject',
             'apply' => 'recruitment-applicants.bulk-reject',
         ],
+        // Accepting the AI screening's suggestions shortlists and rejects, so
+        // it asks the same bulkReject policy; the ids are re-scoped in
+        // RecruitmentApplicationStatusService::applyAiSuggestions().
+        'recruitment.applicants.bulk-ai-suggestions' => [
+            'open' => 'recruitment-applicants.bulk-reject',
+            'apply' => 'recruitment-applicants.bulk-reject',
+        ],
         'recruitment.indicators.rules' => [
             'save' => 'recruitment-indicators.manage',
             'resetToDefaults' => 'recruitment-indicators.manage',
@@ -1017,6 +1024,7 @@ return [
             'refreshTags', 'filterByStatus', 'updatedStageStatus', 'updatedCampaignFilter', 'updatedEvaluationRecommendation',
         ],
         'recruitment.applicants.bulk-reject' => ['cancel'],
+        'recruitment.applicants.bulk-ai-suggestions' => ['cancel'],
         // Phase 2 Task 7. Form-only state: the participant list is validated
         // user by user (exists, active) by the scheduling service on save,
         // which is the mapped action. closePanel clears component state only.

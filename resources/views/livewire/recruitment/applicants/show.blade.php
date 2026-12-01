@@ -473,6 +473,11 @@
                                         ])
                                     @endif
 
+                                    {{-- AI screening: written from the CV, so only for those who may open one of them. --}}
+                                    @if ($application->aiScreening && $application->files->where('file_type', \App\Models\RecruitmentApplicantFile::TYPE_CV)->contains(fn ($cvFile) => Gate::allows('download', $cvFile)))
+                                        @include('livewire.recruitment.applicants.partials.ai-screening', ['screening' => $application->aiScreening])
+                                    @endif
+
                                     {{-- Automatic CV reading: only for a cleared CV this user may download. --}}
                                     @foreach ($cvFiles as $cvFile)
                                         @if ($cvFile->cvAnalysis && Gate::allows('download', $cvFile))
