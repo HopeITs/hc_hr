@@ -526,8 +526,10 @@ class PublicRecruitmentLinkTest extends TestCase
         $payload = $this->validSubmission('details@example.com');
         $payload['answers'] += $answers;
 
-        $this->get(route('careers.show', $token))
+        $this->get(route('careers.show', ['token' => $token, 'lang' => 'en']))
             ->assertSee('1 to less than 3 years')->assertSee('3 to less than 5 years')->assertSee('5 years or more');
+        $this->get(route('careers.show', $token))
+            ->assertSee('من سنة إلى أقل من 3 سنوات')->assertSee('من 3 إلى أقل من 5 سنوات')->assertSee('5 سنوات أو أكثر');
         $this->post(route('careers.submit', $token), $payload)
             ->assertUnprocessable()
             ->assertViewHas('submissionErrors', fn (array $errors): bool => count($errors) === 2);
