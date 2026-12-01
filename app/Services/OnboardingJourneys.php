@@ -83,8 +83,8 @@ class OnboardingJourneys
      * activated them. Call inside the activation's transaction, with the
      * employee row locked. Returns null when this is not a first contract.
      *
-     * The electronics asked for are what HR left ticked at the hire
-     * ($electronics, item ids); null asks for every item.
+     * The electronics asked for are HR's choice at the hire when there is one
+     * ($electronics, item ids), otherwise the contract position's list.
      *
      * @param  array<int, int|string>|null  $electronics
      */
@@ -112,7 +112,7 @@ class OnboardingJourneys
             'contract_id' => $contract->id,
             'started_at' => now(),
             'orientation_due_on' => $start->copy()->addDays(self::ORIENTATION_DAYS)->toDateString(),
-            'electronics_item_ids' => $this->deliveries->electronicsSelection($electronics),
+            'electronics_item_ids' => $this->deliveries->electronicsSelection($electronics ?? $contract->position?->onboarding_electronics),
         ])->save();
 
         $this->record($journey, 'onboarding_started', null, ['contract_id' => $contract->id]);

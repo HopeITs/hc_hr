@@ -199,6 +199,8 @@ return [
     'positions' => 'Positions',
     'responsibilities' => 'Responsibilities',
     'max' => 'Max Number of Employees',
+    'onboarding-electronics' => 'Electronics for a new holder',
+    'onboarding-electronics-hint' => 'What IT is asked to hand over when someone starts in this position. HR can still change it for one person when hiring.',
     'existing' => 'Existing Employees',
 
     'default-deliverables' => 'Default Deliverables',

@@ -141,6 +141,22 @@
                 <x-forms.textarea id="qualifications" rows="3" wire:model.defer="form.qualifications"/>
                 <x-error-span>{{ $errors->first('form.qualifications') }}</x-error-span>
             </div>
+
+            {{-- What a new holder is asked for at onboarding (the journey's electronics step); HR may still change it at the hire. --}}
+            @if ($electronicsItems->isNotEmpty())
+                <div class="col-span-2" data-testid="position-electronics">
+                    <x-forms.input-label for="electronics-{{ $electronicsItems->first()->id }}">@lang('general.onboarding-electronics')</x-forms.input-label>
+                    <div class="flex flex-wrap gap-x-4 gap-y-2">
+                        @foreach ($electronicsItems as $item)
+                            <x-forms.checkbox-input id="electronics-{{ $item->id }}" type="checkbox" :value="(string) $item->id" wire:model="form.onboarding_electronics">
+                                {{ $item->name }}
+                            </x-forms.checkbox-input>
+                        @endforeach
+                    </div>
+                    <p class="text-small text-ink-2">@lang('general.onboarding-electronics-hint')</p>
+                    <x-error-span>{{ $errors->first('form.onboarding_electronics') }}</x-error-span>
+                </div>
+            @endif
         </div>
 
         <div class="flex justify-end gap-2">

@@ -347,6 +347,27 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertNotContains($sim->id, $asked);
     }
 
+    /** The hire page starts from the position's list, not from every item. */
+    public function test_the_hire_page_starts_from_the_position_list(): void
+    {
+        Notification::fake();
+        ChecklistItem::query()->where('onboarding_group', ChecklistItem::GROUP_ELECTRONICS)->delete();
+        $email = ChecklistItem::query()->create(['name' => 'Email', 'order' => 1, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
+        ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 2, 'onboarding_group' => ChecklistItem::GROUP_ELECTRONICS]);
+        [, $offer] = $this->accepted();
+        $offer->position->forceFill(['onboarding_electronics' => [$email->id]])->save();
+        $this->actingAs($this->hr);
+
+        Livewire::test(Convert::class, ['offerId' => $offer->id])
+            ->assertSet('electronics', [(string) $email->id])
+            ->set('employee', $this->person())
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $employee = Employee::query()->where('username', 'candidate.one')->sole();
+        $this->assertSame([$email->id], $employee->onboardingJourney?->electronics_item_ids);
+    }
+
     /** An application made before the names were asked keeps the old split of the full name. */
     public function test_an_older_application_still_splits_the_full_name(): void
     {

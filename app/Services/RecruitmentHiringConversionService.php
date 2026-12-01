@@ -290,7 +290,7 @@ class RecruitmentHiringConversionService
      *                                       employee (create: the form, see prefill());
      *                                       confirmNotDuplicate (create, when someone matched);
      *                                       sessionDuration (when the pay is per session);
-     *                                       electronics (item ids IT is asked for; absent = every item)
+     *                                       electronics (item ids IT is asked for; absent = the position's list)
      */
     public function convert(User $actor, Conversion $conversion, array $input): Conversion
     {

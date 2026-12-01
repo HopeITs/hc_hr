@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\JobLevel;
 use App\Models\Position;
 use App\Models\Program;
+use App\Services\OnboardingDeliveries;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
 
@@ -46,7 +47,9 @@ class PositionEdit extends Component
 
         $title = $this->form->position->title;
 
-        return view('livewire.position.form', compact('title', 'cities', 'programs', 'centers', 'jobLevels', 'departments', 'positions'));
+        $electronicsItems = app(OnboardingDeliveries::class)->electronicsItems();
+
+        return view('livewire.position.form', compact('title', 'cities', 'programs', 'centers', 'jobLevels', 'departments', 'positions', 'electronicsItems'));
 
     }
 

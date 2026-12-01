@@ -320,6 +320,32 @@ class OnboardingExtendedTest extends TestCase
         $this->assertNull($all->onboardingJourney->electronics_item_ids);
     }
 
+    public function test_the_position_list_is_asked_when_hr_made_no_choice(): void
+    {
+        [$email, $laptop] = $this->electronics('Email', 'Laptop');
+        $this->position->forceFill(['onboarding_electronics' => [$email->id]])->save();
+
+        $volunteer = $this->volunteer();
+
+        $this->assertSame([$email->id], $volunteer->onboardingJourney->electronics_item_ids);
+        $this->assertSame([$email->id], Checklist::query()->where('employee_id', $volunteer->id)->pluck('item_id')->map(fn ($id) => (int) $id)->all());
+
+        // HR's choice at the hire wins over the position's list.
+        $chosen = $this->volunteer('hr.choice', electronics: [(string) $laptop->id]);
+        $this->assertSame([$laptop->id], $chosen->onboardingJourney->electronics_item_ids);
+    }
+
+    public function test_a_position_needing_no_electronics_leaves_nothing_to_wait_on(): void
+    {
+        $this->electronics('Email', 'Laptop');
+        $this->position->forceFill(['onboarding_electronics' => []])->save();
+
+        $volunteer = $this->volunteer();
+
+        $this->assertSame('done', $this->stepState($volunteer, 'electronics'));
+        $this->assertSame(0, Checklist::query()->where('employee_id', $volunteer->id)->count());
+    }
+
     public function test_nothing_ticked_leaves_nothing_to_wait_on(): void
     {
         $this->electronics('Email', 'Laptop');
