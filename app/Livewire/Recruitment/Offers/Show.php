@@ -179,6 +179,9 @@ class Show extends Component
             'media',
         ]);
         $conversion = $offer->hiringConversion;
+        // Accepted and not yet hired: this offer's seat is taken, so it counts
+        // like any other (seatsLeft without excluding it).
+        $holdsSeat = $offer->status === Status::Accepted && ! $conversion?->isConverted();
 
         return view('livewire.recruitment.offers.show', [
             'conversion' => $conversion,
@@ -190,7 +193,8 @@ class Show extends Component
             'canManage' => Gate::allows('manage', $offer),
             'canSeeSalary' => Gate::allows('viewSalary', $offer),
             'canSeeApplicant' => Gate::allows('viewApplicant', $offer),
-            'seatsLeft' => $offer->vacancy ? $offers->seatsLeft($offer->vacancy, $offer) : 0,
+            'holdsSeat' => $holdsSeat,
+            'seatsLeft' => $offer->vacancy ? $offers->seatsLeft($offer->vacancy, $holdsSeat ? null : $offer) : 0,
             'canRevise' => $offers->canRevise($offer),
             'cancellationReasons' => $offers->cancellationReasons(),
             'responseEvidenceFiles' => $offer->getMedia(RecruitmentJobOffer::RESPONSE_EVIDENCE),

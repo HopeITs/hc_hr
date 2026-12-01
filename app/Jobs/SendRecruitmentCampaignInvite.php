@@ -120,7 +120,7 @@ class SendRecruitmentCampaignInvite implements ShouldQueue
         $link = PublicRecruitmentLink::query()
             ->where('campaign_id', $invite->campaign_id)
             ->where('status', PublicRecruitmentLink::STATUS_ACTIVE)
-            ->where('expires_at', '>', now())
+            ->unexpired()
             ->latest('id')
             ->first();
 

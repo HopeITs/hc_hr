@@ -283,13 +283,13 @@
                         <div class="mt-2 h-2 overflow-hidden rounded-full bg-secondary-soft" role="progressbar"
                             aria-valuemin="0" aria-valuemax="4" aria-valuenow="{{ $readyCount }}"
                             aria-label="{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => 4]) }}">
-                            <div class="h-full rounded-full bg-primary transition-all" style="width: {{ $readyCount * 25 }}%"></div>
+                            <div class="h-full rounded-full bg-ink transition-all" style="width: {{ $readyCount * 25 }}%"></div>
                         </div>
                         <ul class="mt-4 space-y-2 text-small">
                             @foreach (['post' => $postReady, 'form' => $formReady, 'link' => $linkReady] as $key => $ok)
                                 <li class="flex items-center gap-2 {{ $ok ? 'text-secondary-dark' : 'text-secondary-medium' }}" wire:key="ready-{{ $key }}">
                                     @if ($ok)
-                                        <svg class="size-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                        <svg class="size-4 shrink-0 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
                                     @else
                                         <svg class="size-4 shrink-0 text-secondary-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
                                     @endif

@@ -22,6 +22,8 @@
                         </p>
                         @if ($step['key'] === 'account' && ! $step['done'] && $canCreateLoginAccount)
                             <p class="text-small text-ink-2">@lang('employees.journey.account-missing')</p>
+                        @elseif ($step['key'] === 'account' && $step['note'])
+                            <p class="text-small text-ink-2">{{ $step['note'] }}</p>
                         @elseif ($step['key'] === 'previous')
                             <p class="text-small text-ink-2">{{ __($t.'previous_hint') }}</p>
                         @elseif ($step['key'] === 'card')

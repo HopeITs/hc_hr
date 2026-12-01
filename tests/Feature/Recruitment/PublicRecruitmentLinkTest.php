@@ -29,8 +29,10 @@ use App\Models\RecruitmentRequest;
 use App\Models\RecruitmentRequestVersion;
 use App\Models\User;
 use App\Models\Vacancy;
+use App\Notifications\RecruitmentApplicationReceived;
 use App\Services\HiringCampaignService;
 use App\Services\PublicRecruitmentLinkService;
+use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentCampaignInviteService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -155,10 +157,14 @@ class PublicRecruitmentLinkTest extends TestCase
         ]);
         $form->forceFill(['current_version_id' => $newFormVersion->id])->save();
 
+        $this->get(route('careers.show', ['token' => $result['token'], 'lang' => 'en']))
+            ->assertOk()->assertSee('lang="en" dir="ltr"', false)->assertSee("We're Hiring — IT Specialist");
+
         $response = $this->get(route('careers.show', $result['token']));
 
         $response->assertOk()
-            ->assertSee("We're Hiring — IT Specialist")
+            ->assertSee('lang="ar" dir="rtl"', false)
+            ->assertSee('مطلوب متطوع — اختصاصي تقنية معلومات')
             ->assertDontSee('New internal title')
             ->assertDontSee($request->request_number)
             ->assertDontSee('campaign_id')
@@ -196,6 +202,8 @@ class PublicRecruitmentLinkTest extends TestCase
             ->assertSee('assets/recruitment/hope-center/logo.svg', false)
             ->assertSee('data-recruitment-wizard', false)
             ->assertSee('data-wizard-step', false)
+            ->assertSee('name="answers[vacancy_city]" value="homs"', false)
+            ->assertDontSee('value="aleppo"', false)
             ->assertSee('data-wizard-next', false)
             ->assertSee('name="answers[first_name_ar]"', false)
             ->assertSee('name="answers[mother_name_en]"', false)
@@ -452,10 +460,86 @@ class PublicRecruitmentLinkTest extends TestCase
         $this->post(
             route('careers.submit', $result['token']),
             $this->validSubmission(' APPLICANT@example.com ', 'Duplicate Applicant'),
-        )->assertUnprocessable()->assertSee(__('careers.errors.generic'));
+        )->assertUnprocessable()
+            ->assertSee(__('careers.errors.generic'))
+            ->assertSee(__('careers.submitted_replay'))
+            ->assertSee('value="Duplicate"', false)
+            ->assertDontSee('cv.pdf');
 
         $this->assertDatabaseCount('recruitment_applicants', 1);
         $this->assertDatabaseCount('recruitment_applications', 1);
+    }
+
+    public function test_p3_confirmation_and_duplicate_details_are_private_to_the_submitting_browser(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $submit = route('careers.submit', $token);
+        $confirmation = route('careers.submitted', ['token' => $token, 'lang' => 'en']);
+        $key = bin2hex(random_bytes(32));
+
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)
+            ->assertSee(RecruitmentApplication::query()->sole()->referenceNumber())
+            ->assertSee('private@example.com')
+            ->assertDontSee(__('careers.submitted_replay'));
+
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)->assertSee(__('careers.submitted_replay'));
+
+        $this->flushSession();
+        $this->post($submit, $this->validSubmission('private@example.com', submissionKey: $key))->assertRedirect($confirmation);
+        $this->get($confirmation)->assertDontSee('private@example.com')->assertDontSee('APP-');
+        $this->post($submit, $this->validSubmission('private@example.com'))
+            ->assertUnprocessable()
+            ->assertSee(__('careers.errors.generic'))
+            ->assertDontSee(__('careers.submitted_replay'));
+    }
+
+    public function test_p3_notifies_governorate_hr_and_requester_only_on_the_first_submission(): void
+    {
+        [$campaign, $hr, $request] = $this->makePublishedCampaign();
+        $hr->roles()->firstOrFail()->givePermissionTo(Permission::findOrCreate('recruitment-applicants.view', 'web'));
+        $outside = $this->makeUser($this->makeCity('ALP', '001'), 'HR-ALP', ['recruitment-applicants.view']);
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $key = bin2hex(random_bytes(32));
+
+        $this->post(route('careers.submit', $token), $this->validSubmission('notify@example.com', submissionKey: $key))->assertRedirect();
+        $this->post(route('careers.submit', $token), $this->validSubmission('notify@example.com', submissionKey: $key))->assertRedirect();
+
+        foreach ([$hr, User::findOrFail($request->requester_user_id)] as $recipient) {
+            $notification = $recipient->notifications()->where('type', RecruitmentApplicationReceived::class)->sole();
+            $this->assertSame(route('recruitment.applicants.show', RecruitmentApplicant::query()->sole()->id), $notification->data['url']);
+        }
+        $this->assertFalse($outside->notifications()->where('type', RecruitmentApplicationReceived::class)->exists());
+    }
+
+    public function test_p3_captures_vacancy_city_salary_units_and_non_overlapping_experience_choices(): void
+    {
+        [$campaign, $hr, , , $form] = $this->makePublishedCampaign();
+        $catalog = collect(app(RecruitmentApplicationFormService::class)->defaultFields())->keyBy('key');
+        $keys = ['vacancy_city', 'experience_years', 'expected_salary', 'expected_salary_currency', 'expected_salary_period'];
+        $version = $form->versions()->findOrFail($form->current_version_id);
+        $version->forceFill(['fields_json' => [...$version->fields_json, ...$catalog->only($keys)->values()->all()]])->save();
+        $token = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen)['token'];
+        $answers = ['vacancy_city' => 'homs', 'experience_years' => '3_under_5', 'expected_salary' => '200'];
+        $payload = $this->validSubmission('details@example.com');
+        $payload['answers'] += $answers;
+
+        $this->get(route('careers.show', $token))
+            ->assertSee('1 to less than 3 years')->assertSee('3 to less than 5 years')->assertSee('5 years or more');
+        $this->post(route('careers.submit', $token), $payload)
+            ->assertUnprocessable()
+            ->assertViewHas('submissionErrors', fn (array $errors): bool => count($errors) === 2);
+
+        $payload = $this->validSubmission('details@example.com');
+        $payload['answers'] += $answers + ['expected_salary_currency' => 'usd', 'expected_salary_period' => 'month'];
+        $this->post(route('careers.submit', $token), $payload)->assertRedirect();
+
+        $application = RecruitmentApplication::query()->sole();
+        $this->assertSame($campaign->vacancy->position->city_id, $application->applicant->city_id);
+        $this->assertSame('usd', $application->answers()->where('field_key', 'expected_salary_currency')->sole()->answer_json['value']);
+        $this->assertSame('month', $application->answers()->where('field_key', 'expected_salary_period')->sole()->answer_json['value']);
     }
 
     public function test_an_applicant_can_request_a_queued_copy_of_their_responses(): void
@@ -485,6 +569,7 @@ class PublicRecruitmentLinkTest extends TestCase
         ]));
         $this->assertStringContainsString('Application received', $receipt->render());
         $this->assertStringContainsString('receipt@example.com', $receipt->render());
+        $this->assertStringContainsString($application->referenceNumber(), $receipt->render());
 
         $application->forceFill(['consent_payload_json' => ['response_copy' => true, 'locale' => 'ar']]);
         $arabicReceipt = new RecruitmentResponseReceiptMail($application);
@@ -627,9 +712,9 @@ class PublicRecruitmentLinkTest extends TestCase
         Livewire::actingAs($hr)
             ->test(Manager::class, ['campaign' => $campaign])
             ->set('customExpiry', true)
-            ->set('customExpiry', true)
             ->set('expiresAt', now()->addDays(5)->format('Y-m-d\TH:i'))
             ->assertSee('id="public-link-expiry" type="date"', false)
+            ->assertSee(__('recruitment.public_link.earlier_date', ['date' => $campaign->ends_at->translatedFormat('j M Y')]))
             ->assertDontSee('datetime-local', false)
             ->call('generate')
             ->assertSet('notice', __('recruitment.public_link.generated'))
@@ -666,6 +751,49 @@ class PublicRecruitmentLinkTest extends TestCase
         $link = $campaign->publicLinks()->where('status', PublicRecruitmentLink::STATUS_ACTIVE)->sole();
         $this->assertTrue($link->expires_at->equalTo($end));
         $this->assertTrue($campaign->fresh()->isInvitationOnly());
+
+        $hr->roles()->wherePivot('is_active', true)->firstOrFail()
+            ->givePermissionTo(Permission::findOrCreate('recruitment-campaigns.manage', 'web'));
+        app(HiringCampaignService::class)->setWindow($hr, $campaign, ['ends_at' => null]);
+        $this->assertNull($link->fresh()->expires_at);
+    }
+
+    public function test_hr_can_remove_a_legacy_expiry_without_replacing_the_shared_address(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $campaign->update(['ends_at' => null]);
+        $result = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr, now()->addDays(30));
+        $link = $result['link'];
+
+        $this->travel(31)->days();
+        $this->get($result['url'])->assertNotFound();
+
+        Livewire::actingAs($hr)
+            ->test(Manager::class, ['campaign' => $campaign])
+            ->assertSee(__('recruitment.public_link.follow_campaign_end'))
+            ->call('followCampaignEnd', $link->id)
+            ->assertDispatched('campaign-status-changed')
+            ->assertSee(__('recruitment-campaign.no_end_date'))
+            ->assertDontSee(__('recruitment.public_link.follow_campaign_end'));
+
+        $updated = $campaign->publicLinks()->sole();
+        $this->assertTrue($updated->is($link));
+        $this->assertNull($updated->expires_at);
+        $this->assertTrue($updated->follows_campaign_end);
+        $this->assertSame($link->token_hash, $updated->token_hash);
+        $this->assertSame($link->url_encrypted, $updated->url_encrypted);
+        $this->get($result['url'])->assertOk()->assertSee('data-recruitment-wizard', false);
+    }
+
+    public function test_a_campaign_without_a_deadline_keeps_its_default_link_open(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $campaign->update(['ends_at' => null]);
+        $link = app(PublicRecruitmentLinkService::class)->generate($campaign, $hr);
+        $this->assertNull($link['link']->expires_at);
+
+        $this->travel(40)->days();
+        $this->get($link['url'])->assertOk()->assertSee('data-recruitment-wizard', false);
     }
 
     /** The encrypted stored address remains recoverable after the session is cleared. */
@@ -776,7 +904,7 @@ class PublicRecruitmentLinkTest extends TestCase
             ->assertOk()
             ->assertSee('data-internal-state="ready"', false)
             ->assertSee(__('careers.internal.applying_as'))
-            ->assertSee('Rami Haddad')
+            ->assertSee('رامي حداد')
             ->assertSee('data-recruitment-wizard', false)
             // The names come from the record one by one (InternalRecruitmentApplicantService::prefill).
             ->assertSee('value="Rami"', false)
@@ -1265,6 +1393,8 @@ class PublicRecruitmentLinkTest extends TestCase
         $employee = $this->makeEmployee($city, 'rami-'.uniqid(), [
             'first_name_en' => 'Rami',
             'last_name_en' => 'Haddad',
+            'first_name_ar' => 'رامي',
+            'last_name_ar' => 'حداد',
             'personal_phone' => '+963 944 000 111',
             'dob' => '1994-05-12',
         ]);

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ContractType as ContractTypeEnum;
+use App\Models\Checklist;
 use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\Role;
@@ -20,7 +21,9 @@ use Illuminate\Support\Str;
  *  - a complete volunteer awaiting their first contract becomes active;
  *  - a first real contract starts their onboarding journey (D4-I);
  *  - an employee without a login account gets one (work email from the
- *    username, role "employee") and a password-setup email. This is also how
+ *    username, role "employee") and a password-setup email — held while
+ *    that mailbox is still an undelivered "Email" item, and sent when IT
+ *    marks it delivered (scenario P6, finding 7). This is also how
  *    existing staff without an account get one: at their next contract, never
  *    in bulk (B5D-Q8).
  *
@@ -68,7 +71,7 @@ class EmployeeActivation
 
         // After the commit: the account exists, so the link can be used.
         if ($outcome === self::RESULT_ACCOUNT_CREATED) {
-            Password::sendResetLink(['email' => $email]);
+            $this->sendPasswordSetup($email);
         }
 
         return $outcome;
@@ -89,11 +92,52 @@ class EmployeeActivation
         [$outcome, $email] = $result;
 
         if ($outcome === self::RESULT_ACCOUNT_CREATED) {
-            Password::sendResetLink(['email' => $email]);
+            $this->sendPasswordSetup($email);
             app(OnboardingJourneys::class)->settle($employee->fresh());
         }
 
         return $outcome;
+    }
+
+    /**
+     * The work mailbox is an "Email" item on the employee's electronics list
+     * that IT has not delivered yet: a link sent now would go nowhere.
+     */
+    public function waitsForWorkEmail(Employee $employee): bool
+    {
+        return Checklist::query()
+            ->where('employee_id', $employee->getKey())
+            ->where(fn ($query) => $query->whereNull('delivered_status')->orWhere('delivered_status', '!=', 'delivered'))
+            ->whereHas('item', fn ($query) => $query->where('name', 'Email'))
+            ->exists();
+    }
+
+    /** Called when an item is delivered: the held link goes out once the mailbox exists. */
+    public function releaseHeldPasswordSetup(Employee $employee): bool
+    {
+        $user = $employee->account()->first();
+
+        if (! $user || $user->password_setup_held_at === null || $this->waitsForWorkEmail($employee)) {
+            return false;
+        }
+
+        $user->forceFill(['password_setup_held_at' => null])->save();
+        Password::sendResetLink(['email' => $user->email]);
+
+        return true;
+    }
+
+    private function sendPasswordSetup(string $email): void
+    {
+        $user = User::query()->where('email', $email)->first();
+
+        if ($user?->profile && $this->waitsForWorkEmail($user->profile)) {
+            $user->forceFill(['password_setup_held_at' => now()])->save();
+
+            return;
+        }
+
+        Password::sendResetLink(['email' => $email]);
     }
 
     /** @return array{0: string, 1: ?string} */

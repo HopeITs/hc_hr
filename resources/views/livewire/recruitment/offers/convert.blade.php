@@ -194,6 +194,15 @@
                             <x-forms.input id="dob" type="date" :model="$field('dob')" />
                             <x-forms.input-error field="employee.dob" input-id="dob" />
                         </div>
+                        @foreach (['pob' => 'general.birth-place', 'address' => 'general.address'] as $name => $label)
+                            @foreach (['En', 'Ar'] as $locale)
+                                <div wire:key="field-{{ $name.$locale }}">
+                                    <x-forms.input-label for="{{ $name.$locale }}">{{ __($label) }} ({{ strtoupper($locale) }})</x-forms.input-label>
+                                    <x-forms.input id="{{ $name.$locale }}" :model="$field($name.$locale)" :dir="$locale === 'Ar' ? 'rtl' : 'ltr'" />
+                                    <x-forms.input-error :field="$field($name.$locale)" input-id="{{ $name.$locale }}" />
+                                </div>
+                            @endforeach
+                        @endforeach
                         <div>
                             <x-forms.input-label for="username" required>{{ __('general.username') }}</x-forms.input-label>
                             <x-forms.input id="username" :model="$field('username')" dir="ltr" required />
@@ -234,6 +243,15 @@
                         </x-forms.select2-input>
                         <x-forms.input-error field="sessionDuration" input-id="sessionDuration" />
                     </div>
+                </section>
+            @endif
+
+            {{-- What IT will be asked to hand over (the onboarding journey's electronics step), before HR confirms. --}}
+            @if ($mode === 'create' && $electronics->isNotEmpty())
+                <section class="space-y-2 rounded-surface border border-secondary-soft bg-card p-6" data-testid="convert-electronics">
+                    <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.conversions.electronics_title') }}</h2>
+                    <p class="text-small text-ink-2">{{ $electronics->implode(' · ') }}</p>
+                    <p class="text-small text-ink-2">{{ __('recruitment-applicant.conversions.electronics_hint') }}</p>
                 </section>
             @endif
 

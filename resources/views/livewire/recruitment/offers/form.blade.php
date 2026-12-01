@@ -17,6 +17,10 @@
         <p role="alert" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
     @enderror
 
+    @if ($approved !== [])
+        <p class="text-small text-ink-2" data-testid="offer-from-request">{{ __('recruitment-applicant.offers.from_request_hint') }}</p>
+    @endif
+
     <form wire:submit="save" class="space-y-6">
         <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-6">
             <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.offers.pay') }}</h2>
@@ -26,6 +30,7 @@
                     <x-forms.input-label for="salary" required :value="__('recruitment-applicant.offers.salary')" />
                     <x-forms.input id="salary" type="number" model="salary" required />
                     <x-forms.input-error field="salary" input-id="salary" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'salary'])
                 </div>
                 <div>
                     <x-forms.input-label for="currency" required :value="__('recruitment-applicant.offers.currency')" />
@@ -35,6 +40,7 @@
                         @endforeach
                     </x-forms.select2-input>
                     <x-forms.input-error field="currency" input-id="currency" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'currency'])
                 </div>
                 <div>
                     <x-forms.input-label for="salaryPer" required :value="__('recruitment-applicant.offers.salary_per')" />
@@ -44,6 +50,7 @@
                         @endforeach
                     </x-forms.select2-input>
                     <x-forms.input-error field="salaryPer" input-id="salaryPer" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'salaryPer'])
                 </div>
             </div>
         </section>
@@ -53,13 +60,14 @@
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
                     <x-forms.input-label for="contractTypeId" required :value="__('recruitment-applicant.offers.contract_type')" />
-                    <x-forms.select2-input id="contractTypeId" wire:model="contractTypeId" required>
+                    <x-forms.select2-input id="contractTypeId" wire:model.live="contractTypeId" required>
                         <option value="">{{ __('recruitment.choose') }}</option>
                         @foreach ($contractTypes as $type)
                             <option value="{{ $type->id }}">{{ $type->name }}</option>
                         @endforeach
                     </x-forms.select2-input>
                     <x-forms.input-error field="contractTypeId" input-id="contractTypeId" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'contractTypeId'])
                 </div>
                 <div>
                     <x-forms.input-label for="employmentType" required :value="__('recruitment-applicant.offers.employment_type')" />
@@ -70,6 +78,10 @@
                         @endforeach
                     </x-forms.select2-input>
                     <x-forms.input-error field="employmentType" input-id="employmentType" />
+                    @if ($serviceOnly)
+                        <p class="mt-1 text-caption text-ink-2">{{ __('recruitment-applicant.offers.service_is_freelance') }}</p>
+                    @endif
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'employmentType'])
                 </div>
                 <div>
                     <x-forms.input-label for="place" required :value="__('recruitment-applicant.offers.place')" />
@@ -80,16 +92,19 @@
                         @endforeach
                     </x-forms.select2-input>
                     <x-forms.input-error field="place" input-id="place" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'place'])
                 </div>
                 <div>
                     <x-forms.input-label for="startDate" required :value="__('recruitment-applicant.offers.start_date')" />
                     <x-forms.input id="startDate" type="date" model="startDate" required />
                     <x-forms.input-error field="startDate" input-id="startDate" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'startDate'])
                 </div>
                 <div>
                     <x-forms.input-label for="endDate" required :value="__('recruitment-applicant.offers.end_date')" />
                     <x-forms.input id="endDate" type="date" model="endDate" required />
                     <x-forms.input-error field="endDate" input-id="endDate" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'endDate'])
                 </div>
                 <div>
                     <x-forms.input-label for="probationDays" required :value="__('recruitment-applicant.offers.probation_days')" />
@@ -100,6 +115,7 @@
                     <x-forms.input-label for="weeklyHours" required :value="__('recruitment-applicant.offers.weekly_hours')" />
                     <x-forms.input id="weeklyHours" type="number" model="weeklyHours" required />
                     <x-forms.input-error field="weeklyHours" input-id="weeklyHours" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'weeklyHours'])
                 </div>
             </div>
             <div>

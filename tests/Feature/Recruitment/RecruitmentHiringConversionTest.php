@@ -13,6 +13,7 @@ use App\Enums\RecruitmentApplicationStatus as AppStatus;
 use App\Enums\RecruitmentEventType;
 use App\Enums\RecruitmentJobOfferStatus as OfferStatus;
 use App\Enums\SalaryPer;
+use App\Enums\ScheduleMode;
 use App\Enums\SessionDuration;
 use App\Livewire\Recruitment\Applicants\ApplicationOffer;
 use App\Livewire\Recruitment\Offers\Convert;
@@ -206,8 +207,10 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertNotNull($conversion->converted_at);
         $this->assertSame(OfferStatus::Accepted, $offer->fresh()->status);
 
-        // Colleagues are welcomed, as for any first contract.
-        Notification::assertSentTo($this->hr, NewEmployeeWelcome::class);
+        // Colleagues are welcomed on the first day, not at the hire
+        // (NewColleagueWelcome; the contract starts after "today" here).
+        Notification::assertNotSentTo($this->hr, NewEmployeeWelcome::class);
+        $this->assertNull($employee->fresh()->welcomed_at);
 
         // Point 4: the account step creates the login here instead of sending
         // HR to another page and a hidden control.
@@ -291,6 +294,32 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertSame('1994-02-18', $prefill['dob']);
     }
 
+    public function test_the_hire_form_takes_place_of_birth_and_address_from_the_application(): void
+    {
+        Notification::fake();
+        [$application, , $conversion] = $this->accepted();
+        foreach (['place_of_birth' => 'حمص', 'address' => 'Homs, Al-Hamidiyah St.', 'city' => 'حمص'] as $key => $value) {
+            $application->answers()->create(['form_version_id' => $application->form_version_id, 'field_key' => $key, 'answer_json' => ['value' => $value]]);
+        }
+
+        $prefill = $this->conversions()->prefill($conversion->fresh());
+
+        $this->assertSame(['حمص', ''], [$prefill['pobAr'], $prefill['pobEn']]);
+        $this->assertSame(['Homs, Al-Hamidiyah St.', ''], [$prefill['addressEn'], $prefill['addressAr']], 'The full address wins over the residence.');
+    }
+
+    public function test_the_hire_page_lists_the_electronics_it_will_request(): void
+    {
+        Notification::fake();
+        \App\Models\ChecklistItem::query()->create(['name' => 'Laptop', 'order' => 1, 'onboarding_group' => \App\Models\ChecklistItem::GROUP_ELECTRONICS]);
+        [, $offer] = $this->accepted();
+        $this->actingAs($this->hr);
+
+        Livewire::test(Convert::class, ['offerId' => $offer->id])
+            ->assertSeeHtml('data-testid="convert-electronics"')
+            ->assertSee('Laptop');
+    }
+
     /** An application made before the names were asked keeps the old split of the full name. */
     public function test_an_older_application_still_splits_the_full_name(): void
     {
@@ -353,6 +382,51 @@ class RecruitmentHiringConversionTest extends TestCase
         $contract = $service->fresh()->contract;
         $this->assertSame([EmploymentType::Freelance, 0], [$contract->type, $contract->weekly_hours]);
         $this->assertSame(0, LeaveBalance::query()->where('contract_id', $contract->id)->count());
+    }
+
+    /**
+     * Scenario run 2026-11-27, P6: the printed contract says what the
+     * candidate accepted — the offer's probation and other terms, a part-time
+     * week without a 9-to-5 day, no automatic renewal for a service contract
+     * (its own clause forbids it), and the salutation of the employee's gender.
+     */
+    public function test_the_contract_prints_what_the_candidate_accepted(): void
+    {
+        $conversion = $this->accepted('Service Two', [
+            'contractTypeId' => self::SERVICE, 'employmentType' => EmploymentType::Freelance,
+            'weeklyHours' => 20, 'probationDays' => 30, 'notes' => 'Three days a week.',
+        ])[2];
+        $this->hire($conversion, ['employee' => $this->person([
+            'username' => 'service.two', 'nationalNumber' => '01234567804',
+            'pobEn' => 'Homs', 'addressAr' => 'حمص',
+        ])]);
+        $contract = $conversion->fresh()->contract;
+
+        $this->assertSame([30, 'Three days a week.', false], [$contract->probation_days, $contract->other_terms, $contract->auto_renew]);
+        $this->assertSame([ScheduleMode::Flexible, 20, true, false], [(int) $contract->schedule_mode, $contract->flex_hours_per_week, $contract->flex_coordinated_with_manager, $contract->show_hours_per_day]);
+        $this->assertSame(['Homs', 'حمص'], [$contract->employee->pob_en, $contract->employee->address_ar]);
+
+        $page1 = view('livewire.contract.details.service.pages.page1', ['contract' => $contract])->render();
+        $this->assertStringContainsString('Mr.: <strong>', $page1);
+        $this->assertStringNotContainsString('Ms./Mrs.', $page1);
+
+        $page2 = view('livewire.contract.details.service.pages.page2', ['contract' => $contract])->render();
+        $this->assertStringContainsString('<strong>30 days</strong>', $page2);
+        $this->assertStringNotContainsString('first 3 months', $page2);
+        $this->assertStringContainsString('Three days a week.', $page2);
+    }
+
+    /** A full week keeps the office hours; a trial is its own probation and never prints another. */
+    public function test_a_full_week_keeps_the_office_hours(): void
+    {
+        $conversion = $this->accepted('Trial Two')[2];
+        $this->hire($conversion, ['employee' => $this->person(['username' => 'trial.two', 'nationalNumber' => '01234567805'])]);
+        $contract = $conversion->fresh()->contract;
+
+        $this->assertSame([ScheduleMode::Fixed, true, 90], [(int) $contract->schedule_mode, $contract->show_hours_per_day, $contract->probation_days]);
+        $page2 = view('livewire.contract.details.trial.pages.page2', ['contract' => $contract])->render();
+        $this->assertStringNotContainsString('probation period for the second party', $page2);
+        $this->assertStringContainsString('Transport allowance included.', $page2);
     }
 
     /**
@@ -422,8 +496,9 @@ class RecruitmentHiringConversionTest extends TestCase
     /** A hire that fails tells nobody: the notice goes out only after the commit. */
     public function test_a_failed_hire_notifies_nobody(): void
     {
-        Notification::fake();
         [, $offer, $conversion] = $this->accepted();
+        // From here: the offer's own notices (sent, accepted) are not the hire's.
+        Notification::fake();
         $offer->position->forceFill(['max_emp' => 0])->save();
 
         $this->assertBlocked($conversion, 'position_full');

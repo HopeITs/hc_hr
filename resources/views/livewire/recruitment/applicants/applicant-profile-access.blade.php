@@ -9,8 +9,17 @@
     </div>
 
     @if ($canManage)
+        <div class="mt-4 max-w-xs">
+            <x-forms.input-label for="applicant-participant-city-{{ $applicant->id }}" :value="__('general.city')" />
+            <flux:select id="applicant-participant-city-{{ $applicant->id }}" wire:model.live="participantCity">
+                <option value="">{{ __('careers.all_cities') }}</option>
+                @foreach ($cities as $city)
+                    <option wire:key="applicant-participant-city-option-{{ $city->id }}" value="{{ $city->id }}">{{ $city->name }}</option>
+                @endforeach
+            </flux:select>
+        </div>
         <div class="mt-4 grid items-end gap-3 md:grid-cols-[1fr_12rem_auto]">
-            <div>
+            <div wire:key="applicant-person-picker-{{ $applicant->id }}-{{ $participantCity }}">
                 <x-forms.input-label for="applicant-profile-participant-{{ $applicant->id }}" :value="__('recruitment-applicant.profile_reviews.person')" />
                 <x-recruitment.staff-picker id="applicant-profile-participant-{{ $applicant->id }}" wire:model="newParticipantId" :candidates="$candidates" />
                 <x-forms.input-error field="newParticipantId" :input-id="'applicant-profile-participant-'.$applicant->id" />

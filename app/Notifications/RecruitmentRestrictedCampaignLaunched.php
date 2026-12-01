@@ -7,12 +7,12 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-/** Notifies internal stakeholders when a restricted campaign is launched. */
+/** Notifies internal stakeholders when a campaign is launched. */
 class RecruitmentRestrictedCampaignLaunched extends Notification
 {
     use Queueable;
 
-    public function __construct(public HiringCampaign $campaign) {}
+    public function __construct(public HiringCampaign $campaign, private string $url) {}
 
     /**
      * Get the notification's delivery channels.
@@ -35,7 +35,7 @@ class RecruitmentRestrictedCampaignLaunched extends Notification
                 'campaign' => $this->campaign->getKey(),
                 'audience' => __('recruitment-campaign.modes.'.$this->campaign->link_mode),
             ]))
-            ->action(__('recruitment-campaign.notify.open_campaign'), $this->url());
+            ->action(__('recruitment-campaign.notify.open_campaign'), $this->url);
     }
 
     /**
@@ -60,12 +60,7 @@ class RecruitmentRestrictedCampaignLaunched extends Notification
                     'audience' => __('recruitment-campaign.modes.'.$this->campaign->link_mode, [], 'ar'),
                 ], 'ar'),
             ],
-            'url' => $this->url(),
+            'url' => $this->url,
         ];
-    }
-
-    private function url(): string
-    {
-        return route('recruitment.campaigns.show', ['campaignId' => $this->campaign->getKey()]);
     }
 }
