@@ -145,6 +145,8 @@
                             </p>
                             @if (($row['basis'] ?? null) === 'on_behalf')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.on_behalf', ['manager' => $row['managers']]) }}</p>
+                            @elseif (($row['basis'] ?? null) === 'hr_approval')
+                                <p class="mt-1 text-small font-semibold text-ink" data-testid="hr-approval-basis">{{ __('inbox.basis.hr_approval', ['manager' => $row['managers'] ?? '—']) }}</p>
                             @elseif (($row['basis'] ?? null) === 'no_manager')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.no_manager') }}</p>
                             @endif

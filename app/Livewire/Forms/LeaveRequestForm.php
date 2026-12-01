@@ -367,6 +367,28 @@ class LeaveRequestForm extends Form
                 ? $authority->directManagers($leaveRequest)->first()?->id
                 : null;
 
+            // T1: the direct manager's acceptance of an exceptional December
+            // leave is only the first of two approvals. It is recorded, the
+            // request stays pending and nothing is deducted until HR decides.
+            if ((int) $this->status === LeaveRequestStatus::Accepted
+                && $basis === LeaveDecisionAuthority::MANAGER
+                && $leaveRequest->is_exceptional) {
+                $previous = $leaveRequest->alternative_employee_id !== null ? (int) $leaveRequest->alternative_employee_id : null;
+                $alternative = filled($this->decision_alternative) ? (int) $this->decision_alternative : null;
+
+                $leaveRequest->update([
+                    'manager_approved_at' => now(),
+                    'manager_approved_by' => auth()->user()->profile->id,
+                    'alternative_employee_id' => $alternative,
+                ]);
+
+                if ($alternative !== $previous) {
+                    $this->alternativeChange = ['from' => $previous, 'to' => $alternative];
+                }
+
+                return $this->decisionLeave = $leaveRequest->refresh();
+            }
+
             if ((int) $this->status === LeaveRequestStatus::Accepted) {
                 // Lock order: request, then balance (store/update: employee,
                 // then balance; update locks its request first as well).
@@ -399,6 +421,8 @@ class LeaveRequestForm extends Form
                     'decision_basis' => $basis,
                     'decided_on_behalf_of' => $onBehalfOf,
                     'alternative_employee_id' => $alternative,
+                    // T1: HR approved it themselves; there is nothing left for HR to mark as seen.
+                    'hr_approved' => $basis === LeaveDecisionAuthority::HR_APPROVAL,
                 ]);
 
                 if ($alternative !== $previous) {
@@ -416,6 +440,7 @@ class LeaveRequestForm extends Form
                     'approved_by' => auth()->user()->profile->id,
                     'decision_basis' => $basis,
                     'decided_on_behalf_of' => $onBehalfOf,
+                    'hr_approved' => $basis === LeaveDecisionAuthority::HR_APPROVAL,
                 ]);
             }
 

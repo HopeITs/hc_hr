@@ -290,6 +290,7 @@ class AllLeaveRequestTable extends LivewireTable
                 ->displayUsing(fn ($v, Model $m) => e($v).($m->is_exceptional
                     ? ' '.Blade::render('<x-tag class="ms-1" variant="act">{{ $label }}</x-tag>', ['label' => __('leaves.exceptional-december')])
                     : ''))
+                ->asHtml()
                 ->sortable()
                 ->searchable(),
             SelectColumn::make(trans_choice('general.type', 1), 'type')

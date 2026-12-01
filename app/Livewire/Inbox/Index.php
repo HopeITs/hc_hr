@@ -112,7 +112,12 @@ class Index extends Component
         app(LeaveNotificationService::class)->sendDecision($saved, auth()->user());
         $this->dispatch('notification-created');
         unset($this->reasons[$this->slug($key)]);
-        $this->done($key, __((int) $saved->status === LeaveRequestStatus::Accepted ? 'inbox.outcome.accepted' : 'inbox.outcome.rejected'));
+        $this->done($key, __(match (true) {
+            // T1: the manager's approval of an exceptional leave goes on to HR.
+            $saved->awaitsHrApproval() => 'inbox.outcome.forwarded-hr',
+            (int) $saved->status === LeaveRequestStatus::Accepted => 'inbox.outcome.accepted',
+            default => 'inbox.outcome.rejected',
+        }));
     }
 
     // --- S2 HR review and objection ---------------------------------------
@@ -357,6 +362,10 @@ class Index extends Component
                 $row['managers'] = $leave && $row['basis'] === LeaveDecisionAuthority::ON_BEHALF
                     ? $authority->directManagers($leave)->map->name->implode(__('leaves.next-step.list-separator'))
                     : null;
+                // T1: the manager who approved the exceptional leave HR now decides.
+                if ($leave && $row['basis'] === LeaveDecisionAuthority::HR_APPROVAL) {
+                    $row['managers'] = $leave->managerApprover?->name;
+                }
                 // C5: others in the requester's team away on these days (advisory).
                 $row['overlap'] = $leave ? $this->overlapFor($leave) : null;
             }

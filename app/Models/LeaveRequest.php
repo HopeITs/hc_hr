@@ -30,6 +30,8 @@ class LeaveRequest extends Model
         'computed_hours', 'rule_version', 'is_exceptional',
         // C3: how the decider was entitled, and the manager HR stood in for.
         'decision_basis', 'decided_on_behalf_of',
+        // T1: the manager's approval of an exceptional December leave, before HR decides.
+        'manager_approved_at', 'manager_approved_by',
     ];
 
     protected $casts = [
@@ -40,7 +42,25 @@ class LeaveRequest extends Model
         'status' => 'integer',
         'computed_hours' => 'float',
         'is_exceptional' => 'boolean',
+        'manager_approved_at' => 'datetime',
     ];
+
+    /**
+     * T1: an exceptional December leave the direct manager approved, still
+     * pending until HR approves or rejects it. Nothing is deducted yet.
+     */
+    public function awaitsHrApproval(): bool
+    {
+        return (int) $this->status === LeaveRequestStatus::Pending
+            && (bool) $this->is_exceptional
+            && $this->manager_approved_at !== null;
+    }
+
+    /** The manager who approved an exceptional leave before HR (T1). */
+    public function managerApprover(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'manager_approved_by');
+    }
 
     /**
      * Where an undecided request's first day stands (G-C-5): 'started' when it

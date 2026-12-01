@@ -39,6 +39,9 @@ final class LeaveDecisionAuthority
 
     public const NO_MANAGER = 'no_manager';
 
+    /** T1: HR's required approval of an exceptional December leave the manager already approved. */
+    public const HR_APPROVAL = 'hr_approval';
+
     /**
      * Answers kept for one pass over many requests (forOnePass()), or null:
      * an instance from the container asks the database on every call.
@@ -75,6 +78,16 @@ final class LeaveDecisionAuthority
         // A former employee's request is nobody's pending work (approval-source-contract.md §5, G-C-11 F10).
         if (! $leaveRequest->leaveBalance?->contract?->employee?->is_active) {
             return null;
+        }
+
+        // T1: an exceptional December leave the manager approved waits on HR
+        // alone. The manager has had their say; only HR in scope decides now.
+        if ($leaveRequest->awaitsHrApproval()) {
+            return $user->hasActivePermission('leaves.decide')
+                && $this->isHrDecider($user)
+                && $this->isManageableBy($user, $leaveRequest)
+                    ? self::HR_APPROVAL
+                    : null;
         }
 
         $managers = $this->directManagers($leaveRequest);
