@@ -712,3 +712,314 @@ mark.policy-mark {
 .policy-body th { background-color: var(--color-soft); font-weight: 700; font-size: 13px; }
 .policy-body > .policy-passage { border-radius: 6px; scroll-margin-top: 6rem; }
 .policy-body > .policy-passage--target { background-color: var(--color-soft); outline: 1px solid var(--color-ink); outline-offset: 8px; }
+
+/* ==================================================================
+   Org chart — canvas, cards, connectors, phone list.
+   Layout is computed in resources/js/org-chart/layout.js; these rules
+   only paint. Neutral lines, an ink ring for the selection: red stays
+   for the vacancy figure and the primary action.
+   ================================================================== */
+@layer components {
+    /* Four figures on one line; two by two on a phone. A grid (not wrapping
+       flex) so a long label never pushes the last figure onto a row of its own. */
+    .oc-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, auto));
+        row-gap: 12px;
+        justify-content: start;
+    }
+
+    @media (min-width: 40rem) {
+        .oc-stats {
+            grid-template-columns: repeat(4, minmax(0, auto));
+        }
+    }
+
+    .oc-stats__item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-inline: 16px;
+        border-inline-start: 1px solid var(--color-line-soft);
+    }
+
+    .oc-stats__item:first-child,
+    .oc-stats__item:nth-child(3) {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+    }
+
+    @media (min-width: 40rem) {
+        .oc-stats__item:nth-child(3) {
+            padding-inline-start: 16px;
+            border-inline-start: 1px solid var(--color-line-soft);
+        }
+    }
+
+    .oc-viewport {
+        position: relative;
+        height: min(74vh, 860px);
+        min-height: 480px;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
+        background: radial-gradient(circle at center, var(--color-line-soft) 1px, transparent 1px) 0 0 / 22px 22px;
+    }
+
+    .oc-viewport.is-dragging {
+        cursor: grabbing;
+    }
+
+    .oc-stage {
+        position: absolute;
+        inset: 0 auto auto 0;
+        transform-origin: 0 0;
+        will-change: transform;
+    }
+
+    .oc-canvas {
+        position: relative;
+    }
+
+    .oc-edges {
+        position: absolute;
+        inset: 0;
+        overflow: visible;
+        pointer-events: none;
+    }
+
+    .oc-edges path {
+        fill: none;
+        stroke: var(--color-line);
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+        transition: stroke 160ms ease;
+    }
+
+    .oc-edges--tech path {
+        stroke-dasharray: 5 4;
+    }
+
+    .oc-edges path.is-active {
+        stroke: var(--color-ink);
+        stroke-width: 2;
+    }
+
+    .oc-node {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        transition: opacity 160ms ease;
+    }
+
+    .oc-stage.is-animated .oc-node {
+        transition: left 260ms ease, top 260ms ease, opacity 160ms ease;
+    }
+
+    .oc-node.is-dim {
+        opacity: 0.3;
+    }
+
+    .oc-card {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid var(--color-line-soft);
+        border-radius: var(--radius-surface, 10px);
+        background: var(--color-card);
+        color: var(--color-ink);
+        text-align: start;
+        box-shadow: 0 1px 2px rgb(65 64 66 / 8%);
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    button.oc-card {
+        cursor: pointer;
+    }
+
+    button.oc-card:hover {
+        border-color: var(--color-ink-3);
+        box-shadow: 0 3px 10px rgb(65 64 66 / 12%);
+    }
+
+    button.oc-card:focus-visible {
+        outline: 2px solid var(--color-ink);
+        outline-offset: 2px;
+    }
+
+    .oc-card.is-selected {
+        border-color: var(--color-ink);
+        box-shadow: 0 0 0 2px var(--color-ink);
+    }
+
+    .oc-card.is-match {
+        border-color: var(--color-ink);
+        background: var(--color-soft);
+    }
+
+    .oc-card--vacant {
+        border-style: dashed;
+        border-color: var(--color-line);
+        background: var(--color-soft);
+        box-shadow: none;
+    }
+
+    .oc-card__avatar {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        border-radius: 9999px;
+        object-fit: cover;
+        background: var(--color-surface);
+    }
+
+    .oc-card__avatar--empty {
+        border: 1.5px dashed var(--color-ink-3);
+        background: transparent;
+    }
+
+    .oc-card__text {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        line-height: 1.3;
+    }
+
+    .oc-card__text > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .oc-card__name {
+        font-size: 15px;
+        font-weight: 700;
+    }
+
+    .oc-card__title {
+        font-size: 13px;
+        color: var(--color-ink-2);
+    }
+
+    .oc-card__unit {
+        font-size: 12px;
+        color: var(--color-ink-3);
+    }
+
+    [data-density="compact"] .oc-card__unit {
+        display: none;
+    }
+
+    [data-density="compact"] .oc-card__avatar {
+        width: 32px;
+        height: 32px;
+    }
+
+    .oc-card__tag {
+        flex: none;
+        align-self: flex-start;
+        padding: 0 6px;
+        border: 1px solid var(--color-line);
+        border-radius: 9999px;
+        background: var(--color-surface);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--color-ink-2);
+    }
+
+    .oc-more {
+        flex: none;
+        height: 26px;
+        border: 1px dashed var(--color-line);
+        border-radius: var(--radius-surface, 10px);
+        background: var(--color-card);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--color-ink-2);
+    }
+
+    .oc-more:hover {
+        border-color: var(--color-ink-2);
+        color: var(--color-ink);
+    }
+
+    .oc-expander {
+        position: absolute;
+        bottom: -13px;
+        left: 50%;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 26px;
+        padding-inline: 9px;
+        translate: -50% 0;
+        border: 1px solid var(--color-line);
+        border-radius: 9999px;
+        background: var(--color-card);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--color-ink-2);
+        cursor: pointer;
+    }
+
+    .oc-expander:hover {
+        border-color: var(--color-ink);
+        color: var(--color-ink);
+    }
+
+    .oc-iconbtn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: var(--radius-surface, 10px);
+        color: var(--color-ink-2);
+    }
+
+    .oc-iconbtn:hover:not(:disabled) {
+        background: var(--color-hover);
+        color: var(--color-ink);
+    }
+
+    .oc-iconbtn:disabled {
+        opacity: 0.4;
+    }
+
+    /* phone list */
+    .oc-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .oc-item__count {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: 4px;
+        height: 32px;
+        padding-inline: 10px;
+        border: 1px solid var(--color-line);
+        border-radius: 9999px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--color-ink-2);
+    }
+
+    summary.oc-item::-webkit-details-marker {
+        display: none;
+    }
+
+    .oc-card--row {
+        padding: 8px;
+    }
+}

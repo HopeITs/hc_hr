@@ -394,31 +394,30 @@ class DirectoryAccessPolicyTest extends TestCase
 
     // --- Org chart and dashboard team card (A2D-Q3) -------------------------
 
-    public function test_the_org_chart_search_never_names_a_former_employee_to_staff(): void
+    public function test_the_org_chart_never_names_a_former_employee_to_staff(): void
     {
-        $this->positionOf('aleppoFormer')->update(['title_en' => 'Unique Archivist', 'title_ar' => 'Unique Archivist']);
+        $this->positionOf('aleppoFormer')->update([
+            'title_en' => 'Unique Archivist',
+            'title_ar' => 'Unique Archivist',
+            'direct_manager_id' => $this->positionOf('aleppoActive')->id,
+        ]);
 
-        // The page echoes the search term, so the results are inspected
-        // rather than the HTML for the name itself.
-        $staff = Livewire::actingAs($this->makeUser($this->aleppo, 'employee'))
+        // The chart is searched in the browser from the payload it was sent, so
+        // the payload itself is what must not carry the name.
+        $payload = fn (string $role) => json_encode(Livewire::actingAs($this->makeUser($this->aleppo, $role))
             ->test(OrgChart::class)
-            ->set('search', 'AleppoFormer');
-        $this->assertCount(0, $staff->instance()->searchResults);
+            ->instance()
+            ->chartPayload());
 
-        // Found by its title, the seat reads as vacant.
-        $staff->set('search', 'Unique Archivist')
-            ->assertSee('Unique Archivist')
-            ->assertSee(__('general.vacant-position'))
-            ->assertDontSee('AleppoFormer');
+        $staff = $payload('employee');
+        $this->assertStringNotContainsString('AleppoFormer', (string) $staff);
 
-        $management = Livewire::actingAs($this->makeUser($this->aleppo, 'general-manager'))
-            ->test(OrgChart::class)
-            ->set('search', 'Unique Archivist')
-            ->assertSee('AleppoFormer');
-        $this->assertSame(
-            ['AleppoFormer'],
-            $management->instance()->searchResults->flatMap->activeContracts->pluck('employee.first_name_en')->all(),
-        );
+        // Still on the chart by its title, but the seat reads as vacant.
+        $seat = $this->findChartNode(json_decode((string) $staff, true), 'Unique Archivist');
+        $this->assertNotNull($seat, 'The position must stay on the chart for staff.');
+        $this->assertSame([], $seat['holders']);
+
+        $this->assertStringContainsString('AleppoFormer', (string) $payload('general-manager'));
     }
 
     public function test_the_dashboard_team_card_does_not_pin_a_former_deputy_for_staff(): void
@@ -440,6 +439,26 @@ class DirectoryAccessPolicyTest extends TestCase
             ->test(TeamCard::class)
             ->viewData('members');
         $this->assertTrue($managementTeam->contains('id', $formerDeputy->id));
+    }
+
+    /** Depth-first lookup of a chart payload node by its title. */
+    private function findChartNode(?array $node, string $title): ?array
+    {
+        if ($node === null) {
+            return null;
+        }
+
+        if (($node['title'] ?? null) === $title) {
+            return $node;
+        }
+
+        foreach ($node['children'] ?? [] as $child) {
+            if ($found = $this->findChartNode($child, $title)) {
+                return $found;
+            }
+        }
+
+        return null;
     }
 
     // --- Helpers ------------------------------------------------------------

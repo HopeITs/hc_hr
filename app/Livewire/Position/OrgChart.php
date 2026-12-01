@@ -60,8 +60,6 @@ class OrgChart extends Component
     /** Flat manager list for the "focus on a manager" filter. */
     public Collection $managers;
 
-    public array $collapsed = [];
-
     public array $stats = [
         'positions' => 0,
         'employees' => 0,
@@ -86,9 +84,6 @@ class OrgChart extends Component
     /** Re-root the chart on a specific manager's subtree. */
     public ?int $focus_manager_id = null;
 
-    /** Free-text search across employee name and position title. */
-    public string $search = '';
-
     /**
      * Active structural reporting line. Locked to "direct": the technical-manager
      * line is retired from the UI, but the tree code still supports "tech".
@@ -109,8 +104,6 @@ class OrgChart extends Component
 
     /** "comfortable" or "compact" — compact maximises cards on screen. */
     public string $density = 'comfortable';
-
-    public float $scale = 1.0;
 
     public int $managersCount = 0;
 
@@ -138,29 +131,6 @@ class OrgChart extends Component
     // Interaction
     // -------------------------------------------------------------------
 
-    public function toggleCollapse(int $id): void
-    {
-        $this->collapsed[$id] = ! ($this->collapsed[$id] ?? true);
-    }
-
-    public function expandAll(): void
-    {
-        foreach (array_keys($this->collapsed) as $id) {
-            $this->collapsed[$id] = false;
-        }
-
-        $this->dispatch('expand-all');
-    }
-
-    public function collapseAll(): void
-    {
-        foreach (array_keys($this->collapsed) as $id) {
-            $this->collapsed[$id] = true;
-        }
-
-        $this->dispatch('collapse-all');
-    }
-
     public function toggleDensity(): void
     {
         $this->density = $this->density === 'compact' ? 'comfortable' : 'compact';
@@ -172,38 +142,15 @@ class OrgChart extends Component
         $this->refreshTree();
     }
 
-    public function zoomIn(): void
-    {
-        $this->scale = min(2, round($this->scale + 0.1, 1));
-    }
-
-    public function zoomOut(): void
-    {
-        $this->scale = max(0.3, round($this->scale - 0.1, 1));
-    }
-
-    public function fitToScreen(): void
-    {
-        $this->scale = max(0.3, min(1.0, 1.22 - ($this->managersCount * 0.05)));
-        $this->dispatch('reset-pan');
-    }
-
-    public function resetZoom(): void
-    {
-        $this->scale = 1.0;
-        $this->dispatch('reset-pan');
-    }
-
     public function resetFilters(): void
     {
         $this->reset([
             'city_id', 'program_id', 'center_id',
-            'department_id', 'job_level_id', 'focus_manager_id', 'search', 'critical_only',
+            'department_id', 'job_level_id', 'focus_manager_id', 'critical_only',
         ]);
         $this->manager_type = 'direct';
         $this->loadLookups();
         $this->refreshTree();
-        $this->resetZoom();
     }
 
     public function updated(string $property): void
@@ -228,7 +175,6 @@ class OrgChart extends Component
 
         if (in_array($property, self::TREE_FILTERS, true)) {
             $this->refreshTree();
-            $this->fitToScreen();
         }
     }
 
@@ -239,53 +185,6 @@ class OrgChart extends Component
     public function canSeeCritical(): bool
     {
         return auth()->user()?->hasActivePermission('positions.view-replacements') ?? false;
-    }
-
-    /** Whether a free-text search is currently active. */
-    public function getIsSearchingProperty(): bool
-    {
-        return trim($this->search) !== '';
-    }
-
-    /**
-     * Flat list of positions matching the search term (by position title or
-     * employee name, in either locale), honouring the active lookup filters.
-     * A flat grid is clearer than trying to prune the hierarchy.
-     *
-     * @return Collection<int, Position>
-     */
-    public function getSearchResultsProperty(): Collection
-    {
-        if (! $this->isSearching) {
-            return collect();
-        }
-
-        $term = '%'.trim($this->search).'%';
-
-        return Position::query()
-            ->visible()
-            ->where(function (Builder $query) use ($term) {
-                $query->where('title_en', 'like', $term)
-                    ->orWhere('title_ar', 'like', $term)
-                    // A name only matches someone the viewer may see, or a
-                    // search would confirm a former employee's existence.
-                    ->orWhereHas('activeContracts.employee', function (Builder $employee) use ($term) {
-                        DirectoryAccess::constrain($employee->where(fn (Builder $name) => $name
-                            ->where('first_name_en', 'like', $term)
-                            ->orWhere('last_name_en', 'like', $term)
-                            ->orWhere('first_name_ar', 'like', $term)
-                            ->orWhere('last_name_ar', 'like', $term)), auth()->user());
-                    });
-            })
-            ->when($this->cityFilterIds(), fn (Builder $query, array $ids) => $query->whereIn('city_id', $ids))
-            ->when($this->program_id, fn (Builder $query) => $query->where('program_id', $this->program_id))
-            ->when($this->center_id, fn (Builder $query) => $query->where('center_id', $this->center_id))
-            ->when($this->department_id, fn (Builder $query) => $query->where('department_id', $this->department_id))
-            ->when($this->job_level_id, fn (Builder $query) => $query->where('job_level_id', $this->job_level_id))
-            ->with($this->cardRelations())
-            ->orderByGrade()
-            ->limit(60)
-            ->get();
     }
 
     /** Count of filters currently narrowing the chart (drives the UI badge). */
@@ -299,7 +198,7 @@ class OrgChart extends Component
 
     public function render()
     {
-        // Actions that don't change a tree filter (collapse, zoom, density…) skip
+        // Actions that don't change a tree filter (density…) skip
         // refreshTree(); rebuild here so the view always renders a freshly filtered
         // tree rather than a rehydrated, unfiltered one.
         if (! $this->treeBuilt) {
@@ -314,12 +213,99 @@ class OrgChart extends Component
         }
 
         // "Email a list": every list can be chosen; the ones for the place / project / department
-        // filtered come first. Any other filter (a center, a level, a manager) or a search narrows
-        // the chart past what such a list holds, so then nothing is suggested.
-        $narrowed = $this->center_id || $this->job_level_id || $this->critical_only || $this->focus_manager_id || trim($this->search) !== '';
+        // filtered come first. Any other filter (a center, a level, a manager) narrows the chart
+        // past what such a list holds, so then nothing is suggested. (Search is on the client now
+        // and only highlights; it hides nobody.)
+        $narrowed = $this->center_id || $this->job_level_id || $this->critical_only || $this->focus_manager_id;
         $filterList = $narrowed ? collect() : MailList::suggestionsFor($this->city_id, $this->program_id, $this->department_id);
 
-        return view('livewire.position.org-chart', ['tree' => $this->tree, 'filterList' => $filterList]);
+        return view('livewire.position.org-chart', [
+            'tree' => $this->tree,
+            'payload' => $this->chartPayload(),
+            'filterList' => $filterList,
+        ]);
+    }
+
+    // -------------------------------------------------------------------
+    // Client payload
+    // -------------------------------------------------------------------
+
+    /**
+     * The built tree as nested, JSON-able nodes for the client-side layout
+     * (resources/js/org-chart). Same positions, holders and filters as the
+     * tree above; the first root carries the deputy row and the managerial
+     * row as its children, any further root sits beside them.
+     *
+     * @return array<string, mixed>|null Null when the chart has nothing to draw.
+     */
+    public function chartPayload(): ?array
+    {
+        $roots = collect($this->tree['root'] ?? []);
+
+        if ($roots->isEmpty()) {
+            return null;
+        }
+
+        $teamRelation = $this->manager_type.'Team';
+        $seen = [];
+        // Sent only to those who may see the tag: the others never receive the flag.
+        $showCritical = $this->canSeeCritical();
+
+        $node = function (Position $position) use (&$node, $teamRelation, &$seen, $showCritical): array {
+            $seen[$position->id] = true;
+
+            $holders = $position->activeContracts
+                ->filter(fn ($contract) => $contract->employee)
+                ->map(fn ($contract) => [
+                    'employeeId' => $contract->employee->id,
+                    'name' => $contract->employee->name,
+                    'avatar' => $contract->employee->avatar_url,
+                    'isService' => $contract->isServiceAgreement(),
+                    'isBoard' => (bool) $contract->employee->is_board_member,
+                ])
+                ->values()
+                ->all();
+
+            $team = $position->relationLoaded($teamRelation)
+                ? $position->getRelation($teamRelation)->filter(fn (Position $child) => $child->is_active && ! isset($seen[$child->id]))
+                : collect();
+
+            // Branches first, then leaves: the layout packs the leaves into a grid.
+            $children = $team
+                ->sortBy(fn (Position $child) => $child->getRelation($teamRelation)->isEmpty() ? 1 : 0)
+                ->map(fn (Position $child) => $node($child))
+                ->values()
+                ->all();
+
+            return [
+                'id' => 'p'.$position->id,
+                'positionId' => $position->id,
+                'title' => $position->title,
+                'programName' => $position->program?->name,
+                'cityName' => $position->city?->name ?? $position->center?->city?->name,
+                'department' => $position->department?->name,
+                'directReports' => Position::headcount($team),
+                'hasTeam' => $children !== [],
+                'holders' => $holders,
+                'vacancies' => max(0, $position->max_emp - count($holders)),
+                'isCritical' => $showCritical && (bool) $position->is_critical,
+                'children' => $children,
+            ];
+        };
+
+        $top = $roots->map(fn (Position $root) => $node($root))->values();
+        $lower = collect($this->tree['deputies'] ?? [])->concat($this->tree['managers'] ?? [])
+            ->reject(fn (Position $position) => isset($seen[$position->id]))
+            ->map(fn (Position $position) => $node($position))
+            ->values();
+
+        $primary = $top->first();
+        $primary['children'] = [...$top->slice(1)->all(), ...$lower->all()];
+        $primary['hasTeam'] = $primary['children'] !== [];
+        $primary['directReports'] = collect($primary['children'])
+            ->sum(fn (array $child) => count($child['holders']));
+
+        return $primary;
     }
 
     // -------------------------------------------------------------------
@@ -409,33 +395,7 @@ class OrgChart extends Component
     {
         $this->tree = $this->buildTree();
         $this->treeBuilt = true;
-        $this->collapsed = $this->syncCollapsedState();
         $this->updateStats();
-    }
-
-    /** Keep collapse state for every branch that has direct reports. */
-    private function syncCollapsedState(): array
-    {
-        $teamRelation = $this->manager_type.'Team';
-        $ids = collect();
-
-        $walk = function ($items) use (&$walk, &$ids, $teamRelation): void {
-            foreach ($items as $position) {
-                $team = $position->getRelation($teamRelation);
-
-                if ($team->isNotEmpty()) {
-                    $ids->push($position->id);
-                }
-
-                $walk($team);
-            }
-        };
-
-        $walk($this->tree['managers']);
-
-        return $ids->unique()
-            ->mapWithKeys(fn (int $id) => [$id => $this->collapsed[$id] ?? true])
-            ->all();
     }
 
     private function buildTree(): array
