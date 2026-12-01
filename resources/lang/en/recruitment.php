@@ -608,7 +608,7 @@ return [
         'skills_add' => 'Add',
         'skills_remove' => 'Remove :keyword',
         'skills_count' => ':count of :max',
-        'skills_help' => 'Up to :max short keywords, :length characters each: the skills or tools the job needs (e.g. Excel, accounting, working with children). Every CV is scored against them, and the best-matching CVs reach the shortlist when the campaign closes.',
+        'skills_help' => 'At least one and up to :max short keywords, :length characters each: the skills or tools the job needs (e.g. Excel, accounting, working with children). Every CV is scored against them, and the best-matching CVs reach the shortlist automatically when the campaign closes.',
         'lead' => 'Fill in what applies to your request and save it as a draft. When you submit it, it goes to the approvers in order — nothing changes in the positions until it is fully approved.',
         'edit_title' => 'Edit recruitment request',
         'overview' => 'Request overview',

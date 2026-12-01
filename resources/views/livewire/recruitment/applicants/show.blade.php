@@ -278,6 +278,10 @@
                                     $mgVoted = $application->endorsements->contains('voter_role', 'manager');
                                 }
                             @endphp
+                            {{-- M4: screening is automatic; say so instead of showing no buttons at all. --}}
+                            @if (in_array($application->status, [ApplicationStatus::Submitted, ApplicationStatus::UnderReview], true))
+                                <p class="px-5 pt-5 text-small text-ink-2">{{ __('recruitment-applicant.match.screened_automatically') }}</p>
+                            @endif
                             @if (! empty($targets) || $showEndorse || $application->rejectionNotice || $application->decisions->isNotEmpty())
                                 <section aria-labelledby="workflow-{{ $application->id }}" class="space-y-4 p-5">
                                     <h4 id="workflow-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.workflow') }}</h4>
@@ -436,7 +440,8 @@
                                                         <span aria-hidden="true" class="absolute -start-[27px] top-1 size-3 rounded-full border-2 border-white {{ $statusDot($decision->to_status) }} ring-1 ring-neutral-300"></span>
                                                         <p class="font-semibold text-neutral-900">{{ __('recruitment-applicant.statuses.'.$decision->from_status) }} <x-recruitment.transition-arrow /> {{ __('recruitment-applicant.statuses.'.$decision->to_status) }}</p>
                                                         <p class="text-secondary-medium">
-                                                            {{ $decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '—' }}
+                                                            {{-- M4: no actor = the automatic shortlist. --}}
+                                                            {{ $decision->decided_by_user_id === null ? __('recruitment-applicant.match.system') : ($decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '—') }}
                                                             @if ($decision->decided_at)
                                                                 &middot; <time datetime="{{ $decision->decided_at->toIso8601String() }}" class="tabular-nums">{{ $decision->decided_at->translatedFormat('j M Y, H:i') }}</time>
                                                             @endif
@@ -445,7 +450,9 @@
                                                             @php $reasonKey = 'recruitment-applicant.decisions.rejection_reasons.'.$decision->reason_code; @endphp
                                                             <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.decisions.reason_code') }}: {{ Lang::has($reasonKey) ? __($reasonKey) : $decision->reason_code }}</p>
                                                         @endif
-                                                        @if ($decision->reason_text)
+                                                        @if ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTO_SHORTLIST)
+                                                            <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.match.auto_reason', ['figures' => $decision->reason_text]) }}</p>
+                                                        @elseif ($decision->reason_text)
                                                             <p class="mt-1.5 whitespace-pre-line rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark wrap-break-word">{{ $decision->reason_text }}</p>
                                                         @endif
                                                     </li>

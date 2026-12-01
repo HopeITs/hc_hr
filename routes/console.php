@@ -2,6 +2,7 @@
 
 use App\Console\Commands\ApplyContractAmendments;
 use App\Console\Commands\ApplyDueRecruitmentRequests;
+use App\Console\Commands\AutoShortlistRecruitmentCampaigns;
 use App\Console\Commands\CheckContractAmendments;
 use App\Console\Commands\DeactivateContract;
 use App\Console\Commands\DeactivateDepartedEmployees;
@@ -101,6 +102,9 @@ Schedule::command(ApplyDueRecruitmentRequests::class)->dailyAt('00:30');
 // Keep scheduled starts and ends reflected in the stored campaign status.
 // Public access still rechecks the clock on every request.
 Schedule::command(SyncRecruitmentCampaignStates::class)->everyMinute()->withoutOverlapping();
+// M4: closed and expired campaigns shortlist their best-matching CVs; this
+// retries the ones still waiting for CVs to be read (24 h at most).
+Schedule::command(AutoShortlistRecruitmentCampaigns::class)->everyFifteenMinutes()->withoutOverlapping();
 // Safety net for the antivirus: anything still in quarantine (a queue that
 // was down, clamd unreachable through every retry) is queued again.
 Schedule::command(ScanRecruitmentFiles::class)->everyFifteenMinutes()->withoutOverlapping();

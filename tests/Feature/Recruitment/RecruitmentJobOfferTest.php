@@ -147,7 +147,7 @@ class RecruitmentJobOfferTest extends TestCase
         $submitted = $this->applyTo($this->campaign, $this->makeApplicant('Submitted One'));
         $this->assertValidationError(fn () => $this->create($submitted), 'offer', 'not_selected');
 
-        $statuses->change($this->hr, $submitted, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($submitted);
         $this->assertValidationError(fn () => $this->create($submitted->fresh()), 'offer', 'not_selected');
 
         $statuses->change($this->hr, $submitted->fresh(), AppStatus::Shortlisted, AppStatus::Rejected, null, 'position_filled');

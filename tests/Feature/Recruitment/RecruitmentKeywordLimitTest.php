@@ -88,20 +88,26 @@ class RecruitmentKeywordLimitTest extends TestCase
 
     public function test_keywords_are_trimmed_deduplicated_and_frozen_one_per_line(): void
     {
-        $request = $this->submit($this->draft($this->complete() + [
+        $request = $this->submit($this->draft([
             'skills' => ['  Excel ', 'excel', '', 'Child   protection', 'محاسبة'],
-        ]));
+        ] + $this->complete()));
 
         $this->assertSame(['Excel', 'Child protection', 'محاسبة'], $request->draft_payload_json['skills']);
         $this->assertSame("Excel\nChild protection\nمحاسبة", $request->versions()->sole()->positionDetail->required_skills);
     }
 
-    public function test_keywords_are_optional(): void
+    public function test_at_least_one_keyword_is_required(): void
     {
-        $request = $this->submit($this->draft($this->complete() + ['skills' => ['', '  ']]));
+        foreach ([['', '  '], [], null] as $skills) {
+            try {
+                $this->draft(['skills' => $skills] + $this->complete());
+                $this->fail('A request with no keyword should be refused.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('data.skills', $exception->errors());
+            }
+        }
 
-        $this->assertNull($request->draft_payload_json['skills'] ?? null);
-        $this->assertNull($request->versions()->sole()->positionDetail->required_skills);
+        $this->assertSame(0, RecruitmentRequest::query()->where('status', Status::Draft)->count());
     }
 
     public function test_more_keywords_than_the_limit_are_refused(): void
@@ -109,13 +115,13 @@ class RecruitmentKeywordLimitTest extends TestCase
         $skills = array_map(fn (int $i): string => 'skill '.$i, range(1, 11));
 
         try {
-            $this->draft($this->complete() + ['skills' => $skills]);
+            $this->draft(['skills' => $skills] + $this->complete());
             $this->fail('Eleven keywords should be refused.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('data.skills', $exception->errors());
         }
 
-        $this->draft($this->complete() + ['skills' => array_slice($skills, 0, 10)]);
+        $this->draft(['skills' => array_slice($skills, 0, 10)] + $this->complete());
         $this->assertSame(1, RecruitmentRequest::query()->where('status', Status::Draft)->count());
     }
 
@@ -124,13 +130,13 @@ class RecruitmentKeywordLimitTest extends TestCase
         config(['recruitment.cv.max_keywords' => 3]);
 
         $this->expectException(ValidationException::class);
-        $this->draft($this->complete() + ['skills' => ['a1', 'b2', 'c3', 'd4']]);
+        $this->draft(['skills' => ['a1', 'b2', 'c3', 'd4']] + $this->complete());
     }
 
     public function test_a_keyword_longer_than_sixty_characters_is_refused(): void
     {
         try {
-            $this->draft($this->complete() + ['skills' => ['Excel', str_repeat('x', 61)]]);
+            $this->draft(['skills' => ['Excel', str_repeat('x', 61)]] + $this->complete());
             $this->fail('A 61-character keyword should be refused.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('data.skills.1', $exception->errors());
@@ -140,7 +146,7 @@ class RecruitmentKeywordLimitTest extends TestCase
     public function test_a_keyword_that_is_not_text_is_refused(): void
     {
         $this->expectException(ValidationException::class);
-        $this->draft($this->complete() + ['skills' => 'Excel, Word']);
+        $this->draft(['skills' => 'Excel, Word'] + $this->complete());
     }
 
     public function test_editing_the_keywords_is_recorded_as_a_descriptive_change(): void

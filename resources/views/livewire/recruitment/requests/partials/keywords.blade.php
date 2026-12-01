@@ -1,7 +1,8 @@
 {{-- M4: the vacancy's keywords. Every CV of the campaign is scored against
      them, so the list is short on purpose (recruitment.cv.max_keywords).
      Enter or a comma adds one; the server trims, de-duplicates and enforces
-     the limits again. Optional, like every field of the description. --}}
+     the limits again. At least one is required: the automatic shortlist
+     ranks by them. --}}
 @php
     $field = 'skills';
     $max = (int) config('recruitment.cv.max_keywords', 10);
@@ -38,7 +39,7 @@
         'border-s-2 border-primary ps-3' => $isChangeRequested,
     ])>
     <div class="mb-1 flex flex-wrap items-center gap-2">
-        <x-forms.input-label for="skills" :required="false">{{ __('recruitment.skills') }}</x-forms.input-label>
+        <x-forms.input-label for="skills" :required="true">{{ __('recruitment.skills') }}</x-forms.input-label>
         @include('livewire.recruitment.requests.partials.field-state', ['isChangeRequested' => $isChangeRequested, 'isLocked' => false])
         <span class="ms-auto text-caption text-ink-3 num" aria-live="polite"
             x-text="@js(__('recruitment.form_ui.skills_count', ['count' => '__C__', 'max' => $max])).replace('__C__', list.length)"></span>

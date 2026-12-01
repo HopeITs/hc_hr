@@ -9,6 +9,7 @@ use App\Models\PublicRecruitmentLink;
 use App\Models\RecruitmentRequestEvent;
 use App\Models\User;
 use App\Models\Vacancy;
+use App\Services\Recruitment\AutoShortlistService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -209,16 +210,25 @@ class HiringCampaignService
         });
     }
 
-    /** Shut applications by hand (C4). The advert stays readable. */
+    /**
+     * Shut applications by hand (C4). The advert stays readable.
+     *
+     * M4: the applications are then ranked at once (AutoShortlistService),
+     * after the closing has committed, so a ranking failure never undoes it.
+     */
     public function close(User $actor, HiringCampaign $campaign, ?string $reason = null): HiringCampaign
     {
-        return $this->act($actor, $campaign, 'close', function (HiringCampaign $locked) use ($actor, $reason) {
+        $closed = $this->act($actor, $campaign, 'close', function (HiringCampaign $locked) use ($actor, $reason) {
             // Written before the transition, so the row that records who
             // closed it is saved in the same breath as the closing itself.
             $locked->forceFill(['closed_by_user_id' => $actor->getKey()])->save();
 
             return $this->transition($locked, $actor, 'close', 'closed', ['reason' => $reason]);
         });
+
+        $this->shortlist($closed);
+
+        return $closed;
     }
 
     /** Take a closed campaign back into applications (C7). */
@@ -325,17 +335,24 @@ class HiringCampaignService
             ->get();
 
         foreach ($due as $campaign) {
-            DB::transaction(function () use ($campaign): void {
+            $expired = DB::transaction(function () use ($campaign): bool {
                 $locked = HiringCampaign::query()->whereKey($campaign->getKey())->lockForUpdate()->first();
 
                 if ($locked === null || ! $this->states->can($locked, 'expire') || ! $this->states->hasEnded($locked)) {
-                    return;
+                    return false;
                 }
 
                 $from = (int) $locked->status;
                 $this->states->apply($locked, 'expire');
                 $this->record($locked, null, $from, Status::Expired, 'expired');
+
+                return true;
             });
+
+            // M4: an expiry ends the window as a closing does.
+            if ($expired) {
+                $this->shortlist($campaign);
+            }
         }
 
         return $due->count();
@@ -386,6 +403,20 @@ class HiringCampaignService
             });
 
         return ['opened' => $opened, 'expired' => $this->expireDue()];
+    }
+
+    /**
+     * M4: rank the applications of a campaign that just stopped taking them.
+     * A failure is reported and left to recruitment:auto-shortlist to retry;
+     * it never undoes the closing or the expiry that triggered it.
+     */
+    private function shortlist(HiringCampaign $campaign): void
+    {
+        try {
+            app(AutoShortlistService::class)->run($campaign);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

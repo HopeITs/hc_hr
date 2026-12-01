@@ -17,6 +17,10 @@ return [
     'match' => [
         'column' => 'Match',
         'unscored' => 'Not scored yet',
+        'system' => 'Automatic (system)',
+        // :figures is "score/100 · rank/of", e.g. "82/100 · 4/57".
+        'auto_reason' => 'Automatic shortlist by CV match: score and rank :figures',
+        'screened_automatically' => 'Screened automatically: when applications close, the best-matching CVs go to the shortlist and the rest are archived. There is nothing to decide here until then.',
         'bands' => [
             'high' => '75 and above',
             'medium' => '50 to 74',

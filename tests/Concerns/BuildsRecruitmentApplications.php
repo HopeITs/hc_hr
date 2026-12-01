@@ -3,6 +3,7 @@
 namespace Tests\Concerns;
 
 use App\Enums\HiringCampaignStatus;
+use App\Enums\RecruitmentApplicationStatus;
 use App\Enums\RecruitmentCampaignLinkMode;
 use App\Enums\RecruitmentRequestMode;
 use App\Enums\RecruitmentRequestStatus;
@@ -21,6 +22,8 @@ use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentRequest;
 use App\Models\User;
 use App\Models\Vacancy;
+use App\Services\RecruitmentApplicationStatusService;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A campaign in a given governorate, with everything an application needs
@@ -132,5 +135,20 @@ trait BuildsRecruitmentApplications
             'privacy_accepted_at' => now(),
             'submitted_at' => now(),
         ], $overrides));
+    }
+
+    /**
+     * M4: HR no longer shortlists a submitted application by hand; the
+     * automatic shortlist does. Tests that need one on the shortlist take
+     * the same path, recorded as a system decision.
+     */
+    protected function shortlist(RecruitmentApplication $application): RecruitmentApplication
+    {
+        DB::transaction(function () use ($application): void {
+            $locked = RecruitmentApplication::query()->whereKey($application->getKey())->lockForUpdate()->firstOrFail();
+            app(RecruitmentApplicationStatusService::class)->applyShortlistTransition($locked, RecruitmentApplicationStatus::Shortlisted, 'test');
+        });
+
+        return $application->refresh();
     }
 }
