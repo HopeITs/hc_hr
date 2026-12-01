@@ -44,9 +44,18 @@ class RecruitmentApplicationFilters
 
     public const CV_NONE = 'none';
 
+    /** M4: match score bands. */
+    public const MATCH_HIGH = 'high';
+
+    public const MATCH_MEDIUM = 'medium';
+
+    public const MATCH_LOW = 'low';
+
+    public const MATCH_UNSCORED = 'unscored';
+
     /**
      * @param  array<string, mixed>  $filters  campaign, status, city, tag, source, cv,
-     *                                         previous, endorsement_group, evaluation,
+     *                                         previous, endorsement_group, evaluation, match,
      *                                         submitted_from, submitted_to, search
      */
     public function query(User $user, array $filters = []): Builder
@@ -64,6 +73,7 @@ class RecruitmentApplicationFilters
         $this->previousApplicant($query, $filters['previous'] ?? null);
         $this->endorsementGroup($query, $filters['endorsement_group'] ?? null);
         $this->evaluationRecommendation($query, $filters['evaluation'] ?? null);
+        $this->matchScore($query, $filters['match'] ?? null);
         $this->submittedBetween($query, $filters['submitted_from'] ?? null, $filters['submitted_to'] ?? null);
         $this->search($query, $filters['search'] ?? null);
 
@@ -174,6 +184,20 @@ class RecruitmentApplicationFilters
                 ->where('recruitment_applicant_files.scan_status', RecruitmentFileScanStatus::Clean)
                 ->whereNull('recruitment_applicant_files.archived_at')),
             self::CV_NONE => $query->whereNotExists($this->cvFiles($query)),
+            default => $query,
+        };
+    }
+
+    /** M4: the stored match score, by band: 75 and up, 50–74, under 50, not scored yet. */
+    public function matchScore(Builder $query, mixed $value): Builder
+    {
+        $column = $query->qualifyColumn('match_score');
+
+        return match ($value) {
+            self::MATCH_HIGH => $query->where($column, '>=', 75),
+            self::MATCH_MEDIUM => $query->whereBetween($column, [50, 74]),
+            self::MATCH_LOW => $query->where($column, '<', 50),
+            self::MATCH_UNSCORED => $query->whereNull($column),
             default => $query,
         };
     }
@@ -334,6 +358,14 @@ class RecruitmentApplicationFilters
             self::CV_AVAILABLE => __('recruitment-applicant.filters.cv_available'),
             self::CV_NONE => __('recruitment-applicant.filters.cv_none'),
         ];
+    }
+
+    /** @return array<string, string> */
+    public function matchScoreOptions(): array
+    {
+        return collect([self::MATCH_HIGH, self::MATCH_MEDIUM, self::MATCH_LOW, self::MATCH_UNSCORED])
+            ->mapWithKeys(fn (string $band): array => [$band => __('recruitment-applicant.match.bands.'.$band)])
+            ->all();
     }
 
     /** @return array<string, string> */

@@ -13,6 +13,17 @@ return [
     'status' => 'Status',
     'source' => 'Source',
     'cv' => 'CV',
+    // M4: the stored match score (Recruitment\Cv\MatchScore).
+    'match' => [
+        'column' => 'Match',
+        'unscored' => 'Not scored yet',
+        'bands' => [
+            'high' => '75 and above',
+            'medium' => '50 to 74',
+            'low' => 'Under 50',
+            'unscored' => 'Not scored yet',
+        ],
+    ],
     'city' => 'City',
     'mobile' => 'Mobile number',
     'first_seen' => 'First applied',

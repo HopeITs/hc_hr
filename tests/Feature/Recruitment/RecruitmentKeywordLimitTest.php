@@ -188,15 +188,6 @@ class RecruitmentKeywordLimitTest extends TestCase
         ], $payload));
     }
 
-    /** A full, valid payload — update() re-validates everything, not a diff. */
-    private function payload(array $overrides = [], int $type = Type::FillVacancy): array
-    {
-        return array_merge([
-            'request_type' => $type,
-            'position_id' => $this->target->id,
-        ], $this->complete($type), $overrides);
-    }
-
     private function submit(RecruitmentRequest $request): RecruitmentRequest
     {
         return app(RecruitmentRequestSubmissionService::class)->submit($this->manager, $request->fresh());

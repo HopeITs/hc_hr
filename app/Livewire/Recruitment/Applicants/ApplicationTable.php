@@ -325,6 +325,14 @@ class ApplicationTable extends LivewireTable
                     : '<span class="text-secondary-light">—</span>')
                 ->asHtml(),
 
+            // M4: the stored match score, so the list sorts on it across pages.
+            Column::make(__('recruitment-applicant.match.column'), 'match_score')
+                ->sortable()
+                ->displayUsing(fn ($value): string => $value === null
+                    ? '<span class="text-ink-3" title="'.e(__('recruitment-applicant.match.unscored')).'">—</span><span class="sr-only">'.e(__('recruitment-applicant.match.unscored')).'</span>'
+                    : '<span class="num font-semibold text-ink">'.e((string) $value).'</span><span class="text-caption text-ink-3">/100</span>')
+                ->asHtml(),
+
             Column::make(__('recruitment-applicant.status'), 'status')
                 ->sortable()
                 ->displayUsing(fn ($value): string => $this->statusPill((string) $value))
@@ -453,6 +461,9 @@ class ApplicationTable extends LivewireTable
 
             SelectFilter::make(__('recruitment-applicant.cv'), fn (Builder $query, $value) => $filters->cv($query, $value), 'cv')
                 ->options($filters->cvOptions()),
+
+            SelectFilter::make(__('recruitment-applicant.match.column'), fn (Builder $query, $value) => $filters->matchScore($query, $value), 'match')
+                ->options($filters->matchScoreOptions()),
 
             SelectFilter::make(__('recruitment-applicant.previous_applicant'), fn (Builder $query, $value) => $filters->previousApplicant($query, $value), 'previous')
                 ->options($filters->previousOptions()),

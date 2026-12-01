@@ -207,6 +207,10 @@ class RecruitmentCvScanningTest extends TestCase
         $this->assertSame('met', $analysis->comparison_json['experience']['outcome']);
         $this->assertSame('met', $analysis->comparison_json['education']['outcome']);
         $this->assertSame([2, 3], [$analysis->comparison_json['skills']['matched'], $analysis->comparison_json['skills']['total']]);
+        // M4: the score follows the reading — 70 × 2/3 + 15 + 15 = 77.
+        $application->refresh();
+        $this->assertSame(77, $application->match_score);
+        $this->assertSame(config('recruitment.cv.score_version'), $application->match_score_version);
         // Facts only: the CV's own text is not stored anywhere.
         $this->assertStringNotContainsString('Rana Haddad', json_encode($analysis->getAttributes()));
         Process::assertRan(fn ($process) => $process->command[0] === 'pdftotext');

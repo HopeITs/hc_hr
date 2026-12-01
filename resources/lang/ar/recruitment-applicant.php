@@ -13,6 +13,17 @@ return [
     'status' => 'الحالة',
     'source' => 'المصدر',
     'cv' => 'السيرة الذاتية',
+    // M4: the stored match score (Recruitment\Cv\MatchScore).
+    'match' => [
+        'column' => 'المطابقة',
+        'unscored' => 'لم تُقيَّم بعد',
+        'bands' => [
+            'high' => '75 فما فوق',
+            'medium' => 'من 50 إلى 74',
+            'low' => 'أقل من 50',
+            'unscored' => 'لم تُقيَّم بعد',
+        ],
+    ],
     'city' => 'المدينة',
     'mobile' => 'رقم الجوال',
     'first_seen' => 'أول تقديم',
