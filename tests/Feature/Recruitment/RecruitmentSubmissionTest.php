@@ -108,7 +108,8 @@ class RecruitmentSubmissionTest extends TestCase
 
     public function test_a_complete_draft_submits_and_freezes_version_one(): void
     {
-        $request = $this->submit($this->draft($this->complete()));
+        $payload = $this->complete();
+        $request = $this->submit($this->draft($payload));
 
         $this->assertSame(Status::Submitted, (int) $request->status);
         $this->assertNotNull($request->submitted_at);
@@ -124,7 +125,7 @@ class RecruitmentSubmissionTest extends TestCase
         $this->assertSame('normal', $detail->priority);
         $this->assertSame('onsite', $detail->volunteer_type);
         $this->assertSame(40, (int) $detail->weekly_hours);
-        $this->assertSame('2026-12-01', $detail->expected_start_date->format('Y-m-d'));
+        $this->assertSame($payload['needed_by_date'], $detail->expected_start_date->format('Y-m-d'));
         $this->assertSame($this->target->id, (int) $detail->position_id);
         $this->assertSame(5, (int) $detail->current_headcount);
     }
@@ -379,15 +380,13 @@ class RecruitmentSubmissionTest extends TestCase
     /** The agreement period lands in the columns the migrations already have. */
     public function test_the_agreement_period_is_stored_on_the_version(): void
     {
-        $request = $this->draft(array_merge($this->complete(), [
-            'volunteer_period_start_date' => '2026-12-01',
-            'volunteer_period_end_date' => '2027-06-01',
-        ]));
+        $payload = $this->complete();
+        $request = $this->draft($payload);
 
         $detail = $this->submit($request)->versions()->sole()->positionDetail;
 
-        $this->assertSame('2026-12-01', $detail->volunteer_period_start_date->format('Y-m-d'));
-        $this->assertSame('2027-06-01', $detail->volunteer_period_end_date->format('Y-m-d'));
+        $this->assertSame($payload['volunteer_period_start_date'], $detail->volunteer_period_start_date->format('Y-m-d'));
+        $this->assertSame($payload['volunteer_period_end_date'], $detail->volunteer_period_end_date->format('Y-m-d'));
     }
 
     /**

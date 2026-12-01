@@ -98,6 +98,9 @@ class RecruitmentNotificationTest extends TestCase
 
         ['instance' => $instance, 'manager' => $manager, 'finance' => $finance,
             'hr' => $hr, 'requester' => $requester] = $this->workflow();
+        $permissions = ['recruitment-requests.manage', 'recruitment-requests.view'];
+        $otherHr = $this->makeUser($this->makeCity('DMS', '003'), 'HR-DMS', $permissions);
+        $hrSyria = $this->makeUser($this->makeCity('SYR', '000'), 'HR-SYR', $permissions);
 
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
         $this->approvals->approve($finance, $this->stepAt($instance, 2), 1);
@@ -105,6 +108,8 @@ class RecruitmentNotificationTest extends TestCase
 
         Notification::assertSentTo($requester, RecruitmentRequestDecided::class);
         Notification::assertSentTo($hr, RecruitmentRequestApprovedForHr::class);
+        Notification::assertSentTo($hrSyria, RecruitmentRequestApprovedForHr::class);
+        Notification::assertNotSentTo($otherHr, RecruitmentRequestApprovedForHr::class);
     }
 
     /**

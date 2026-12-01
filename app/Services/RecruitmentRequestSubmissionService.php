@@ -138,18 +138,10 @@ class RecruitmentRequestSubmissionService
         $type = (int) $request->request_type;
         $vacancyScoped = $type === Type::FillVacancy;
 
-        $base = RecruitmentRequest::query()
-            ->when($request->exists, fn (Builder $query): Builder => $query->whereKeyNot($request->getKey()))
-            ->where(function (Builder $query) use ($type): void {
-                $query->whereIn('status', self::ACTIVE);
-                if ($type === Type::FillVacancy) {
-                    $query->orWhere(fn (Builder $fill): Builder => $fill->blockingFill());
-                }
-            });
+        $base = $this->activeDuplicates($type, $request->exists ? $request->getKey() : null);
 
         if ($vacancyScoped && $request->target_vacancy_id !== null) {
-            // Same intention twice, or the opposite intention, on one vacancy.
-            $clash = (clone $base)
+            $clash = $base
                 ->where(function (Builder $subject) use ($request): void {
                     $subject->where('target_vacancy_id', $request->target_vacancy_id)
                         ->orWhereHas('vacancy', fn (Builder $vacancy): Builder => $vacancy->whereKey($request->target_vacancy_id))
@@ -157,7 +149,6 @@ class RecruitmentRequestSubmissionService
                             ->where('target_position_id', $request->target_position_id)->whereNull('target_vacancy_id')
                             ->whereDoesntHave('vacancy'));
                 })
-                ->whereIn('request_type', [Type::FillVacancy, Type::CloseVacancy])
                 ->first(['request_number']);
 
             if ($clash !== null) {
@@ -175,14 +166,7 @@ class RecruitmentRequestSubmissionService
             return;
         }
 
-        $positionTypes = in_array($type, [Type::FillVacancy, Type::CloseVacancy], true)
-            ? [Type::FillVacancy, Type::CloseVacancy]
-            : [$type];
-
-        $clash = $base
-            ->where('target_position_id', $request->target_position_id)
-            ->whereIn('request_type', $positionTypes)
-            ->first(['request_number']);
+        $clash = $base->where('target_position_id', $request->target_position_id)->first(['request_number']);
 
         if ($clash !== null) {
             throw ValidationException::withMessages([
@@ -191,6 +175,47 @@ class RecruitmentRequestSubmissionService
                 ]),
             ]);
         }
+    }
+
+    public function withoutFillConflictOnPosition(Builder $positions, ?int $except): Builder
+    {
+        $conflicts = $this->activeDuplicates(Type::FillVacancy, $except)
+            ->whereColumn('recruitment_requests.target_position_id', 'positions.id');
+
+        return $positions->where(fn (Builder $eligible): Builder => $eligible
+            ->whereHas('vacancies', fn (Builder $vacancies): Builder => $this->withoutFillConflictOnVacancy($vacancies->available(), $except))
+            ->orWhere(fn (Builder $empty): Builder => $empty
+                ->whereDoesntHave('vacancies', fn (Builder $vacancies): Builder => $vacancies->available())
+                ->whereNotExists($conflicts->toBase())));
+    }
+
+    public function withoutFillConflictOnVacancy(Builder $vacancies, ?int $except): Builder
+    {
+        $conflicts = $this->activeDuplicates(Type::FillVacancy, $except)
+            ->where(fn (Builder $subject): Builder => $subject
+                ->whereColumn('recruitment_requests.target_vacancy_id', 'vacancies.id')
+                ->orWhereColumn('recruitment_requests.id', 'vacancies.created_from_request_id')
+                ->orWhere(fn (Builder $position): Builder => $position
+                    ->whereColumn('recruitment_requests.target_position_id', 'vacancies.position_id')
+                    ->whereNull('target_vacancy_id')
+                    ->whereDoesntHave('vacancy')));
+
+        return $vacancies->whereNotExists($conflicts->toBase());
+    }
+
+    private function activeDuplicates(int $type, ?int $except): Builder
+    {
+        return RecruitmentRequest::query()
+            ->when($except !== null, fn (Builder $query): Builder => $query->whereKeyNot($except))
+            ->whereIn('request_type', in_array($type, [Type::FillVacancy, Type::CloseVacancy], true)
+                ? [Type::FillVacancy, Type::CloseVacancy]
+                : [$type])
+            ->where(function (Builder $query) use ($type): void {
+                $query->whereIn('status', self::ACTIVE);
+                if ($type === Type::FillVacancy) {
+                    $query->orWhere(fn (Builder $fill): Builder => $fill->blockingFill());
+                }
+            });
     }
 
     private function submitWithin(User $actor, RecruitmentRequest $request): RecruitmentRequest

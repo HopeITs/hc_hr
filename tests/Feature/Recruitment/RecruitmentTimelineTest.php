@@ -116,14 +116,22 @@ class RecruitmentTimelineTest extends TestCase
             ->latest('id')->firstOrFail();
 
         $this->assertNotNull($event->actor_role);
-        $event->forceFill(['actor_role' => 'program-manager'])->save();
+        Livewire::actingAs($requester)->test(Details::class, ['requestId' => $request->getKey()])
+            ->assertSeeHtml('<span class="block">Manager</span>')
+            ->assertDontSeeHtml('<span class="block">manager</span>');
+        app()->setLocale('ar');
+        Livewire::test(Details::class, ['requestId' => $request->getKey()])
+            ->assertSeeHtml('<span class="block">'.__('general.role-labels.manager').'</span>');
+        app()->setLocale('en');
+
+        $event->forceFill(['actor_role' => 'general-manager'])->save();
 
         // The role on the user is something else entirely.
-        $this->assertNotSame('program-manager', $manager->myRole());
+        $this->assertNotSame('general-manager', $manager->myRole());
 
         Livewire::actingAs($requester)
             ->test(Details::class, ['requestId' => $request->getKey()])
-            ->assertSee('program-manager')
+            ->assertSeeHtml('<span class="block">General Manager</span>')
             ->assertSee('Agreed.');
     }
 

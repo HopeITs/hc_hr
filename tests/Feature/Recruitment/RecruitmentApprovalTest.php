@@ -6,6 +6,7 @@ use App\Enums\ApprovalDecision;
 use App\Enums\RecruitmentEventType;
 use App\Enums\RecruitmentRequestStatus as Status;
 use App\Enums\WorkflowInstanceStatus;
+use App\Livewire\Inbox\Index as WorkInbox;
 use App\Livewire\Recruitment\Requests\Details;
 use App\Models\RecruitmentWorkflowInstance;
 use App\Models\RecruitmentWorkflowInstanceStep;
@@ -36,6 +37,26 @@ class RecruitmentApprovalTest extends TestCase
         parent::setUp();
         app()->setLocale('en');
         $this->approvals = app(RecruitmentApprovalService::class);
+    }
+
+    public function test_work_inbox_follows_the_current_assigned_approver(): void
+    {
+        ['request' => $request, 'instance' => $instance, 'manager' => $manager, 'finance' => $finance]
+            = $this->workflow();
+        $url = route('recruitment.requests.show', $request);
+        $key = "recruitment:{$request->id}:recruitment";
+
+        Livewire::actingAs($finance)->test(WorkInbox::class)->assertDontSee($key);
+        Livewire::actingAs($manager)->test(WorkInbox::class)
+            ->call('setFilter', 'recruitment')
+            ->assertSee($request->request_number)
+            ->assertSee($url)
+            ->assertViewHas('counts', fn (array $counts): bool => $counts['recruitment'] === 1);
+
+        $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
+
+        Livewire::actingAs($manager)->test(WorkInbox::class)->assertDontSee($key);
+        Livewire::actingAs($finance)->test(WorkInbox::class)->assertSee($key)->assertSee('Financial approval');
     }
 
     public function test_the_assigned_approver_can_approve_and_the_workflow_advances(): void

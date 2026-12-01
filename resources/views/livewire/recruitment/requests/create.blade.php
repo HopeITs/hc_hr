@@ -68,6 +68,8 @@
 
         @include('livewire.recruitment.requests.partials.request-fields')
 
+        <x-forms.errors-validation-list />
+
         {{-- Sticky action bar: stays reachable on a long form, and sits in the
              flow at the end so it never covers the last field. On phones it
              rides above the app's bottom navigation. --}}
