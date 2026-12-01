@@ -116,6 +116,9 @@ class HiringCampaignService
                 'maximum_age' => $maximumAge,
             ])->save();
 
+            $locked->publicLinks()->where('follows_campaign_end', true)->where('status', PublicRecruitmentLink::STATUS_ACTIVE)
+                ->update(['expires_at' => $endsAt]);
+
             $this->record($locked, $actor, null, (int) $locked->status, 'window_changed', [
                 'starts_at' => $startsAt?->toDateTimeString(),
                 'ends_at' => $endsAt?->toDateTimeString(),
@@ -163,7 +166,7 @@ class HiringCampaignService
             return $locked;
         });
 
-        if ($launched && ($campaign->isInternal() || $campaign->isInvitationOnly())) {
+        if ($launched) {
             $this->notifier->notifyLaunched($campaign);
         }
 
@@ -460,7 +463,7 @@ class HiringCampaignService
 
         $hasActiveLink = $campaign->publicLinks()
             ->where('status', PublicRecruitmentLink::STATUS_ACTIVE)
-            ->where('expires_at', '>', now())
+            ->unexpired()
             ->exists();
 
         if (! $hasActiveLink) {

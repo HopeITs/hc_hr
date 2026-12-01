@@ -19,6 +19,13 @@
     $nameAr = trim(($emp?->first_name_ar ?? '') . ' ' . ($emp?->father_name_ar ?? '') . ' ' . ($emp?->last_name_ar ?? ''));
     $nameAr = $nameAr !== '' ? $nameAr : '—';
 
+    // The salutation follows the employee's gender; unknown keeps both.
+    $salutationEn = match ((int) ($emp?->gender ?? 0)) {
+        \App\Enums\Gender::Male => 'Mr.',
+        \App\Enums\Gender::Female => 'Ms./Mrs.',
+        default => 'Mr./Ms.',
+    };
+
     $addressEn = $emp?->address_en ?? '—';
     $addressAr = $emp?->address_ar ?? '—';
 
@@ -95,7 +102,7 @@
 <div class="avoid-break mt-1">
     <x-contract.dual rowClass="mt-1 fw-bold" :en="'And'" :ar="$Glyphs('و')" />
     <x-contract.dual rowClass="mt-1" :en="$L('Second Party:')" :ar="$L($Glyphs('الفريق الثاني:'))" />
-    <x-contract.dual :en="'Ms./Mrs.: <strong>' . $esc($nameEn) . '</strong>'" :ar="$Glyphs('الاسم الثلاثي:').
+    <x-contract.dual :en="$salutationEn . ': <strong>' . $esc($nameEn) . '</strong>'" :ar="$Glyphs('الاسم الثلاثي:').
     ' <strong>'.$escAr($nameAr).
     '</strong>'" />
 

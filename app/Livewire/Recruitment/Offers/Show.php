@@ -179,6 +179,9 @@ class Show extends Component
             'media',
         ]);
         $conversion = $offer->hiringConversion;
+        // Accepted and not yet hired: this offer's seat is taken, so it counts
+        // like any other (seatsLeft without excluding it).
+        $holdsSeat = $offer->status === Status::Accepted && ! $conversion?->isConverted();
 
         return view('livewire.recruitment.offers.show', [
             'conversion' => $conversion,
@@ -190,11 +193,34 @@ class Show extends Component
             'canManage' => Gate::allows('manage', $offer),
             'canSeeSalary' => Gate::allows('viewSalary', $offer),
             'canSeeApplicant' => Gate::allows('viewApplicant', $offer),
-            'seatsLeft' => $offer->vacancy ? $offers->seatsLeft($offer->vacancy, $offer) : 0,
+            'holdsSeat' => $holdsSeat,
+            'seatsLeft' => $offer->vacancy ? $offers->seatsLeft($offer->vacancy, $holdsSeat ? null : $offer) : 0,
             'canRevise' => $offers->canRevise($offer),
             'cancellationReasons' => $offers->cancellationReasons(),
             'responseEvidenceFiles' => $offer->getMedia(RecruitmentJobOffer::RESPONSE_EVIDENCE),
         ]);
+    }
+
+    /** A5-M: the popup's close guard. Its dialog id; it is shown by $panelOpen. */
+    protected function guardedDialogs(): array
+    {
+        return ['offerActionModal'];
+    }
+
+    protected function guardedDialogIsOpen(string $dialog): bool
+    {
+        return $this->panelOpen;
+    }
+
+    /** What the user can change in the popup. */
+    protected function guardedEntries(string $dialog): array
+    {
+        return ['expiresOn' => $this->expiresOn, 'responseNote' => $this->responseNote, 'responseEvidence' => $this->responseEvidence, 'cancelReason' => $this->cancelReason, 'cancelNote' => $this->cancelNote];
+    }
+
+    protected function closeGuardedDialog(string $dialog): void
+    {
+        $this->closePanel();
     }
 
     /**
@@ -226,28 +252,6 @@ class Show extends Component
         $this->panelOpen = true;
         $this->expectedVersionId = (int) $offer->current_version_id;
         $this->markClean('offerActionModal');
-    }
-
-    /** A5-M: the popup's close guard. Its dialog id; it is shown by $panelOpen. */
-    protected function guardedDialogs(): array
-    {
-        return ['offerActionModal'];
-    }
-
-    protected function guardedDialogIsOpen(string $dialog): bool
-    {
-        return $this->panelOpen;
-    }
-
-    /** What the user can change in the popup. */
-    protected function guardedEntries(string $dialog): array
-    {
-        return ['expiresOn' => $this->expiresOn, 'responseNote' => $this->responseNote, 'responseEvidence' => $this->responseEvidence, 'cancelReason' => $this->cancelReason, 'cancelNote' => $this->cancelNote];
-    }
-
-    protected function closeGuardedDialog(string $dialog): void
-    {
-        $this->closePanel();
     }
 
     private function attempt(callable $action, string $messageKey): void

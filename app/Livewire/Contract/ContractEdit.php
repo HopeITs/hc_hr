@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Contract;
 
+use App\Enums\ContractType as ContractTypeEnum;
 use App\Livewire\Concerns\WithFeedback;
 use App\Livewire\Contract\Concerns\DrivesContractComposer;
 use App\Livewire\Contract\Concerns\ResolvesContractLocationOptions;
@@ -9,6 +10,8 @@ use App\Livewire\Forms\ContractForm;
 use App\Livewire\Forms\LeaveBalanceForm;
 use App\Models\Contract;
 use App\Models\TerminationReason;
+use App\Services\EmployeeActivation;
+use App\Services\NewColleagueWelcome;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -97,6 +100,9 @@ class ContractEdit extends Component
             return null;
         }
 
+        // Read before the save: the form's type is the one being written.
+        $wasDraft = (int) $this->contract->type === ContractTypeEnum::Draft;
+
         $this->form->update($this->contract);
 
         // All contract types receive annual leave balances.
@@ -106,7 +112,26 @@ class ContractEdit extends Component
             $this->balanceForm->store($this->contract->id);
         }
 
+        // A reservation filled in here is a first real contract, exactly as
+        // the same upgrade through ContractCreate (B5, T13). Any other edit
+        // leaves accounts alone (B5D-Q8: never for an edit).
+        $activation = $wasDraft
+            ? app(EmployeeActivation::class)->activateForContract($this->contract)
+            : EmployeeActivation::RESULT_NONE;
+
+        // The colleagues' welcome follows the same upgrade (T13d), as in
+        // ContractCreate::notifyIfFirstContract: only a first contract.
+        if ($wasDraft && (int) $this->contract->type !== ContractTypeEnum::Draft) {
+            $this->notifyIfFirstContract();
+        }
+
         $this->toast();
+
+        if ($activation === EmployeeActivation::RESULT_ACCOUNT_CREATED) {
+            $this->toast(__('employees.onboarding.account-created'), type: 'info');
+        } elseif ($activation === EmployeeActivation::RESULT_EMAIL_TAKEN) {
+            $this->toast(__('employees.onboarding.account-email-taken'), type: 'error');
+        }
 
         return $this->redirectRoute('contracts.show', $this->contract->id, navigate: true);
     }
@@ -164,8 +189,9 @@ class ContractEdit extends Component
     }
 
     /**
-     * The termination trio is editable here, and recording one deactivates the
-     * contract — the same rule ContractForm::saveTerms() has always applied.
+     * The termination trio is editable here, and recording one dated today or
+     * earlier deactivates the contract; a future date keeps it running until
+     * that night (Contract::terminationEndsNow, the rule saveTerms() applies).
      * Clearing the date again does not reactivate, and does not switch
      * auto-renew back on either: both are decisions for the contract list,
      * not side effects of tidying up a field.
@@ -182,7 +208,11 @@ class ContractEdit extends Component
 
         $isTerminated = filled($this->form->terminated_at) || filled($this->form->termination_reason_id);
 
-        $this->form->is_active = $isTerminated ? false : (bool) $this->contract->is_active;
+        // Dated today or earlier (or a reason only): the contract ends now. A
+        // future date keeps it running until deactivate:contract that night (R2-3).
+        $this->form->is_active = Contract::terminationEndsNow($this->form->terminated_at, $this->form->termination_reason_id)
+            ? false
+            : (bool) $this->contract->is_active;
 
         // A terminated or trial contract never rolls over.
         // ContractObserver::saving() enforces this on every write; mirroring
@@ -213,6 +243,12 @@ class ContractEdit extends Component
     protected function contractTermAnchor(): ?string
     {
         return $this->form->start_date;
+    }
+
+    private function notifyIfFirstContract(): void
+    {
+        // To the department on the first day (NewColleagueWelcome), once.
+        app(NewColleagueWelcome::class)->forContract($this->contract);
     }
 
     private function guardAutoRenewPayload(array $payload): void

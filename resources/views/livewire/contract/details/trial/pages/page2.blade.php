@@ -56,6 +56,7 @@ $programId = $contract->position?->program_id;
         :en="'It can be extended by mutual agreement between the two parties, based on performance evaluation, provided that the trial period does not exceed six months. The trial period ends with either the confirmation of the second team with a voluntary contract or their dismissal, based on a clear performance evaluation.'"
         :ar="$Glyphs('وهي قابلة للتمديد بالاتفاق بين الفريقين ووفقاً لتقييم الأداء، على ألا تتجاوز مدة الفترة التجريبية ستة أشهر. تنتهي الفترة التجريبية بتثبيت الفريق الثاني بعقد تطوّع أو الاعتذار منه وذلك وفق تقييم أداء واضح.')" />
 
+    <x-contract.offer-terms :contract="$contract" :for-pdf="$forPdf" :probation="false" />
 </div> 
 
 

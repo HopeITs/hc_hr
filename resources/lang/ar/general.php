@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'shared-seat-report' => 'وظائف فيها أكثر من شاغل',
+    'running-seat-holders' => 'الشاغلون الحاليون',
+    'view-running-seat-holders' => 'عرض الشاغلين (:count)',
+    'no-running-seat-holders' => 'لا يوجد شاغلون حاليون.',
     'first_name' => 'الاسم',
     'last_name' => 'الكنية',
     'termination_reasons' => 'أسباب إنهاء الخدمة',
@@ -18,6 +22,8 @@ return [
     'delete' => 'حذف',
     'edit_name' => 'تعديل الاسم',
     'delete_file' => 'حذف الملف',
+    'preview_file' => 'معاينة',
+    'download_file' => 'تنزيل',
     'create_new_folder' => 'إنشاء مجلد جديد',
     'folder_name' => 'اسم المجلد',
     'create' => 'إنشاء',
@@ -121,6 +127,7 @@ return [
     'on-leave' => 'في إجازة',
     'toggle-status' => 'تبديل الحالة',
     'confirm-status-change' => 'هل أنت متأكد أنك تريد تغيير الحالة؟',
+    'deactivate-running-contract' => 'لهذا الشخص عقد ما زال سارياً. أنهِ العقد أولاً (مع سببه وتاريخه)، ثم عطّل الموظف.',
     'confirm-delete-item' => 'هل أنت متأكد أنك تريد حذف العنصر بشكل نهائي؟',
     'delete-item' => 'حذف العنصر',
     'status-updated' => 'تم تحديث الحالة بنجاح.',
@@ -753,6 +760,7 @@ return [
     'collapse-sidebar' => 'طي القائمة الجانبية',
     'expand-sidebar' => 'توسيع القائمة الجانبية',
     'contract-status' => 'حالة العقد',
+    'contract-starts-on' => 'يبدأ في :date',
     'professional-information' => 'الدور والفريق وخطوط الإشراف ومعلومات مكان العمل',
     'career-history' => 'المسيرة المهنية',
     'personal-information' => 'المعلومات الشخصية',
@@ -838,7 +846,10 @@ return [
         'schedule-flexible' => 'مرن',
         'schedule-flexible-hint' => 'حدّد ما ينطبق مما يلي. يمكن الجمع بين أكثر من خيار.',
         'schedule-preview-title' => 'معاينة نص العقد المطبوع',
+        'schedule-preview-empty' => 'لم يتم تحديد تفاصيل الدوام بعد.',
         'schedule-hint-day-range' => 'اختر نطاق الأيام أعلاه للمتابعة.',
+        'closed-day-range-warning-title' => 'الدوام يتداخل مع أيام إغلاق المركز',
+        'closed-day-range-warning' => 'المركز مغلق في الأيام التالية: :days. يمكنك المتابعة.',
         'day-pick-mode' => 'طريقة تحديد أيام الدوام',
         'day-pick-range' => 'من يوم إلى يوم',
         'day-pick-days' => 'تحديد الأيام',
@@ -923,6 +934,9 @@ return [
         'close-dialog' => 'إغلاق النافذة',
         'view-details' => 'عرض التفاصيل',
         'open-leave-request-for' => 'فتح طلب إجازة :name',
+        'preview-file' => 'معاينة :name',
+        'download-file' => 'تنزيل :name',
+        'file-actions' => 'إجراءات :name',
     ],
 
     // نصوص <meta> الافتراضية، ويمكن تجاوزها لكل صفحة عبر $title / $description

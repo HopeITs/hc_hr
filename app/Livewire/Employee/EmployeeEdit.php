@@ -75,6 +75,10 @@ class EmployeeEdit extends Component
 
         $this->employee = $employee;
         $this->title = $employee->name;
+        // A link may open a tab directly (?tab=contact: where the login account is made).
+        if (in_array(request()->query('tab'), ['contact'], true)) {
+            $this->activeTab = request()->query('tab');
+        }
         $this->canManageBadges = Gate::allows('create', [Badge::class, $employee]);
 
         $this->infoForm->setEmployee($employee);

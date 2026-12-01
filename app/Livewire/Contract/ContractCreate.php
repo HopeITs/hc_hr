@@ -14,8 +14,8 @@ use App\Models\Center;
 use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\User;
-use App\Notifications\NewEmployeeWelcome;
 use App\Services\EmployeeActivation;
+use App\Services\NewColleagueWelcome;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -443,13 +443,7 @@ class ContractCreate extends Component
 
     private function notifyIfFirstContract(Contract $contract): void
     {
-        $employee = $contract->employee;
-
-        if ($employee->allContracts()->count() !== 1) {
-            return;
-        }
-
-        // Queued notifications to active colleagues in the employee's city.
-        User::sendBroadcast(new NewEmployeeWelcome($employee), $employee->city_id);
+        // To the department on the first day (NewColleagueWelcome), once.
+        app(NewColleagueWelcome::class)->forContract($contract);
     }
 }

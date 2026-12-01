@@ -35,6 +35,7 @@ class RecruitmentResponseReceiptMail extends Mailable
                 'name' => $this->application->applicant?->full_name,
                 'position' => $this->positionTitle(),
                 'submittedAt' => $this->submittedAt(),
+                'reference' => $this->application->referenceNumber(),
                 'responses' => $this->responses(),
             ],
         );

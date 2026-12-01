@@ -453,6 +453,7 @@ return [
         ],
         'default_minimum' => 'The minimum set in the matching rules',
         'levels' => [
+            'secondary_school' => 'Secondary school',
             'institute' => 'Institute', 'university' => 'University',
             'master' => 'Master', 'doctorate' => 'Doctorate',
         ],
@@ -911,6 +912,14 @@ return [
      * internal; nothing here is sent to the candidate by the system.
      */
     'offers' => [
+        'from_request_hint' => 'Filled in from the approved recruitment request. A term you change is marked; it is allowed and recorded.',
+        'approved_value' => 'Approved request: :value',
+        'letter' => 'Offer letter (PDF)',
+        'letter_hint' => 'The sent terms, to print and hand to the candidate. Nothing is emailed.',
+        'letter_failed' => 'The offer letter could not be made. Try again in a minute.',
+        'seat_held' => 'This seat is held by this offer until the hire.',
+        'differs_from_request' => 'Differs from the approved request',
+        'service_is_freelance' => 'A service contract is freelance work: it allows no other work type.',
         // Under the list title (quick fix 7): where offers come from and what follows acceptance.
         'intro' => 'An offer is made from the applicant\'s page after the interviews. Once it is accepted, open the offer and convert it to an employee: that creates the employee record and the contract.',
         'title' => 'Job offers',
@@ -1065,12 +1074,14 @@ return [
      * the contract in the HR system. Internal; nothing is sent to the candidate.
      */
     'conversions' => [
+        'electronics_title' => 'IT will be asked to hand over',
+        'electronics_hint' => 'Every new employee gets these on the onboarding journey. An item they do not need can be closed by IT with a note.',
         'title' => 'Hire the candidate',
         'hint' => 'Creates the employee and the contract in the HR system from the accepted offer, in one step: all of it is saved, or none of it. A hire is made once.',
         'open' => 'Hire: create employee and contract',
         'converted' => 'Hired. The employee and the contract were created.',
         'converted_next' => ':name is now an employee, with contract #:contract.',
-        'no_account' => 'They have no login account yet: open the employee page and tick ":label".',
+        'no_account' => 'They have no login account yet. Create it in the account step below.',
         'has_account' => 'They already have a login account.',
         'onboarding' => [
             'title' => 'Next steps for the new colleague',

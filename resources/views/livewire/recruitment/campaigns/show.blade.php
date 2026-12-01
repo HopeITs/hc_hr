@@ -73,7 +73,14 @@
                     <div class="flex items-center gap-2 [&>svg]:size-4">
                         <dt class="sr-only">{{ __('recruitment-campaign.page.applications') }}</dt>
                         <svg class="size-5 text-secondary-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/></svg>
-                        <dd>{{ trans_choice('recruitment-campaign.page.applications_count', $applicationsCount, ['count' => $applicationsCount]) }}</dd>
+                        <dd>
+                            @php $countLabel = trans_choice('recruitment-campaign.page.applications_count', $applicationsCount, ['count' => $applicationsCount]); @endphp
+                            @can('viewAny', \App\Models\RecruitmentApplicant::class)
+                                <a href="{{ route('recruitment.applicants.index', ['campaign' => $campaign->id]) }}" wire:navigate class="underline hover:text-primary">{{ $countLabel }}</a>
+                            @else
+                                {{ $countLabel }}
+                            @endcan
+                        </dd>
                     </div>
                 </dl>
             </div>
@@ -276,13 +283,13 @@
                         <div class="mt-2 h-2 overflow-hidden rounded-full bg-secondary-soft" role="progressbar"
                             aria-valuemin="0" aria-valuemax="4" aria-valuenow="{{ $readyCount }}"
                             aria-label="{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => 4]) }}">
-                            <div class="h-full rounded-full bg-primary transition-all" style="width: {{ $readyCount * 25 }}%"></div>
+                            <div class="h-full rounded-full bg-ink transition-all" style="width: {{ $readyCount * 25 }}%"></div>
                         </div>
                         <ul class="mt-4 space-y-2 text-small">
                             @foreach (['post' => $postReady, 'form' => $formReady, 'link' => $linkReady] as $key => $ok)
                                 <li class="flex items-center gap-2 {{ $ok ? 'text-secondary-dark' : 'text-secondary-medium' }}" wire:key="ready-{{ $key }}">
                                     @if ($ok)
-                                        <svg class="size-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
+                                        <svg class="size-4 shrink-0 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>
                                     @else
                                         <svg class="size-4 shrink-0 text-secondary-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
                                     @endif

@@ -69,6 +69,47 @@ class ApplicationFormBuilderTest extends TestCase
         $this->assertSame('Legal full name', $draft->fields_json[0]['label']['en']);
     }
 
+    public function test_generic_defaults_and_published_experience_choices_can_coexist(): void
+    {
+        [$campaign, $hr] = $this->makeCampaign();
+        $service = app(RecruitmentApplicationFormService::class);
+        $state = $service->openEditor($campaign, $hr);
+        $experience = collect($state['fields'])->firstWhere('key', 'experience_field');
+        $this->assertSame('text', $experience['type']);
+        $this->assertSame([], $experience['options']);
+
+        $locked = collect($state['fields'])->where('locked', true)->values()->all();
+        $legacy = [
+            ...$experience,
+            'type' => 'radio',
+            'label' => ['en' => 'Experience field', 'ar' => 'مجال الخبرة'],
+            'options' => [
+                ['value' => 'it', 'label' => ['en' => 'IT', 'ar' => 'تقنية المعلومات']],
+                ['value' => 'programming', 'label' => ['en' => 'Programming', 'ar' => 'البرمجة']],
+            ],
+        ];
+        $published = $service->publish(
+            $state['application_form'], [...$locked, $legacy], 'v1', $hr, $state['version']->id, $state['fingerprint'],
+        );
+        $answers = [
+            ...ApplicantNames::answers('Applicant Name'), 'email' => 'applicant@example.com', 'phone' => '0944123456',
+            'cv' => UploadedFile::fake()->create('cv.pdf', 100, 'application/pdf'), 'privacy_consent' => 'yes',
+        ];
+        $state = $service->openEditor($campaign->fresh(), $hr);
+        $generic = $service->publish(
+            $state['application_form'], [...$locked, $experience], 'v1', $hr, $state['version']->id, $state['fingerprint'],
+        );
+
+        $oldField = collect($service->publicSchema($campaign->fresh(), $published->id)['fields'])->firstWhere('key', 'experience_field');
+        $this->assertSame('radio', $oldField['type']);
+        $this->assertSame($legacy['options'], $oldField['options']);
+        $this->assertSame('it', $service->validateSubmission($published->fresh(), [...$answers, 'experience_field' => 'it'])['experience_field']);
+        $this->assertSame('Community outreach', $service->validateSubmission($generic, [...$answers, 'experience_field' => 'Community outreach'])['experience_field']);
+
+        $this->expectException(ValidationException::class);
+        $service->validateSubmission($published, [...$answers, 'experience_field' => 'Community outreach']);
+    }
+
     /** The eight names replace "Full name" on every form, published ones included, where it was: before the email. */
     public function test_every_form_asks_for_the_eight_names_where_full_name_was(): void
     {
@@ -295,6 +336,29 @@ class ApplicationFormBuilderTest extends TestCase
             'Preferred governorate for this role',
             $published->fresh()->fields_json[0]['label']['en'],
         );
+    }
+
+    public function test_a_single_city_vacancy_rejects_another_city_on_submission(): void
+    {
+        [$campaign, $hr] = $this->makeCampaign();
+        $forms = app(RecruitmentApplicationFormService::class);
+        $state = $forms->openEditor($campaign, $hr);
+        $version = $forms->publish($state['application_form'], $state['fields'], 'v1', $hr, $state['version']->id, $state['fingerprint']);
+        $field = collect($forms->publicSchema($campaign->fresh())['fields'])->firstWhere('key', 'vacancy_city');
+        $this->assertSame(['homs'], array_column($field['options'], 'value'));
+        $city = $campaign->vacancy->position->city;
+        $nationwide = City::query()->where('slug', City::NATIONAL_SLUG)->first() ?? $this->makeCity(City::NATIONAL_SLUG, '000');
+        $campaign->vacancy->position->update(['city_id' => $nationwide->id]);
+        $campaign->vacancy->createdFromRequest->update(['scope_city_id' => $nationwide->id]);
+        $national = collect($forms->publicSchema($campaign->fresh())['fields'])->firstWhere('key', 'vacancy_city');
+        $this->assertContains('aleppo', array_column($national['options'], 'value'));
+        $campaign->vacancy->position->update(['city_id' => $city->id]);
+        try {
+            $forms->validateSubmission($version, ['vacancy_city' => 'aleppo']);
+            $this->fail('Another city must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('answers.vacancy_city', $exception->errors());
+        }
     }
 
     /** @return array{HiringCampaign, User} */

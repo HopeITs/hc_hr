@@ -81,6 +81,8 @@ class Contract extends Model
         'session_duration',
         'is_active',
         'auto_renew',
+        'probation_days',
+        'other_terms',
     ];
 
     protected $casts = [
@@ -109,6 +111,7 @@ class Contract extends Model
         'currency' => 'integer',
         'salary' => EncryptedSalary::class,
         'auto_renew' => 'boolean',
+        'probation_days' => 'integer',
     ];
 
     //    protected function work_days(): Attribute
@@ -520,12 +523,46 @@ class Contract extends Model
     }
 
     /**
+     * Does a termination recorded with this date and reason end the contract
+     * at once? Yes when its date is today or past, or when only a reason is
+     * given. A future-dated one keeps the contract running (seat, card, roles)
+     * until that date; deactivate:contract ends it that night (R2-3, decided
+     * by HR). The rule ContractForm::saveTerms() and ContractEdit apply on save.
+     */
+    public static function terminationEndsNow(mixed $terminatedAt, mixed $terminationReasonId): bool
+    {
+        if (filled($terminatedAt)) {
+            return Carbon::parse($terminatedAt)->toDateString() <= today()->toDateString();
+        }
+
+        return filled($terminationReasonId);
+    }
+
+    /**
      * A termination is recorded by either half of it: the date, or the reason.
-     * Same rule ContractForm and ContractEdit use to deactivate on save.
+     * Whether it ends the contract today: terminationEndsNow().
      */
     public function isTerminated(): bool
     {
         return filled($this->terminated_at) || filled($this->termination_reason_id);
+    }
+
+    /**
+     * A termination recorded for a later date (R2-3): the contract still runs
+     * until that night, when deactivate:contract ends it (R2-3b decisions,
+     * 2026-11-27: shown as running with its end date, its days off can still
+     * move up to that date, and it counts down to it).
+     */
+    public function hasPendingTermination(): bool
+    {
+        return filled($this->terminated_at)
+            && Carbon::parse($this->terminated_at)->toDateString() > today()->toDateString();
+    }
+
+    /** Terminated and already past it: a pending termination does not count. */
+    public function hasEndedByTermination(): bool
+    {
+        return $this->isTerminated() && ! $this->hasPendingTermination();
     }
 
     /**

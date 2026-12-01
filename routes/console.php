@@ -67,10 +67,15 @@ Schedule::command(SendBoardMeetingReminders::class)->dailyAt('08:18');
 Schedule::command(SendOrientationReminders::class)->dailyAt('08:10');
 // Track 7: weekly reminders to the owner of an overdue account, electronics, card or manager-session step.
 Schedule::command(App\Console\Commands\SendOnboardingStepReminders::class)->dailyAt('08:12');
+// P6: "welcome X to the team" goes to the department on the first day, not when the contract is saved.
+Schedule::command(App\Console\Commands\SendNewColleagueWelcomes::class)->dailyAt('08:14');
 // People whose contract just started join the mail lists their rules match (pending, for the control panel).
 Schedule::command(QueueMailListStarters::class)->dailyAt('08:20');
 // Meeting 19/11 (track 3): a birthday on a weekend or holiday in the coming days asks the volunteer, once, to pick another day.
 Schedule::command(NotifyBirthdayConflicts::class)->dailyAt('08:25');
+// R2-2: the renewal is made on the source's last night, dated the next day, so
+// it is running when its first day begins; deactivate:contract closes the source
+// the following night. A contract ending 31 December is renewed on 31 December.
 Schedule::command(ProcessContractAutoRenewals::class)->dailyAt('21:35');
 // Renewal journey: start at 30 days before the end, settle after tonight's renewals.
 Schedule::command(TrackRenewalJourneys::class)->dailyAt('21:45');
@@ -82,6 +87,9 @@ Schedule::command(DeactivateDepartedEmployees::class)->dailyAt('21:50')->without
 // After the contract runs: the employee and manager roles follow the org chart, and raised
 // roles without a running contract are suspended (OrgRoleSync, decided 2026-11-24).
 Schedule::command(App\Console\Commands\SyncOrgRoles::class)->dailyAt('21:55')->withoutOverlapping();
+// Last of the evening runs: people, contracts, roles and positions that still
+// disagree are logged and HR Syria is told when the list changed (T8).
+Schedule::command(App\Console\Commands\CheckEmployeeIntegrity::class, ['--check' => true])->dailyAt('22:00')->withoutOverlapping();
 // The weekly deactivate:employee sweep is no longer scheduled (product owner,
 // 2026-10-30): it deactivated anyone without a *currently* active contract,
 // cutting the exit grace period short and stopping people whose contract

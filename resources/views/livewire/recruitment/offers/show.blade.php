@@ -135,9 +135,25 @@
         {{-- Rule reminder: an offer never touches the vacancy by itself --}}
         @if ($offer->vacancy)
             <p class="mt-4 text-small text-secondary-medium">
-                {{ trans_choice('recruitment-applicant.offers.seats_left', $seatsLeft, ['count' => $seatsLeft]) }}
+                {{-- P5: an accepted offer holds its own seat until the hire; the count is the others'. --}}
+                @if ($holdsSeat)
+                    <span data-testid="offer-holds-seat">{{ __('recruitment-applicant.offers.seat_held') }}</span>
+                    &middot; {{ trans_choice('recruitment-applicant.offers.seats_left', $seatsLeft, ['count' => $seatsLeft]) }}
+                @else
+                    {{ trans_choice('recruitment-applicant.offers.seats_left', $seatsLeft, ['count' => $seatsLeft]) }}
+                @endif
                 &middot; {{ __('recruitment-applicant.offers.vacancy_untouched') }}
             </p>
+        @endif
+
+        {{-- P5: the sent terms as a letter to print; not emailed. --}}
+        @if ($offer->currentVersion?->sent_at)
+            <div class="mt-4 flex flex-wrap items-center gap-3" data-testid="offer-letter">
+                <x-button variant="outline" size="sm" :href="route('recruitment.offers.letter', ['offerId' => $offer->id])" :wire:navigate="false">
+                    {{ __('recruitment-applicant.offers.letter') }}
+                </x-button>
+                <p class="text-small text-ink-2">{{ __('recruitment-applicant.offers.letter_hint') }}</p>
+            </div>
         @endif
 
         {{-- HR actions --}}

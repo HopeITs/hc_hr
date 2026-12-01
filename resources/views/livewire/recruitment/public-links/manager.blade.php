@@ -7,17 +7,23 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <p class="flex items-center gap-2 text-body font-semibold text-secondary-dark">
                     <svg class="size-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
-                    {{ __($acceptsSubmissions ? 'recruitment.public_link.active_until' : 'recruitment.public_link.view_only_until', ['date' => $fmt($activeLink->expires_at)]) }}
+                    @if ($activeLink->expires_at?->isPast())
+                        {{ __('recruitment.public_link.expired_on', ['date' => $fmt($activeLink->expires_at)]) }}
+                    @else
+                        {{ $activeLink->expires_at ? __($acceptsSubmissions ? 'recruitment.public_link.active_until' : 'recruitment.public_link.view_only_until', ['date' => $fmt($activeLink->expires_at)]) : __('recruitment-campaign.no_end_date') }}
+                    @endif
                 </p>
+                @unless ($activeLink->expires_at?->isPast())
                 <span @class([
                     'rounded-full px-2.5 py-0.5 text-small font-semibold',
                     'bg-primary text-white' => $acceptsSubmissions,
                     'bg-neutral-200 text-neutral-700' => ! $acceptsSubmissions,
                 ])>{{ __($acceptsSubmissions ? 'recruitment.public_link.active' : 'recruitment.public_link.view_only') }}</span>
+                @endunless
             </div>
 
-            @if (! $acceptsSubmissions)
-                <p class="mt-2 text-small text-neutral-600">{{ __('recruitment.public_link.view_only_notice') }}</p>
+            @if (! $acceptsSubmissions && ! $activeLink->expires_at?->isPast())
+                <p class="mt-2 text-small text-neutral-600">{{ __((int) $campaign->status === \App\Enums\HiringCampaignStatus::Draft ? 'recruitment.public_link.draft_notice' : 'recruitment.public_link.view_only_notice') }}</p>
             @endif
 
             @if ($shareUrl)
@@ -45,6 +51,12 @@
             @endif
         </div>
 
+        @if ($mayManage && $canFollowCampaignEnd && ! $activeLink->follows_campaign_end && $activeLink->expires_at)
+            <x-button variant="outline" size="sm" wire:click="followCampaignEnd({{ $activeLink->id }})" target="followCampaignEnd">
+                {{ __('recruitment.public_link.follow_campaign_end') }}
+            </x-button>
+        @endif
+
         @if ($campaign->ends_at && $activeLink->expires_at?->lt($campaign->ends_at))
             <p class="flex items-start gap-2 text-small text-secondary-medium" data-link-expires-early>
                 <svg class="mt-0.5 size-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
@@ -68,7 +80,7 @@
         @endunless
     @else
         <p class="text-body text-secondary-medium">
-            {{ __('recruitment.public_link.will_expire', ['date' => $fmt($campaign->ends_at) ?? $fmt(now()->addDays(30))]) }}
+            {{ $campaign->ends_at ? __('recruitment.public_link.will_expire', ['date' => $fmt($campaign->ends_at)]) : __('recruitment-campaign.no_end_date') }}
         </p>
     @endif
 
@@ -76,9 +88,12 @@
         <div x-data="{ custom: $wire.entangle('customExpiry') }" class="space-y-3">
             <div x-cloak x-show="custom" class="max-w-sm">
                 <x-forms.input-label for="public-link-expiry">{{ __('recruitment.public_link.expires_at') }}</x-forms.input-label>
-                <input id="public-link-expiry" type="date" wire:model="expiresAt"
+                <input id="public-link-expiry" type="date" wire:model.live="expiresAt"
                     class="mt-1 w-full rounded-control border border-secondary-light bg-card px-3 py-2 text-body focus:border-ink focus:ring-ink">
                 <x-error-span>{{ $errors->first('expiresAt') }}</x-error-span>
+                @if ($campaign->ends_at && $expiresAt && $expiresAt < $campaign->ends_at->toDateString())
+                    <p class="mt-2 text-small text-ink" role="status">{{ __('recruitment.public_link.earlier_date', ['date' => $fmt($campaign->ends_at)]) }}</p>
+                @endif
                 <button type="button" wire:click="useCampaignExpiry" class="mt-1 cursor-pointer text-small font-semibold text-primary underline-offset-4 hover:underline">
                     {{ __('recruitment.public_link.use_campaign_expiry') }}
                 </button>

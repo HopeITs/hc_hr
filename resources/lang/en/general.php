@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'shared-seat-report' => 'Seats with several holders',
+    'running-seat-holders' => 'Current holders',
+    'view-running-seat-holders' => 'View holders (:count)',
+    'no-running-seat-holders' => 'No current holders.',
     'first_name' => 'First Name',
     'last_name' => 'Last Name',
     'new_folder' => 'New Folder',
@@ -17,6 +21,8 @@ return [
     'delete' => 'Delete',
     'edit_name' => 'Edit Name',
     'delete_file' => 'Delete File',
+    'preview_file' => 'Preview',
+    'download_file' => 'Download',
     'create_new_folder' => 'Create New Folder',
     'folder_name' => 'Folder Name',
     'create' => 'Create',
@@ -131,6 +137,7 @@ return [
     'on-leave' => 'On Leave',
     'toggle-status' => 'Toggle Status',
     'confirm-status-change' => 'Are you sure you want to change the status?',
+    'deactivate-running-contract' => 'This person still has a running contract. End the contract first (with its reason and date), then deactivate.',
     'confirm-delete-item' => 'Are you sure you want to permanently delete the item?',
     'delete-item' => 'Delete Item',
     'status-updated' => 'Status updated successfully.',
@@ -753,6 +760,7 @@ return [
     'collapse-sidebar' => 'Collapse sidebar',
     'expand-sidebar' => 'Expand sidebar',
     'contract-status' => 'Contract Status',
+    'contract-starts-on' => 'Starts on :date',
     'professional-information' => 'Role, team, reporting lines, and workplace details',
     'career-history' => 'Career History',
     'personal-information' => 'Personal Information',
@@ -838,7 +846,10 @@ return [
         'schedule-flexible' => 'Flexible',
         'schedule-flexible-hint' => 'Tick whichever of the following apply. They can be combined.',
         'schedule-preview-title' => 'Printed wording preview',
+        'schedule-preview-empty' => 'No schedule details selected yet.',
         'schedule-hint-day-range' => 'Select a day range above to continue.',
+        'closed-day-range-warning-title' => 'Work schedule overlaps center closure',
+        'closed-day-range-warning' => 'The center is closed on :days. You can still continue.',
         'day-pick-mode' => 'How the working days are set',
         'day-pick-range' => 'A day range',
         'day-pick-days' => 'Pick the days',
@@ -923,6 +934,9 @@ return [
         'close-dialog' => 'Close dialog',
         'view-details' => 'View details',
         'open-leave-request-for' => 'Open leave request for :name',
+        'preview-file' => 'Preview :name',
+        'download-file' => 'Download :name',
+        'file-actions' => 'Actions for :name',
     ],
 
     // Default <meta> copy, overridden per page via $title / $description

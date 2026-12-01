@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Recruitment\Applicants;
 
+use App\Models\City;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationParticipant;
@@ -22,11 +23,18 @@ class ApplicantProfileAccess extends Component
 
     public ?string $newParticipantId = null;
 
+    public string $participantCity = '';
+
     public string $newParticipantRole = RecruitmentApplicationParticipant::ROLE_REVIEWER;
 
     public function mount(int $applicantId): void
     {
         $this->applicantId = $applicantId;
+    }
+
+    public function updatedParticipantCity(): void
+    {
+        $this->reset('newParticipantId');
     }
 
     public function addParticipant(RecruitmentApplicationParticipantService $participants): void
@@ -72,12 +80,14 @@ class ApplicantProfileAccess extends Component
             'applicant' => $applicant,
             'participants' => $participants,
             'canManage' => $canManage,
+            'cities' => $canManage ? City::query()->orderBy(transColumn('name'))->get() : collect(),
             'candidates' => $canManage
                 ? User::query()
-                    ->whereHas('profile', fn ($profile) => $profile->where('is_active', true))
+                    ->whereHas('profile', fn ($profile) => $profile->where('is_active', true)
+                        ->when($this->participantCity !== '', fn ($query) => $query->where('city_id', (int) $this->participantCity)))
                     ->when($employeeId !== null, fn ($query) => $query->where('employee_id', '!=', $employeeId))
                     ->whereKeyNot($participants->pluck('user_id'))
-                    ->with('profile')
+                    ->with('profile.contracts.position.jobLevel')
                     ->get()
                     ->sortBy(fn (User $candidate) => $candidate->profile?->name)
                     ->values()

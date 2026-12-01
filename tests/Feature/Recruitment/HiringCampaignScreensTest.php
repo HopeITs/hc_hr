@@ -7,6 +7,7 @@ use App\Enums\RecruitmentRequestStatus;
 use App\Enums\RecruitmentRequestType;
 use App\Livewire\Recruitment\Campaigns\Create;
 use App\Livewire\Recruitment\Campaigns\Show;
+use App\Livewire\Recruitment\PublicLinks\Manager;
 use App\Models\HiringCampaign;
 use App\Models\Permission;
 use App\Models\Role;
@@ -176,10 +177,17 @@ class HiringCampaignScreensTest extends TestCase
         [$hr, $vacancy] = $this->seat();
         $campaign = app(HiringCampaignService::class)->create($hr, $vacancy);
         $this->prepareCampaignForOpening($campaign, $hr);
+        $links = Livewire::actingAs($hr)->test(Manager::class, ['campaign' => $campaign])
+            ->assertSee(__('recruitment.public_link.draft_notice'));
 
         Livewire::actingAs($hr)
             ->test(Show::class, ['campaignId' => $campaign->getKey()])
-            ->call('launch');
+            ->call('launch')
+            ->assertDispatched('campaign-status-changed');
+
+        $links->dispatch('campaign-status-changed')
+            ->assertSee(__('recruitment.public_link.active_until', ['date' => $campaign->publicLinks()->sole()->expires_at->translatedFormat('j M Y')]))
+            ->assertDontSee(__('recruitment.public_link.draft_notice'));
 
         $this->assertSame(Status::Open, (int) $campaign->fresh()->status);
         $this->assertTrue(app(HiringCampaignService::class)->acceptsSubmissions($campaign->fresh()));
@@ -300,6 +308,7 @@ class HiringCampaignScreensTest extends TestCase
             ->assertSee(__('recruitment-campaign.page.badge_open'))
             ->set('reason', 'Enough applicants.')
             ->call('act', 'close')
+            ->assertDispatched('campaign-status-changed')
             ->assertHasNoErrors();
 
         $this->assertSame(Status::Closed, (int) $campaign->fresh()->status);

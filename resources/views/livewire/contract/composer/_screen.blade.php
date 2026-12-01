@@ -1,4 +1,6 @@
 @php
+    use App\Enums\Currency;
+
     /*
      * The composer itself — identical for creating a contract and for editing
      * one. Everything that differs between the two screens arrives as a
@@ -45,6 +47,9 @@
 
     $composerConfig = [
         'locale' => app()->getLocale(),
+        'amendmentCurrencyLabels' => $isAmend
+            ? collect(Currency::getValues())->mapWithKeys(fn (int $currency) => [$currency => Currency::getLocalizedName($currency)[app()->getLocale()]])
+            : null,
         // Draft-upgrade detection (see checkForDraftContract() in
         // contract-composer.js) calls a method that exists only on the
         // create screen's component — an edit is always about a contract
@@ -52,6 +57,15 @@
         'allowDraftUpgrade' => ! $isEdit && ! $isAmend,
         'mode' => $mode,
         'frozenSections' => $frozenSections,
+        // A contract imported from Excel carries its working days only as
+        // prose (work_days_en/ar); it has no day range and no picked days.
+        // Editing it must not force HR to invent a schedule (R2-4), so the
+        // composer accepts an empty day range for such a contract — the
+        // server already does (work_day_from/to are nullable).
+        'legacySchedule' => $isEdit
+            && ($seed['workDayFrom'] ?? null) === null
+            && ($seed['workDayTo'] ?? null) === null
+            && empty($seed['workWeekdays'] ?? null),
         'cityId' => $lockedCity?->id ?? ($seed['cityId'] ?? null),
         'cities' => $cities->map(fn ($city) => ['value' => $city->id, 'label' => $city->name])->values(),
         'sections' => $sections,
@@ -110,6 +124,11 @@
             'dayRange' => __('general.composer.day-range'),
             'flexible' => __('general.composer.schedule-flexible'),
             'scheduleHintDayRange' => __('general.composer.schedule-hint-day-range'),
+            'closedDayRangeWarning' => __('general.composer.closed-day-range-warning'),
+            'schedulePreviewEmpty' => [
+                'en' => __('general.composer.schedule-preview-empty', [], 'en'),
+                'ar' => __('general.composer.schedule-preview-empty', [], 'ar'),
+            ],
             'scheduleHintWorkdays' => __('general.composer.schedule-hint-workdays'),
             'showWeekendClause' => __('general.composer.show-weekend-clause', ['days' => ':days']),
             'scheduleHintFirstShift' => __('general.composer.schedule-hint-first-shift'),

@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Enums\RecruitmentEventType;
 use App\Enums\RecruitmentRequestStatus;
 use App\Exceptions\StaleRecruitmentDraftException;
+use App\Models\City;
 use App\Models\HiringCampaign;
 use App\Models\JobPost;
 use App\Models\JobPostVersion;
+use App\Models\Program;
 use App\Models\RecruitmentRequestEvent;
 use App\Models\User;
 use DomainException;
@@ -18,7 +20,7 @@ class RecruitmentJobPostService
 {
     public const TEMPLATE = 'hope_center_hiring_v1';
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly RecruitmentApplicationFormService $forms) {}
 
     /** @return array{job_post: JobPost, version: JobPostVersion, fingerprint: string, values: array<string, string>} */
     public function openEditor(HiringCampaign $campaign, User $actor): array
@@ -99,9 +101,10 @@ class RecruitmentJobPostService
             $campaign = $this->loadSource($lockedPost->campaign);
             $this->assertApprovedSource($campaign);
             $values = $this->normalize($values);
+            $context = $this->announcementContext($campaign, $values);
             $editable = $this->editableVersion($lockedPost, true);
 
-            if ($editable && $editable->status === 'published' && $this->sameValues($editable, $values)) {
+            if ($editable && $editable->status === 'published' && $this->sameValues($editable, $values) && ($editable->public_payload_json['context'] ?? null) == $context) {
                 return $editable;
             }
 
@@ -109,8 +112,13 @@ class RecruitmentJobPostService
                 $this->assertExpectedVersion($editable, $expectedVersionId, $expectedFingerprint);
             }
             $draft = $this->persistDraft($lockedPost, $values);
+            if ($draft->status === 'published') {
+                $draft = $lockedPost->versions()->create($this->versionAttributes($draft->version_no + 1, $values, 'draft'));
+            }
+            $attributes = $this->versionAttributes($draft->version_no, $values, 'published');
+            $attributes['public_payload_json']['context'] = $context;
             $draft->forceFill([
-                ...$this->versionAttributes($draft->version_no, $values, 'published'),
+                ...$attributes,
                 'published_at' => now(),
             ])->save();
             $lockedPost->forceFill(['status' => 'published', 'current_version_id' => $draft->getKey()])->save();
@@ -179,9 +187,29 @@ class RecruitmentJobPostService
             'outputs' => Arr::get($version->public_payload_json, 'outputs', []),
             'title' => ['en' => $values['title_en'], 'ar' => $values['title_ar']],
             'body' => ['en' => $values['body_en'], 'ar' => $values['body_ar']],
+            'context' => $version->public_payload_json['context'] ?? $this->announcementContext($campaign, $values),
             'version' => $version->version_no,
             'published_at' => $version->published_at?->toIso8601String(),
         ];
+    }
+
+    public function announcementContext(HiringCampaign $campaign, array $values): array
+    {
+        $city = City::query()->whereRaw('UPPER(TRIM(name_en)) = ?', [$values['city']])->first();
+        $program = Program::query()->whereRaw('UPPER(TRIM(name)) = ?', [$values['program']])->first();
+        $programName = trim($program?->name ?? $values['program']);
+        $programAr = trim((string) ($values['program_ar'] ?? ''));
+
+        return [
+            ...$this->forms->formContext($campaign),
+            'city_name' => ['en' => $city?->name_en ?? $values['city'], 'ar' => $city?->name_ar ?: $values['city']],
+            'program_name' => ['en' => $programName, 'ar' => $programAr ?: $this->arabicProgramName($programName)],
+        ];
+    }
+
+    public function arabicProgramName(string $name): string
+    {
+        return trans('careers.program_names', [], 'ar')[mb_strtolower(trim($name))] ?? $name;
     }
 
     public function fingerprint(JobPostVersion $version): string
@@ -200,6 +228,7 @@ class RecruitmentJobPostService
         return $this->normalize([
             'city' => Arr::get($version->public_payload_json, 'city', ''),
             'program' => Arr::get($version->public_payload_json, 'program', ''),
+            'program_ar' => Arr::get($version->public_payload_json, 'program_ar', ''),
             'job_title' => Arr::get($version->public_payload_json, 'job_title', ''),
             'title_en' => $version->title_en,
             'title_ar' => $version->title_ar,
@@ -279,6 +308,7 @@ class RecruitmentJobPostService
 
         return [
             'city' => mb_strtoupper(trim((string) ($values['city'] ?? ''))),
+            'program_ar' => trim((string) ($values['program_ar'] ?? '')),
             'program' => mb_strtoupper(trim((string) ($values['program'] ?? ''))),
             'job_title' => $jobTitle,
             // Headings are generated by the locked Hope Center template.
@@ -300,7 +330,7 @@ class RecruitmentJobPostService
             'body_en' => $values['body_en'], 'body_ar' => $values['body_ar'],
             'public_payload_json' => [
                 'template' => self::TEMPLATE,
-                'city' => $values['city'], 'program' => $values['program'], 'job_title' => $values['job_title'],
+                'city' => $values['city'], 'program' => $values['program'], 'program_ar' => $values['program_ar'], 'job_title' => $values['job_title'],
                 'outputs' => ['story' => ['width' => 2160, 'height' => 3840], 'post' => ['width' => 2160, 'height' => 2160]],
             ],
             'status' => $status,

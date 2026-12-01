@@ -117,6 +117,7 @@ class Employee extends Model implements HasMedia
         'board_member_started_at' => 'datetime',
         'board_member_end_at' => 'datetime',
         'joined_at' => 'date',
+        'welcomed_at' => 'datetime',
         'is_active' => 'boolean',
         'is_board_member' => 'boolean',
         'children' => 'integer',
@@ -193,6 +194,16 @@ class Employee extends Model implements HasMedia
             : $this->realContracts()->exists();
 
         return ! $hasRealContract;
+    }
+
+    /**
+     * A real contract in force today. Deactivation is refused while one is
+     * (HR decision 2026-11-26, T8): the contract is ended first, with its
+     * reason and date, so its seat is freed and the record holds together.
+     */
+    public function hasRunningContract(): bool
+    {
+        return $this->realContracts()->activeNow()->whereNull('terminated_at')->exists();
     }
 
     /** Contracts other than Draft-type position reservations. */
@@ -647,9 +658,20 @@ class Employee extends Model implements HasMedia
                 'is_active',
                 'is_board_member',
                 // D1: the owner edits these themself (profile-contract.md §5.1), so who
-                // changed them is kept. Not sensitive; contact fields are logged by name only.
+                // changed them is kept. Not sensitive.
                 'skills',
                 'interests',
+                // The owner edits their own contact too, so a change to one of
+                // these alone must still write an entry. They are in
+                // $sensitiveLogAttributes: the entry names the field, the value
+                // is written as [redacted].
+                'personal_phone',
+                'personal_email',
+                'address_ar',
+                'address_en',
+                'work_phone',
+                'whatsapp_work',
+                'telegram_work',
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();

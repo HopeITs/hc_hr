@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Console\Commands\ProcessContractAutoRenewals;
 use App\Console\Commands\SendContractExpirationWarnings;
+use App\Enums\ContractType as EmploymentType;
 use App\Livewire\Contract\ContractCreate;
 use App\Livewire\Contract\ContractEdit;
 use App\Livewire\Contract\ContractsTable;
@@ -11,13 +12,16 @@ use App\Models\Center;
 use App\Models\Contract;
 use App\Models\ContractType;
 use App\Models\Department;
+use App\Models\Employee;
 use App\Models\JobLevel;
 use App\Models\Position;
 use App\Models\Program;
 use App\Models\TerminationReason;
 use App\Models\User;
 use App\Notifications\ContractsAutoRenewedSummary;
+use App\Notifications\ContractsAwaitingNewYearRenewal;
 use App\Notifications\ContractsExpiringAutoRenewWarning;
+use App\Services\ContractAutoRenewalService;
 use App\Services\LeaveBalanceService;
 use App\Services\NotificationDeliveryLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +32,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Spatie\Permission\Models\Role;
 use stdClass;
@@ -256,6 +261,109 @@ class ContractAutoRenewalWorkflowTest extends TestCase
         Notification::assertSentTo($fixtures['hr'], ContractsAutoRenewedSummary::class);
     }
 
+    public function test_a_contract_is_renewed_on_its_last_night_dated_the_next_day(): void
+    {
+        Notification::fake();
+        $this->travelTo('2026-12-31 21:35:00');
+
+        $fixtures = $this->makeFixtures();
+        $employee = $this->makeEmployee($fixtures['city'], 'last-night');
+        $position = $this->makePosition($fixtures, 'Last Night Position');
+        $source = $this->makeContract($fixtures, $employee, $position, [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+            'auto_renew' => true,
+        ]);
+        $this->assertSame(1, (int) $position->fresh()->exist_emp);
+
+        Artisan::call(ProcessContractAutoRenewals::class);
+
+        $renewal = Contract::query()->where('employee_id', $employee->id)->whereKeyNot($source->id)->sole();
+        $this->assertSame('2027-01-01', $renewal->start_date->toDateString());
+        $this->assertSame('2027-12-31', $renewal->end_date->toDateString(), 'The whole new year, not the year it was made in.');
+        $this->assertTrue($renewal->is_active);
+        $this->assertTrue($source->fresh()->is_active, 'The source runs through its last day.');
+        $this->assertSame(2, (int) $position->fresh()->exist_emp, 'Both hold a seat until the source is closed.');
+
+        // Next night: the sweep closes the source, the seat count comes back to one, nothing is made twice.
+        $this->travelTo('2027-01-01 21:30:00');
+        Artisan::call('deactivate:contract');
+        $this->travelTo('2027-01-01 21:35:00');
+        Artisan::call(ProcessContractAutoRenewals::class);
+
+        $this->assertFalse($source->fresh()->is_active);
+        $this->assertTrue($renewal->fresh()->is_active);
+        $this->assertSame(1, (int) $position->fresh()->exist_emp);
+        $this->assertSame(2, Contract::query()->where('employee_id', $employee->id)->count());
+    }
+
+    public function test_a_contract_is_not_renewed_before_its_last_night(): void
+    {
+        Notification::fake();
+        $this->travelTo('2026-12-30 21:35:00');
+
+        $fixtures = $this->makeFixtures();
+        $running = $this->makeContract($fixtures, $this->makeEmployee($fixtures['city'], 'still-running'), $this->makePosition($fixtures, 'Running Position'), [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'is_active' => true,
+            'auto_renew' => true,
+        ]);
+        $autumn = $this->makeContract($fixtures, $this->makeEmployee($fixtures['city'], 'autumn-ends'), $this->makePosition($fixtures, 'Autumn Position'), [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-30',
+            'is_active' => true,
+            'auto_renew' => true,
+        ]);
+
+        Artisan::call(ProcessContractAutoRenewals::class);
+
+        $this->assertSame(1, Contract::query()->where('employee_id', $running->employee_id)->count(), 'One more day to run.');
+        $this->assertSame(1, Contract::query()->where('employee_id', $autumn->employee_id)->count(), 'Ends in December: waits for 1 January.');
+
+        $this->travelTo('2026-12-31 21:30:00');
+        Artisan::call('deactivate:contract');
+        $this->travelTo('2026-12-31 21:35:00');
+        Artisan::call(ProcessContractAutoRenewals::class);
+
+        $this->assertSame(2, Contract::query()->where('employee_id', $running->employee_id)->count());
+        $this->assertSame('2027-01-01', Contract::query()->where('employee_id', $autumn->employee_id)->whereKeyNot($autumn->id)->sole()->start_date->toDateString());
+    }
+
+    public static function manualContractCases(): array
+    {
+        return [
+            'later contract on another position' => [EmploymentType::FullTime, '2026-09-20', true],
+            'later draft reservation' => [EmploymentType::Draft, '2026-09-20', false],
+            'contract starting on the original end date' => [EmploymentType::FullTime, '2026-09-15', false],
+        ];
+    }
+
+    #[DataProvider('manualContractCases')]
+    public function test_only_a_later_real_contract_blocks_auto_renewal(int $type, string $startDate, bool $blocksRenewal): void
+    {
+        $this->travelTo('2026-09-16 00:05:00');
+        Notification::fake();
+        $fixtures = $this->makeFixtures();
+        $employee = $this->makeEmployee($fixtures['city'], 'manual-renewal');
+        $position = $this->makePosition($fixtures, 'Original Position');
+        $this->makeContract($fixtures, $employee, $position, [
+            'end_date' => '2026-09-15',
+            'is_active' => false,
+            'auto_renew' => true,
+        ]);
+        $this->makeContract($fixtures, $employee, $this->makePosition($fixtures, 'New Position'), [
+            'type' => $type,
+            'start_date' => $startDate,
+            'auto_renew' => false,
+        ]);
+
+        $this->artisan('contracts:process-auto-renewals')->assertSuccessful();
+
+        $this->assertSame($blocksRenewal ? 2 : 3, $employee->allContracts()->count());
+    }
+
     public function test_contracts_table_auto_renew_toggle_is_hr_only(): void
     {
         $fixtures = $this->makeFixtures();
@@ -465,6 +573,38 @@ class ContractAutoRenewalWorkflowTest extends TestCase
         $this->assertSame(1, Contract::query()->where('employee_id', $employee->id)->count());
     }
 
+    public function test_process_auto_renewals_skips_contracts_of_an_inactive_employee(): void
+    {
+        $this->travelTo('2026-09-16 09:00:00');
+        Notification::fake();
+
+        $fixtures = $this->makeFixtures();
+        $employee = $this->makeEmployee($fixtures['city'], 'inactive-expired');
+        $this->makeContract($fixtures, $employee, $this->makePosition($fixtures, 'Inactive Employee Position'), [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-09-15',
+            'is_active' => false,
+            'auto_renew' => true,
+        ]);
+        $waiting = $this->makeContract($fixtures, $employee, $this->makePosition($fixtures, 'Inactive Employee New Year Position'), [
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-10-15',
+            'is_active' => false,
+            'auto_renew' => true,
+        ]);
+
+        // Deactivated after the contracts ended (left, or deactivated by hand).
+        Employee::query()->whereKey($employee->id)->update(['is_active' => false]);
+
+        $this->travelTo('2026-10-16 09:00:00');
+        Artisan::call(ProcessContractAutoRenewals::class);
+
+        $this->assertSame(2, Contract::query()->where('employee_id', $employee->id)->count());
+        $this->assertFalse(app(ContractAutoRenewalService::class)->waitingForNewYear()->contains('id', $waiting->id));
+        Notification::assertNotSentTo($fixtures['hr'], ContractsAutoRenewedSummary::class);
+        Notification::assertNotSentTo($fixtures['hr'], ContractsAwaitingNewYearRenewal::class);
+    }
+
     public function test_contracts_table_refuses_the_auto_renew_toggle_on_a_trial_contract(): void
     {
         $fixtures = $this->makeFixtures();
@@ -632,6 +772,58 @@ class ContractAutoRenewalWorkflowTest extends TestCase
 
         Notification::assertSentToTimes($manager['user'], ContractsExpiringAutoRenewWarning::class, 1);
         $this->assertSame('2026-09-17', DB::table('notification_deliveries')->value('local_date'));
+    }
+
+    /**
+     * R2-4: a contract imported from Excel has its working days only as prose
+     * (no day range, no picked days). Recording a termination on it must save
+     * without forcing HR to invent a schedule, and leaves the days as they were.
+     */
+    public function test_a_termination_saves_on_an_imported_contract_with_no_structured_schedule(): void
+    {
+        $fixtures = $this->makeFixtures();
+        $employee = $this->makeEmployee($fixtures['city'], 'imported-terminate');
+        $position = $this->makePosition($fixtures, 'Imported Terminate Position');
+        $contract = $this->makeContract($fixtures, $employee, $position, [
+            'work_days_en' => 'Monday to Friday',
+            'work_days_ar' => 'من الاثنين إلى الجمعة',
+        ]);
+        $this->assertNull($contract->work_day_from);
+        $this->assertNull($contract->work_weekdays);
+        $reason = TerminationReason::query()->create(['title_en' => 'Resigned', 'title_ar' => 'استقالة']);
+
+        $this->mock(LeaveBalanceService::class)->shouldReceive('create');
+
+        // The edit screen tells the composer this is such a contract, so it
+        // does not demand a day range before Save.
+        Livewire::actingAs($fixtures['hr'])
+            ->test(ContractEdit::class, ['contract' => $contract])
+            ->assertSeeHtml('legacySchedule\u0022:true')
+            ->call('submit', $this->composerPayload($fixtures, $contract, [
+                'terminatedAt' => '2026-06-30',
+                'terminationReasonId' => $reason->id,
+            ]))
+            ->assertHasNoErrors();
+
+        $contract->refresh();
+        $this->assertSame('2026-06-30', $contract->terminated_at->toDateString());
+        $this->assertSame($reason->id, (int) $contract->termination_reason_id);
+        $this->assertNull($contract->work_day_from);
+        $this->assertNull($contract->work_day_to);
+        $this->assertNull($contract->work_weekdays);
+        $this->assertSame('Monday to Friday', $contract->work_days_en);
+    }
+
+    public function test_a_contract_with_a_day_range_is_not_treated_as_imported(): void
+    {
+        $fixtures = $this->makeFixtures();
+        $employee = $this->makeEmployee($fixtures['city'], 'ranged');
+        $position = $this->makePosition($fixtures, 'Ranged Position');
+        $contract = $this->makeContract($fixtures, $employee, $position, ['work_day_from' => 0, 'work_day_to' => 4]);
+
+        Livewire::actingAs($fixtures['hr'])
+            ->test(ContractEdit::class, ['contract' => $contract])
+            ->assertSeeHtml('legacySchedule\u0022:false');
     }
 
     /**
