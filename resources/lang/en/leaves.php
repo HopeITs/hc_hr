@@ -19,6 +19,7 @@ return [
     'status' => [
         'pending' => 'Pending',
         'overdue' => 'Overdue',
+        'awaiting-hr' => 'Awaiting HR approval',
         'accepted' => 'Accepted',
         'rejected' => 'Rejected',
         'cancelled' => 'Cancelled',

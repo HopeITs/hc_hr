@@ -166,6 +166,11 @@ class ExceptionalDecemberLeaveVisibilityTest extends TestCase
         Livewire::actingAs($this->hr)->test(Inbox::class)
             ->set('filter', 'decide')
             ->assertSeeHtml('data-testid="hr-approval-basis"');
+
+        // The status no longer reads like an untouched request: it says it waits on HR.
+        Livewire::actingAs($this->manager)->test(AllLeaveRequestTable::class)
+            ->assertSeeHtml('data-testid="status-awaiting-hr"')
+            ->assertSee(__('leaves.status.awaiting-hr'));
     }
 
     public function test_hr_approval_accepts_and_deducts(): void

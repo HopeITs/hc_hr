@@ -7,6 +7,9 @@
 
 @if ($item->isOverdue())
     <x-tag variant="late" :label="__('leaves.status.overdue')" :class="$compactClass" />
+@elseif ($item->awaitsHrApproval())
+    {{-- T1: the manager approved an exceptional leave; it still waits on HR. --}}
+    <x-tag variant="soft" icon="clock" :label="__('leaves.status.awaiting-hr')" :class="$compactClass" data-testid="status-awaiting-hr" />
 @else
     <x-status :status="\App\Enums\LeaveRequestStatus::of($item->status)" :class="$compactClass" />
 @endif
