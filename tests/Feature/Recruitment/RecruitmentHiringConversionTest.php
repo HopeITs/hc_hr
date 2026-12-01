@@ -164,7 +164,8 @@ class RecruitmentHiringConversionTest extends TestCase
             ->set('employee', $this->person())
             ->call('confirmHire')
             ->assertHasNoErrors()
-            ->assertDispatched('confirm-dialog');
+            // A hire creates: a tick, not the delete bin, on the red button.
+            ->assertDispatched('confirm-dialog', danger: true, icon: 'confirm');
         $this->assertSame($employeesBefore, Employee::query()->count());
 
         // The confirm button runs save(); the page stays, now showing the hire.

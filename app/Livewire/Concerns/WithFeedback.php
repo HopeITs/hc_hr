@@ -56,6 +56,11 @@ trait WithFeedback
      *
      * $cancelLabel renames the dismiss button (default Cancel); the question
      * "Discard your changes?" needs it to read "Keep editing".
+     *
+     * $icon is the dialog's picture: 'delete' (a bin, the default for a
+     * danger), 'question' (the default otherwise) or 'confirm' (a tick, for an
+     * irreversible action that creates something, such as a hire: it keeps the
+     * red button without looking like a deletion).
      */
     protected function confirm(
         string $then,
@@ -66,7 +71,12 @@ trait WithFeedback
         bool $danger = true,
         ?string $html = null,
         ?string $cancelLabel = null,
+        ?string $icon = null,
     ): void {
+        if ($icon !== null && ! in_array($icon, ['delete', 'question', 'confirm'], true)) {
+            throw new InvalidArgumentException("Unknown confirm icon [{$icon}].");
+        }
+
         // `componentId`, not `component`: Livewire reads a `component` param as
         // "deliver this event to that component" and would never reach the window.
         $this->dispatch('confirm-dialog',
@@ -79,6 +89,7 @@ trait WithFeedback
             confirmLabel: $confirmLabel ?? __('general.delete'),
             danger: $danger,
             cancelLabel: $cancelLabel,
+            icon: $icon,
         );
     }
 }

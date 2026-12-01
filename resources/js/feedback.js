@@ -366,6 +366,8 @@ document.addEventListener('alpine:init', () => {
         confirmLabel: '',
         cancelLabel: '',
         danger: true,
+        // 'delete' | 'question' | 'confirm' (WithFeedback::confirm()).
+        icon: 'delete',
         // Translated delete wording, set by <x-confirm-dialog/> from the server.
         defaults: {},
         resolver: null,
@@ -383,6 +385,7 @@ document.addEventListener('alpine:init', () => {
             // WithFeedback sends null when the caller did not rename it.
             this.cancelLabel = settings.cancelLabel || this.defaults.cancelLabel || '';
             this.danger = settings.danger ?? true;
+            this.icon = settings.icon || (this.danger ? 'delete' : 'question');
 
             return new Promise((resolve) => {
                 this.resolver = resolve;

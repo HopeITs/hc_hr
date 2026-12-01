@@ -102,6 +102,37 @@ class WithFeedbackTest extends TestCase
             );
     }
 
+    /** An irreversible action that creates (a hire) keeps the red button but shows a tick, not the bin. */
+    public function test_confirm_can_show_a_tick_instead_of_the_bin(): void
+    {
+        Livewire::test(FeedbackFixture::class)
+            ->call('confirmCreate')
+            ->assertDispatched('confirm-dialog', method: 'create', danger: true, icon: 'confirm');
+
+        // Without one, the dialog picks it from danger (bin / question mark).
+        Livewire::test(FeedbackFixture::class)
+            ->call('confirmDelete', 3)
+            ->assertDispatched('confirm-dialog', icon: null);
+    }
+
+    public function test_an_unknown_confirm_icon_is_a_programming_error(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Livewire::test(FeedbackFixture::class)->call('confirmWithUnknownIcon');
+    }
+
+    /** The dialog draws the bin, the question mark and the tick, each for its own icon. */
+    public function test_the_dialog_has_an_image_for_each_icon(): void
+    {
+        $html = view('components.confirm-dialog')->render();
+
+        foreach (['delete', 'question', 'confirm'] as $icon) {
+            $this->assertStringContainsString('data-confirm-icon="'.$icon.'"', $html);
+            $this->assertStringContainsString("\$store.confirm.icon === '{$icon}'", $html);
+        }
+    }
+
     public function test_the_browser_cannot_raise_toasts_or_confirmations_itself(): void
     {
         $this->assertFalse((new ReflectionMethod(FeedbackFixture::class, 'toast'))->isPublic());
@@ -166,6 +197,16 @@ class FeedbackFixture extends Component
     public function confirmDelete(int $id): void
     {
         $this->confirm('delete', ['id' => $id]);
+    }
+
+    public function confirmCreate(): void
+    {
+        $this->confirm('create', title: 'Hire?', confirmLabel: 'Hire', icon: 'confirm');
+    }
+
+    public function confirmWithUnknownIcon(): void
+    {
+        $this->confirm('create', icon: 'rocket');
     }
 
     public function confirmToggle(): void

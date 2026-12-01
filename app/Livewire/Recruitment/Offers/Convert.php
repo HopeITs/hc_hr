@@ -124,6 +124,8 @@ class Convert extends Component
                 : __('recruitment-applicant.conversions.confirm_text_create', ['position' => $position]),
             confirmLabel: __('recruitment-applicant.conversions.confirm'),
             cancelLabel: __('recruitment-applicant.cancel'),
+            // Irreversible, so the red button stays; but it creates, it does not delete.
+            icon: 'confirm',
         );
     }
 
