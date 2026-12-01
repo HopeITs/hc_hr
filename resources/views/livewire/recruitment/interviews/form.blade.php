@@ -47,7 +47,7 @@
 
                 <div>
                     <x-forms.input-label for="startsAt" required :value="__('recruitment-applicant.interviews.starts_at')" />
-                    <x-forms.input id="startsAt" type="datetime-local" model="startsAt" required />
+                    <x-forms.input id="startsAt" type="datetime-local" model="startsAt" update="live.change" required />
                     <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.times_in', ['timezone' => $timezone]) }}</p>
                     <x-forms.input-error field="startsAt" input-id="startsAt" />
                 </div>
@@ -91,6 +91,15 @@
                 </div>
             </div>
         </section>
+
+        @if ($shortNoticeReschedule)
+            <p role="status" class="rounded-control border border-line bg-soft p-3 text-small text-ink">
+                {{ __('recruitment-applicant.interviews.short_notice', ['hours' => $shortNoticeHours]) }}
+                @if ($notifyCandidate)
+                    {{ __('recruitment-applicant.interviews.short_notice_email') }}
+                @endif
+            </p>
+        @endif
 
         <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-6 shadow-e1">
             <div>
@@ -183,7 +192,7 @@
             @endif
 
             <label class="flex items-start gap-2 text-sm">
-                <input type="checkbox" wire:model="notifyCandidate" class="mt-0.5 size-4 rounded-inset border-secondary-light text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                <input type="checkbox" wire:model.live="notifyCandidate" class="mt-0.5 size-4 rounded-inset border-secondary-light text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 <span>
                     {{ $interview ? __('recruitment-applicant.interviews.notify_candidate_change') : __('recruitment-applicant.interviews.notify_candidate') }}
                     <span class="block text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.notify_candidate_hint') }}</span>

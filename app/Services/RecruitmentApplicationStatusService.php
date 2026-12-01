@@ -7,10 +7,12 @@ use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\User;
+use App\Notifications\RecruitmentCandidateStageChanged;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * The decision action service: every application status change goes through
@@ -282,6 +284,16 @@ class RecruitmentApplicationStatusService
 
         $this->notices->dispatch($notices);
 
+        if (in_array($to, [Status::Shortlisted, Status::Finalist, Status::Selected], true)) {
+            DB::afterCommit(function () use ($application, $to): void {
+                try {
+                    $this->notifyPositionRequester($application, $to);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            });
+        }
+
         return $decision;
     }
 
@@ -388,6 +400,23 @@ class RecruitmentApplicationStatusService
             'no_recipient' => count($outcome['no_recipient']),
             'queue_failed' => $queueFailed,
         ];
+    }
+
+    private function notifyPositionRequester(RecruitmentApplication $application, string $stage): void
+    {
+        $application->loadMissing('applicant', 'vacancy.createdFromRequest.actualRequester', 'vacancy.createdFromRequest.requester');
+        $request = $application->vacancy?->createdFromRequest;
+        $requester = $request?->actualRequester ?? $request?->requester;
+
+        if ($requester === null) {
+            return;
+        }
+
+        $url = $application->applicant && Gate::forUser($requester)->allows('view', $application->applicant)
+            ? route('recruitment.applicants.show', ['applicantId' => $application->applicant_id])
+            : route('recruitment.requests.show', ['requestId' => $request->id]);
+
+        $requester->notify(new RecruitmentCandidateStageChanged($stage, $url));
     }
 
     /**

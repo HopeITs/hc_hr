@@ -69,7 +69,7 @@ final class WorkInbox
      * reads afresh. The inbox page itself decides and re-reads within one
      * request, so it keeps calling snapshot().
      *
-     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int}}
+     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int, recruitment: int}}
      */
     public function shared(User $user): array
     {
@@ -86,7 +86,7 @@ final class WorkInbox
     /**
      * The listed rows and the exact counts, from one pass over the sources.
      *
-     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int}}
+     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int, recruitment: int}}
      */
     public function snapshot(User $user): array
     {
@@ -100,6 +100,9 @@ final class WorkInbox
         [$finalize, $finalizeTotal] = $this->checklistFinalizations($user);
         [$profile, $profileTotal] = $this->profileChanges($user);
         [$journey, $journeyTotal] = app(JourneyInbox::class)->collect($user, self::PER_SOURCE);
+        [$evaluations, $evaluationTotal] = app(Inbox\RecruitmentEvaluationInboxSource::class)->collect($user, self::PER_SOURCE);
+        $journey = $journey->merge($evaluations);
+        $journeyTotal += $evaluationTotal;
         // A trial's last-third review waits on the direct manager, not on HR: listed with the journeys.
         [$probation, $probationTotal] = $this->probationRequests($user);
         $journey = $journey->merge($probation);
@@ -108,6 +111,7 @@ final class WorkInbox
         [$owned, $ownedTotal] = app(Inbox\OnboardingOwnerInbox::class)->collect($user, self::PER_SOURCE);
         $journey = $journey->merge($owned);
         $journeyTotal += $ownedTotal;
+        [$recruitment, $recruitmentTotal] = app(Inbox\RecruitmentApprovalInboxSource::class)->collect($user, self::PER_SOURCE);
 
         return [
             'rows' => collect()
@@ -117,15 +121,21 @@ final class WorkInbox
                 ->merge($finalize)
                 ->merge($profile)
                 ->merge($journey)
-                ->sortBy('waiting_since')
+                ->merge($recruitment)
+                // Exceptional December leave first (T1), then the longest waiting.
+                ->sortBy([
+                    fn (array $a, array $b) => ($b['exceptional'] ?? false) <=> ($a['exceptional'] ?? false),
+                    fn (array $a, array $b) => $a['waiting_since'] <=> $b['waiting_since'],
+                ])
                 ->values(),
             'counts' => [
-                'all' => $decideTotal + $reviewTotal + $checklistTotal + $finalizeTotal + $profileTotal + $journeyTotal,
+                'all' => $decideTotal + $reviewTotal + $checklistTotal + $finalizeTotal + $profileTotal + $journeyTotal + $recruitmentTotal,
                 'decide' => $decideTotal,
                 'review' => $reviewTotal,
                 'checklist' => $checklistTotal + $finalizeTotal,
                 'profile' => $profileTotal,
                 'journey' => $journeyTotal,
+                'recruitment' => $recruitmentTotal,
             ],
         ];
     }
@@ -167,9 +177,11 @@ final class WorkInbox
     {
         return collect(['leaves.decide', 'leaves.review', 'checklists.receive'])
             ->contains(fn (string $permission) => $user->hasActivePermission($permission))
+            || app(Inbox\RecruitmentEvaluationInboxSource::class)->visibleTo($user)
             || $user->canHandOutItems()
             || ($this->isHr($user) && $user->hasActivePermission('employees.update'))
             || app(JourneyInbox::class)->hasSources($user)
+            || app(Inbox\RecruitmentApprovalInboxSource::class)->visibleTo($user)
             // A direct manager decides whatever their role (DEC-05 revision 2).
             || app(LeaveDecisionAuthority::class)->holdsManagerPosition($user);
     }
@@ -409,6 +421,8 @@ final class WorkInbox
             // the decide policy refuses them too (G-C-11).
             ->whereHas('leaveBalance.contract.employee', fn (Builder $employee) => $employee->where('is_active', true))
             ->with(['leaveBalance.leaveType', 'leaveBalance.contract.employee.city', 'leaveBalance.contract.position.center'])
+            // An exceptional December leave goes first, so the cap never pushes it out (T1).
+            ->orderByDesc('is_exceptional')
             ->orderBy('created_at');
     }
 
@@ -498,6 +512,8 @@ final class WorkInbox
             'urgent' => $action === 'decide' && $leave->start_at !== null && $leave->start_at->lte(now()->addDays(2)->endOfDay()),
             // A decision left without "Seen by HR" for two weeks or more (T3).
             'stale' => $action === 'review' && ($leave->approved_at ?? $leave->updated_at)?->lte(now()->subDays(self::REVIEW_STALE_DAYS)) === true,
+            // Marked exceptional December leave (T1): tagged on the card and listed first.
+            'exceptional' => (bool) $leave->is_exceptional,
             'version' => $this->leaveVersion($leave),
             'bulk' => false,
         ];

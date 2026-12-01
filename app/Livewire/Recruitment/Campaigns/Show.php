@@ -66,6 +66,7 @@ class Show extends Component
         $this->run(function () use ($campaigns): void {
             $campaign = $campaigns->launch(auth()->user(), $this->resolve());
 
+            $this->dispatch('campaign-status-changed');
             $this->successToast((int) $campaign->status === Status::Open
                 ? __('recruitment-campaign.launched_open')
                 : __('recruitment-campaign.launched_scheduled', [
@@ -179,7 +180,7 @@ class Show extends Component
 
         $activeLink = $campaign->publicLinks
             ->filter(fn (PublicRecruitmentLink $link): bool => $link->status === PublicRecruitmentLink::STATUS_ACTIVE
-                && $link->expires_at?->isFuture())
+                && (! $link->expires_at || $link->expires_at->isFuture()))
             ->sortByDesc('id')
             ->first();
         $linkReady = $activeLink !== null;

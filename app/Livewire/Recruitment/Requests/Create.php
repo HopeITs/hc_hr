@@ -17,6 +17,7 @@ use App\Models\RecruitmentRequest;
 use App\Models\User;
 use App\Models\Vacancy;
 use App\Services\RecruitmentRequestDraftService;
+use App\Services\RecruitmentRequestSubmissionService;
 use App\Services\RecruitmentScopeResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -160,6 +161,8 @@ class Create extends Component
             // request is approved and applied nothing opens one, so requiring it
             // would leave every genuinely empty seat unfillable.
             $positions->where('is_active', true)->whereColumn('exist_emp', '<', 'max_emp');
+            app(RecruitmentRequestSubmissionService::class)
+                ->withoutFillConflictOnPosition($positions, $this->requestId ?? null);
         }
         $positions = $positions->with(['city', 'program'])->orderBy(transColumn('title'))->get();
 
@@ -339,9 +342,12 @@ class Create extends Component
 
         // May legitimately be empty; the vacancy picker only appears when more
         // than one is open and the requester has to choose between them.
-        return Vacancy::query()->available()
+        $vacancies = Vacancy::query()->available()
             ->whereIn('position_id', $positions->select('id'))
             ->where('position_id', $this->data['position_id'] ?? 0);
+
+        return app(RecruitmentRequestSubmissionService::class)
+            ->withoutFillConflictOnVacancy($vacancies, $this->requestId ?? null);
     }
 
     /**

@@ -178,8 +178,8 @@ class HiringCampaignTest extends TestCase
         $this->assertFalse($this->campaigns->acceptsSubmissions($closed));
     }
 
-    #[DataProvider('restrictedCampaignModes')]
-    public function test_launching_a_restricted_campaign_notifies_the_direct_manager_and_hr_syria(string $linkMode): void
+    #[DataProvider('campaignModes')]
+    public function test_launch_notifies_requester_manager_and_hr_syria_with_the_application_link_once(string $linkMode): void
     {
         Notification::fake();
         [$hr, $vacancy] = $this->seat();
@@ -192,33 +192,18 @@ class HiringCampaignTest extends TestCase
         ]);
         $campaign = $this->prepareCampaignForOpening($campaign, $hr);
 
+        $result = app(\App\Services\PublicRecruitmentLinkService::class)->generate($campaign, $hr);
         $this->campaigns->launch($hr, $campaign->fresh());
 
         Notification::assertSentTo(
-            [$manager, $hrSyria],
+            [$vacancy->createdFromRequest->requester, $manager, $hrSyria],
             RecruitmentRestrictedCampaignLaunched::class,
-            fn (RecruitmentRestrictedCampaignLaunched $notification): bool => $notification->campaign->is($campaign),
+            fn (RecruitmentRestrictedCampaignLaunched $notification): bool => $notification->toArray($manager)['url'] === $result['url'] && $notification->toMail($manager)->actionUrl === $result['url'],
         );
 
         // Launch is idempotent while waiting for the scheduled start.
         $this->campaigns->launch($hr, $campaign->fresh());
-        Notification::assertCount(2);
-    }
-
-    public function test_launching_a_public_campaign_does_not_send_the_restricted_notice(): void
-    {
-        Notification::fake();
-        [$hr, $vacancy] = $this->seat();
-        $campaign = $this->campaigns->create($hr, $vacancy, [
-            'link_mode' => HiringCampaign::PUBLIC_OPEN,
-            'starts_at' => now()->addDay(),
-            'ends_at' => now()->addMonth(),
-        ]);
-        $campaign = $this->prepareCampaignForOpening($campaign, $hr);
-
-        $this->campaigns->launch($hr, $campaign->fresh());
-
-        Notification::assertNothingSent();
+        Notification::assertCount(3);
     }
 
     /**
@@ -372,9 +357,10 @@ class HiringCampaignTest extends TestCase
     }
 
     /** @return array<string, array{string}> */
-    public static function restrictedCampaignModes(): array
+    public static function campaignModes(): array
     {
         return [
+            'public' => [HiringCampaign::PUBLIC_OPEN],
             'staff only' => [HiringCampaign::INTERNAL],
             'named list' => [HiringCampaign::INVITE_ONLY],
         ];

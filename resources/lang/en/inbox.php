@@ -46,6 +46,7 @@ return [
     'basis' => [
         'on_behalf' => 'You decide on behalf of :manager (on leave).',
         'no_manager' => 'This employee has no direct manager, so HR decides.',
+        'hr_approval' => 'Exceptional December leave: the manager :manager approved it. Your approval is required before it counts.',
     ],
     'decision' => [
         'label' => 'Decision',
@@ -93,6 +94,7 @@ return [
     ],
     'outcome' => [
         'accepted' => 'Leave request accepted.',
+        'forwarded-hr' => 'Approved. The exceptional leave now waits for HR approval.',
         'rejected' => 'Leave request rejected.',
         'seen' => 'Marked as seen by HR.',
         'objected' => 'Sent back to the manager.',

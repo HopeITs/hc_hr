@@ -34,7 +34,7 @@
             <div class="space-y-4">
                 <div>
                     <x-forms.input-label for="job-post-city" required>{{ __('recruitment.job_post.city') }}</x-forms.input-label>
-                    <select id="job-post-city" wire:model.live="city" class="w-full rounded-control border-secondary-light text-body focus:border-ink focus:ring-ink" required>
+                    <select id="job-post-city" wire:model.live="city" class="w-full rounded-control border-secondary-light bg-card text-ink text-body focus:border-ink focus:ring-ink" required>
                         @foreach ($cityOptions as $option)
                             <option value="{{ $option }}">{{ $option }}</option>
                         @endforeach
@@ -44,12 +44,19 @@
 
                 <div>
                     <x-forms.input-label for="job-post-program" required>{{ __('recruitment.job_post.project') }}</x-forms.input-label>
-                    <select id="job-post-program" wire:model.live="program" class="w-full rounded-control border-secondary-light text-body focus:border-ink focus:ring-ink" required>
+                    <select id="job-post-program" wire:model.live="program" class="w-full rounded-control border-secondary-light bg-card text-ink text-body focus:border-ink focus:ring-ink" required>
                         @foreach ($programOptions as $option)
                             <option value="{{ $option }}">{{ $option }}</option>
                         @endforeach
                     </select>
                     <x-error-span>{{ $errors->first('program') }}</x-error-span>
+                </div>
+                <div>
+                    <x-forms.input-label for="job-post-program-ar">{{ __('careers.program_ar') }}</x-forms.input-label>
+                    <input id="job-post-program-ar" dir="rtl" lang="ar" wire:model="programAr" maxlength="100"
+                        placeholder="{{ $context['program_name']['ar'] }}"
+                        class="w-full rounded-control border-secondary-light bg-card text-body text-ink">
+                    <x-error-span>{{ $errors->first('programAr') }}</x-error-span>
                 </div>
 
                 <div>
@@ -66,6 +73,15 @@
 
             </div>
 
+            <dl class="my-4 space-y-2 text-body text-ink">
+                @foreach (['responsibilities', 'qualifications', 'contract_type', 'period_start', 'period_end', 'duration_days', 'deadline'] as $field)
+                    @php($value = is_array($context[$field]) ? $context[$field][app()->getLocale()] : $context[$field])
+                    @if ($value || $field === 'deadline')
+                        <dt class="font-bold">{{ __('careers.'.$field) }}</dt>
+                        <dd class="whitespace-pre-line">{{ $value ?? __('recruitment-campaign.no_end_date') }}</dd>
+                    @endif
+                @endforeach
+            </dl>
             <button
                 type="button"
                 wire:click="resetFromApprovedRequest"

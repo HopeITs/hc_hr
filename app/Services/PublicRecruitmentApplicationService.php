@@ -6,6 +6,7 @@ use App\Enums\RecruitmentApplicationStatus;
 use App\Exceptions\PublicRecruitmentSubmissionException;
 use App\Exceptions\UnsafeRecruitmentFileException;
 use App\Jobs\SendRecruitmentResponseReceipt;
+use App\Models\City;
 use App\Models\HiringCampaign;
 use App\Models\PublicRecruitmentLink;
 use App\Models\RecruitmentApplicant;
@@ -13,6 +14,7 @@ use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentCampaignInvite;
 use App\Models\User;
+use App\Notifications\RecruitmentApplicationReceived;
 use App\Services\Monitoring\SecurityMonitor;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -99,9 +101,7 @@ class PublicRecruitmentApplicationService
         // The form asks for the names one by one; the applicant record keeps one (RecruitmentApplicationFormService::fullNameFrom).
         $fullName = RecruitmentApplicationFormService::fullNameFrom($validated);
         $phone = $this->normalizePhone((string) ($validated['phone'] ?? ''));
-        $cityId = filter_var($input['city_id'] ?? null, FILTER_VALIDATE_INT, [
-            'options' => ['min_range' => 1],
-        ]) ?: null;
+        $cityId = $this->applicantCityId($validated, $input['city_id'] ?? null);
 
         if ($fullName === '') {
             throw PublicRecruitmentSubmissionException::because('missing_name');
@@ -171,7 +171,7 @@ class PublicRecruitmentApplicationService
                     ->exists()) {
                     // Generic on purpose: a specific reason would tell anyone
                     // holding the link which emails have already applied.
-                    throw PublicRecruitmentSubmissionException::because('generic');
+                    throw PublicRecruitmentSubmissionException::because('duplicate_email');
                 }
 
                 $invite = $this->resolveInvite($campaign, $email);
@@ -296,6 +296,10 @@ class PublicRecruitmentApplicationService
                 rescue(fn () => SendRecruitmentResponseReceipt::dispatch($result['application']->getKey()));
             }
 
+            if (! $result['idempotent']) {
+                DB::afterCommit(fn () => rescue(fn () => $this->notifyApplicationReceived($result['application'])));
+            }
+
             return $result;
         } catch (PublicRecruitmentSubmissionException $exception) {
             throw $exception;
@@ -310,6 +314,45 @@ class PublicRecruitmentApplicationService
 
             throw PublicRecruitmentSubmissionException::because('server_error');
         }
+    }
+
+    /** @param array<string, mixed> $answers */
+    private function applicantCityId(array $answers, mixed $legacyCity): ?int
+    {
+        $cityAnswers = config('recruitment.indicators.city_answers', []);
+        $slug = $cityAnswers[$answers['vacancy_city'] ?? ''] ?? null;
+        $residence = trim((string) ($answers['city'] ?? ''));
+        $city = ($slug ? City::query()->where('slug', $slug)->value('id') : null)
+            ?? ($residence !== '' ? City::query()
+                ->where(fn ($query) => $query->whereRaw('LOWER(name_en) = ?', [Str::lower($residence)])->orWhere('name_ar', $residence))
+                ->orderBy('id')->value('id') : null)
+            ?? (filter_var($legacyCity, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+                ? City::query()->whereKey((int) $legacyCity)->value('id')
+                : null);
+
+        return $city === null ? null : (int) $city;
+    }
+
+    private function notifyApplicationReceived(RecruitmentApplication $application): void
+    {
+        $request = $application->vacancy?->createdFromRequest;
+        $requesterId = $request?->actual_requester_user_id ?? $request?->requester_user_id;
+        $scopes = app(RecruitmentScopeResolver::class);
+        $role = $scopes->governorateHrRole($request?->scope_city_id);
+        $pivot = config('permission.table_names.model_has_roles');
+
+        User::query()
+            ->whereHas('profile', fn ($profile) => $profile->where('is_active', true))
+            ->where(fn ($users) => $users
+                ->whereHas('roles', fn ($roles) => $roles->where('name', $role)->where($pivot.'.is_active', true))
+                ->when($requesterId !== null, fn ($query) => $query->orWhere('id', $requesterId)))
+            ->get()
+            ->each(function (User $user) use ($application, $requesterId, $scopes): void {
+                if ((int) $user->getKey() === (int) $requesterId
+                    || ($user->hasActivePermission('recruitment-applicants.view') && $scopes->canAccessApplication($user, $application))) {
+                    $user->notify(new RecruitmentApplicationReceived((int) $application->applicant_id));
+                }
+            });
     }
 
     /** @param array<string, mixed> $input */

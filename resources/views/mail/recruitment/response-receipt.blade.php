@@ -44,6 +44,7 @@
 <tr>
 <td dir="{{ $dir }}" style="direction: {{ $dir }}; text-align: {{ $align }}; padding: 16px 40px 0; font-family: 'Somar Sans', Arial, Helvetica, sans-serif; color: #58595b;">
 <p style="direction: {{ $dir }}; text-align: {{ $align }}; margin: 0 0 6px; font-size: 15px; color: #58595b; font-family: 'Somar Sans', Arial, Helvetica, sans-serif;"><strong>{{ $t('position') }}:</strong> {{ $position }}</p>
+<p><strong>{{ __('careers.reference', [], $locale) }}:</strong> <bdi>{{ $reference }}</bdi></p>
 <p style="direction: {{ $dir }}; text-align: {{ $align }}; margin: 0; font-size: 15px; color: #58595b; font-family: 'Somar Sans', Arial, Helvetica, sans-serif;"><strong>{{ $t('submitted_at') }}:</strong> {{ $submittedAt }}</p>
 </td>
 </tr>

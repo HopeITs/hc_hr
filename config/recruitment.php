@@ -259,6 +259,7 @@ return [
     */
 
     'interviews' => [
+        'reschedule_warning_hours' => 24,
         'reminder_offsets_minutes' => [1440],
         'notice_queue' => env('RECRUITMENT_NOTICE_QUEUE', 'default'),
         // A queued email still unsent after this long is dispatched again by
@@ -497,11 +498,14 @@ return [
             'less_than_1' => [0, 0],
             '1_3' => [1, 3],
             '3_5' => [3, 5],
+            '1_under_3' => [1, 2],
+            '3_under_5' => [3, 4],
             '5_plus' => [5, null],
         ],
 
         // education_level option value => rank; higher is more advanced.
         'education_ranks' => [
+            'secondary_school' => 0,
             'institute' => 1,
             'university' => 2,
             'master' => 3,
@@ -511,6 +515,7 @@ return [
         // Words in a request's free-text required_qualifications that name a
         // level. The lowest level mentioned is taken as the minimum.
         'qualification_keywords' => [
+            'secondary_school' => ['secondary school', 'high school', 'ثانوي'],
             'institute' => ['institute', 'diploma', 'معهد', 'دبلوم'],
             'university' => ['university', 'bachelor', 'degree', 'graduate', 'جامعة', 'جامعي', 'إجازة', 'بكالوريوس'],
             'master' => ['master', 'ماجستير'],

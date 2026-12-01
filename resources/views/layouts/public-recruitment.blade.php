@@ -15,8 +15,13 @@
     <meta name="robots" content="{{ $publicRobots }}">
     <title>{{ $publicPageTitle }} - {{ config('app.name') }}</title>
     <link rel="icon" href="{{ asset('favicons/favicon.ico') }}" sizes="any">
-    <link rel="preload" href="{{ asset('fonts/SomarSans/SomarSans-Regular.otf') }}" as="font" type="font/otf" crossorigin>
-    <link rel="preload" href="{{ asset('fonts/SomarSans/SOMARSANS-MEDIUM.OTF') }}" as="font" type="font/otf" crossorigin>
+    <meta name="color-scheme" content="light dark">
+    <script nonce="{{ Vite::cspNonce() }}">
+        try {
+            const theme = localStorage.getItem('hopehr-theme');
+            if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+        } catch {}
+    </script>
     @vite(['resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-neutral-50 font-SomarSans text-neutral-900 antialiased">

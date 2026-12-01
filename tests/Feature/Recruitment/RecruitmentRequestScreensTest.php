@@ -8,6 +8,7 @@ use App\Livewire\Recruitment\Requests\Details;
 use App\Livewire\Recruitment\Requests\Index;
 use App\Livewire\Recruitment\Requests\RequestTable;
 use App\Models\City;
+use App\Models\ContractType;
 use App\Models\RecruitmentRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,15 +115,17 @@ class RecruitmentRequestScreensTest extends TestCase
         $user = $this->makeUser($city, 'HR-SYR');
         $request = $this->request($city, $user, 'RR-VERSIONS');
         $first = $request->versions()->create(['version_no' => 1, 'snapshot_json' => [], 'created_by_user_id' => $user->id, 'submitted_at' => now()]);
-        $first->positionDetail()->create(['role_title_en' => 'Earlier title']);
+        $contractType = ContractType::query()->create(['name_en' => 'Fixed term', 'name_ar' => 'محدد المدة']);
+        $first->positionDetail()->create(['role_title_en' => 'Earlier title', 'contract_type_id' => $contractType->id]);
         $second = $request->versions()->create(['version_no' => 2, 'snapshot_json' => [], 'created_by_user_id' => $user->id, 'submitted_at' => now()]);
         $second->positionDetail()->create(['role_title_en' => 'Latest title']);
         $other = $this->request($city, $user, 'RR-OTHER');
         $foreign = $other->versions()->create(['version_no' => 1, 'snapshot_json' => [], 'created_by_user_id' => $user->id, 'submitted_at' => now()]);
 
         $screen = Livewire::actingAs($user)->test(Details::class, ['requestId' => $request->id])
-            ->assertSee('Latest title')->assertDontSee('Earlier title')
-            ->set('versionId', $first->id)->assertSee('Earlier title')->assertDontSee('Latest title');
+            ->assertSee('Latest title')->assertDontSee('Fixed term')
+            ->set('versionId', $first->id)->assertSee('Earlier title')->assertDontSee('Latest title')
+            ->assertSee('Contract type')->assertSee('Fixed term');
         $this->assertSame('Earlier title', $first->positionDetail->fresh()->role_title_en);
         $screen->set('versionId', $foreign->id)->assertNotFound();
     }

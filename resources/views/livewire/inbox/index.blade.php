@@ -20,7 +20,7 @@
 
     {{-- Filters with the same counts as the menu badge. --}}
     <div role="group" aria-label="{{ __('inbox.filter.label') }}" class="mb-4 flex flex-wrap gap-2">
-        @foreach (['all', 'decide', 'review', 'checklist', 'profile', 'journey'] as $key)
+        @foreach (['all', 'decide', 'review', 'checklist', 'profile', 'journey', 'recruitment'] as $key)
             @if ($key === 'all' || $counts[$key] > 0 || $filter === $key)
                 <button type="button" wire:click="setFilter('{{ $key }}')" aria-pressed="{{ $filter === $key ? 'true' : 'false' }}"
                         data-testid="inbox-filter-{{ $key }}"
@@ -29,7 +29,11 @@
                             'border-ink bg-surface text-ink' => $filter === $key,
                             'border-line bg-card text-ink hover:bg-hover' => $filter !== $key,
                         ])>
-                    {{ $key === 'journey' ? __('journey_inbox.filter') : __("inbox.filter.{$key}") }}
+                    {{ match ($key) {
+                        'journey' => __('journey_inbox.filter'),
+                        'recruitment' => __('recruitment.navigation_pending_approvals'),
+                        default => __("inbox.filter.{$key}"),
+                    } }}
                     <span @class(['rounded-full px-2 text-caption', 'bg-card' => $filter === $key, 'bg-surface' => $filter !== $key])>{{ $counts[$key] }}</span>
                 </button>
             @endif
@@ -110,8 +114,12 @@
                         @endif
                         <div class="min-w-0 flex-1">
                             <p class="font-semibold text-ink">
-                                <x-presence :status="$subject ? ($presence[$subject->id] ?? null) : null" class="me-1" />
-                                <x-person :id="$subject?->id" :name="$subject?->name ?? __('general.na')" />
+                                @if (isset($row['subject_name']))
+                                    <bdi>{{ $row['subject_name'] }}</bdi>
+                                @else
+                                    <x-presence :status="$subject ? ($presence[$subject->id] ?? null) : null" class="me-1" />
+                                    <x-person :id="$subject?->id" :name="$subject?->name ?? __('general.na')" />
+                                @endif
                                 @if ($row['former'] ?? false)
                                     <x-tag variant="soft" class="ms-1" data-testid="inbox-former">{{ __('inbox.former') }}</x-tag>
                                 @endif
@@ -125,6 +133,9 @@
                                     · <bdi>{{ $row['leave_type'] }}</bdi>
                                     · <bdi dir="ltr">{{ $row['type'] === 'hour' ? $row['start_at']?->format('d-m-Y H:i').'–'.$row['end_at']?->format('H:i') : $row['start_at']?->format('d-m-Y').($row['end_at'] && ! $row['start_at']->isSameDay($row['end_at']) ? ' – '.$row['end_at']->format('d-m-Y') : '') }}</bdi>
                                     · <bdi>{{ $row['duration'] }}</bdi>
+                                    @if ($row['exceptional'] ?? false)
+                                        <x-tag class="ms-1" variant="act" data-testid="exceptional-tag">{{ __('leaves.exceptional-december') }}</x-tag>
+                                    @endif
                                 @elseif ($row['action'] !== 'journey')
                                     · <bdi>{{ $row['item'] }}</bdi>
                                 @endif
@@ -142,6 +153,8 @@
                             </p>
                             @if (($row['basis'] ?? null) === 'on_behalf')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.on_behalf', ['manager' => $row['managers']]) }}</p>
+                            @elseif (($row['basis'] ?? null) === 'hr_approval')
+                                <p class="mt-1 text-small font-semibold text-ink" data-testid="hr-approval-basis">{{ __('inbox.basis.hr_approval', ['manager' => $row['managers'] ?? '—']) }}</p>
                             @elseif (($row['basis'] ?? null) === 'no_manager')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.no_manager') }}</p>
                             @endif
@@ -207,6 +220,8 @@
                         @elseif ($row['source'] === 'profile')
                             {{-- D1: what the employee proposed, so HR approves what it has seen. --}}
                             @include('livewire.inbox.partials.profile-change', ['row' => $row, 'slug' => $slug])
+                        @elseif ($row['action'] === 'recruitment')
+                            <x-button variant="outline" size="sm" :href="$row['url']">{{ __('inbox.details') }}</x-button>
                         @elseif ($row['action'] === 'journey')
                             {{-- DEC-09 increment 2: listed only; the journey acts on the employee page. --}}
                             @include('livewire.inbox.partials.journey', ['row' => $row])

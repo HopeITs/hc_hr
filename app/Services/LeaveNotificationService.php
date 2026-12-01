@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Notifications\ActionLeaveRequest;
+use App\Notifications\ExceptionalLeaveAwaitsHr;
 use App\Notifications\HRSawLeaveRequest;
 use App\Notifications\LeaveAlternativeChanged;
 use App\Notifications\LeaveRequestCancelled;
@@ -49,6 +50,22 @@ class LeaveNotificationService
     public function sendDecision(LeaveRequest $leaveRequest, ?User $actor = null): void
     {
         $leaveRequest = $this->loadContext($leaveRequest);
+
+        // T1: the manager approved an exceptional December leave. Not a decision
+        // yet: HR is asked to decide, and the employee told where it stands.
+        if ($leaveRequest->awaitsHrApproval()) {
+            $employeeRecipients = $this->eligibleUniqueUsers(
+                collect([$leaveRequest->leaveBalance->contract->employee->account]),
+                [$actor?->id],
+            );
+            Notification::send($employeeRecipients, new ExceptionalLeaveAwaitsHr($leaveRequest, 'employee'));
+            Notification::send(
+                $this->eligibleUniqueUsers($this->hrRecipients($leaveRequest), [$actor?->id, ...$employeeRecipients->pluck('id')->all()]),
+                new ExceptionalLeaveAwaitsHr($leaveRequest, 'hr'),
+            );
+
+            return;
+        }
         $employee = $leaveRequest->leaveBalance->contract->employee->account;
         $excludedIds = [$actor?->id];
 

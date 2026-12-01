@@ -22,10 +22,7 @@ use Livewire\Component;
  * link follows it rather than asking again. The expiry follows the campaign
  * window unless HR deliberately sets another.
  *
- * Only a hash of the token is stored, so the address cannot be rebuilt from
- * the database. It is kept, encrypted, in the generating user's own session so
- * they can copy it again while they work, instead of having to regenerate —
- * which would break every copy already shared.
+ * The encrypted address lets HR copy the same link again after signing back in.
  */
 class Manager extends Component
 {
@@ -172,6 +169,23 @@ class Manager extends Component
         $this->resetExpiry();
     }
 
+    public function followCampaignEnd(int $linkId, PublicRecruitmentLinkService $service): void
+    {
+        $link = $this->campaign->publicLinks()->findOrFail($linkId);
+        Gate::authorize('update', $link);
+
+        try {
+            $service->followCampaignEnd($link, auth()->user());
+        } catch (DomainException $exception) {
+            $this->error($exception->getMessage());
+
+            return;
+        }
+
+        $this->success(__('recruitment.public_link.expiry_updated'));
+        $this->dispatch('campaign-status-changed');
+    }
+
     public function render(PublicRecruitmentLinkService $service, HiringCampaignService $campaigns)
     {
         $this->campaign->loadMissing(['jobPost.currentVersion', 'applicationForm.currentVersion']);
@@ -181,7 +195,8 @@ class Manager extends Component
             'activeLink' => $activeLink,
             'shareUrl' => $this->generatedUrl ?: ($activeLink ? $this->recalledUrl($activeLink) : ''),
             'linkCurrent' => $activeLink === null || $service->isCurrent($activeLink, $this->campaign),
-            'acceptsSubmissions' => $campaigns->acceptsSubmissions($this->campaign),
+            'acceptsSubmissions' => $campaigns->acceptsSubmissions($this->campaign) && ! $activeLink?->expires_at?->isPast(),
+            'canFollowCampaignEnd' => $service->canFollowCampaignEnd($this->campaign),
             'mayManage' => $activeLink
                 ? Gate::allows('update', $activeLink)
                 : Gate::allows('create', [PublicRecruitmentLink::class, $this->campaign]),
@@ -199,15 +214,13 @@ class Manager extends Component
     {
         return $this->campaign->publicLinks()
             ->where('status', PublicRecruitmentLink::STATUS_ACTIVE)
-            ->where('expires_at', '>', now())
             ->latest('id')
             ->first();
     }
 
     private function resetExpiry(): void
     {
-        $expiry = $this->campaign->ends_at?->isFuture() ? $this->campaign->ends_at : now()->addDays(30);
-        $this->expiresAt = $expiry->format('Y-m-d');
+        $this->expiresAt = $this->campaign->ends_at?->toDateString() ?? '';
     }
 
     private function sessionKey(PublicRecruitmentLink $link): string
@@ -234,19 +247,7 @@ class Manager extends Component
             }
         }
 
-        // The session is gone (e.g. HR logged out and back in). Recover the
-        // URL from the encrypted copy stored on the link row. This lets HR
-        // copy the link again without having to regenerate — which would break
-        // every copy already shared on social media.
-        if (! is_string($link->url_encrypted) || $link->url_encrypted === '') {
-            return '';
-        }
-
-        try {
-            return Crypt::decryptString($link->url_encrypted);
-        } catch (DecryptException) {
-            return '';
-        }
+        return $link->shareUrl() ?? '';
     }
 
     private function success(string $message): void

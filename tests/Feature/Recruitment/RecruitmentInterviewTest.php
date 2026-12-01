@@ -946,6 +946,7 @@ class RecruitmentInterviewTest extends TestCase
         Queue::fake();
         Notification::fake();
         $application = $this->shortlisted();
+        Notification::fake();
 
         try {
             DB::transaction(function () use ($application) {
@@ -1224,6 +1225,13 @@ class RecruitmentInterviewTest extends TestCase
 
         Livewire::test(Form::class, ['interviewId' => $interview->id])
             ->assertSet('meetingUrl', self::MEETING_URL)
+            ->assertDontSee(__('recruitment-applicant.interviews.short_notice', ['hours' => 24]))
+            ->set('startsAt', now()->addHours(2)->setTimezone('Asia/Damascus')->format('Y-m-d\TH:i'))
+            ->assertSee(__('recruitment-applicant.interviews.short_notice', ['hours' => 24]))
+            ->assertSee(__('recruitment-applicant.interviews.short_notice_email'))
+            ->set('notifyCandidate', false)
+            ->assertDontSee(__('recruitment-applicant.interviews.short_notice_email'))
+            ->set('notifyCandidate', true)
             ->set('startsAt', '2026-10-09T15:00')
             ->call('save')
             ->assertHasErrors(['reason'])

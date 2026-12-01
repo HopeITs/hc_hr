@@ -250,7 +250,8 @@ class AllLeaveRequestModule extends Component
         $this->decisionModal = false;
         $this->clearLinkedLeave();
 
-        $this->toast();
+        // T1: a manager's approval of an exceptional leave is not the final word.
+        $this->toast($leaveRequest->awaitsHrApproval() ? __('inbox.outcome.forwarded-hr') : null);
 
         $this->dispatch('$refresh');
         $this->dispatch('leaveRequestDecisionSaved')->to(AllLeaveRequestTable::class);

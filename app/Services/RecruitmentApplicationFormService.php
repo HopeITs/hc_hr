@@ -9,6 +9,7 @@ use App\Models\ApplicationForm;
 use App\Models\ApplicationFormVersion;
 use App\Models\HiringCampaign;
 use App\Models\Position;
+use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentRequestEvent;
 use App\Models\User;
 use DomainException;
@@ -164,6 +165,7 @@ class RecruitmentApplicationFormService
             'type' => 'radio', 'required' => true, 'locked' => false, 'section' => 'education',
             'label' => ['en' => 'Education', 'ar' => 'المستوى التعليمي'], 'help' => ['en' => '', 'ar' => ''],
             'options' => [
+                ['value' => 'secondary_school', 'label' => ['en' => 'Secondary school', 'ar' => 'ثانوي']],
                 ['value' => 'institute', 'label' => ['en' => 'Institute', 'ar' => 'معهد']],
                 ['value' => 'university', 'label' => ['en' => 'University', 'ar' => 'جامعة']],
                 ['value' => 'master', 'label' => ['en' => 'Master', 'ar' => 'ماجستير']],
@@ -181,9 +183,9 @@ class RecruitmentApplicationFormService
             'help' => ['en' => '', 'ar' => ''],
             'options' => [
                 ['value' => 'less_than_1', 'label' => ['en' => 'Less than 1 year', 'ar' => 'أقل من سنة']],
-                ['value' => '1_3', 'label' => ['en' => '1-3 years', 'ar' => '1-3 سنوات']],
-                ['value' => '3_5', 'label' => ['en' => '3-5 years', 'ar' => '3-5 سنوات']],
-                ['value' => '5_plus', 'label' => ['en' => '5+ years', 'ar' => 'أكثر من 5 سنوات']],
+                ['value' => '1_under_3', 'label' => ['en' => '1 to less than 3 years', 'ar' => 'من سنة إلى أقل من 3 سنوات']],
+                ['value' => '3_under_5', 'label' => ['en' => '3 to less than 5 years', 'ar' => 'من 3 إلى أقل من 5 سنوات']],
+                ['value' => '5_plus', 'label' => ['en' => '5 years or more', 'ar' => '5 سنوات أو أكثر']],
             ],
         ],
         'experience' => [
@@ -239,6 +241,23 @@ class RecruitmentApplicationFormService
         'expected_salary' => [
             'type' => 'number', 'required' => false, 'locked' => false, 'section' => 'salary',
             'label' => ['en' => 'Expected salary', 'ar' => 'الراتب المتوقع'], 'help' => ['en' => '', 'ar' => ''],
+        ],
+        'expected_salary_currency' => [
+            'type' => 'select', 'required' => false, 'locked' => false, 'section' => 'salary',
+            'label' => ['en' => 'Expected salary currency', 'ar' => 'عملة الراتب المتوقع'],
+            'options' => [
+                ['value' => 'syp', 'label' => ['en' => 'Syrian pound (SYP)', 'ar' => 'ليرة سورية']],
+                ['value' => 'usd', 'label' => ['en' => 'US dollar (USD)', 'ar' => 'دولار أمريكي']],
+            ],
+        ],
+        'expected_salary_period' => [
+            'type' => 'select', 'required' => false, 'locked' => false, 'section' => 'salary',
+            'label' => ['en' => 'Expected salary period', 'ar' => 'دورية الراتب المتوقع'],
+            'options' => [
+                ['value' => 'month', 'label' => ['en' => 'Per month', 'ar' => 'شهرياً']],
+                ['value' => 'hour', 'label' => ['en' => 'Per hour', 'ar' => 'بالساعة']],
+                ['value' => 'session', 'label' => ['en' => 'Per session', 'ar' => 'بالجلسة']],
+            ],
         ],
         'privacy_consent' => [
             'type' => 'checkbox', 'required' => true, 'locked' => true, 'section' => 'declaration',
@@ -354,7 +373,7 @@ class RecruitmentApplicationFormService
             throw new DomainException('This campaign does not have the requested published application form.');
         }
 
-        $fields = $this->normalizeFields($version->fields_json);
+        $fields = $this->vacancyFields($version, $campaign);
 
         return [
             'version' => $version->version_no,
@@ -376,15 +395,25 @@ class RecruitmentApplicationFormService
         $detail = $campaign->vacancy?->createdFromRequest?->latestVersion?->positionDetail;
         $position = $campaign->vacancy?->position;
 
+        $start = $detail?->volunteer_period_start_date ?? $detail?->expected_start_date;
+        $end = $detail?->volunteer_period_end_date;
+
         return [
             'title' => [
                 'en' => $detail?->role_title_en ?: $position?->title_en ?: '',
                 'ar' => $detail?->role_title_ar ?: $position?->title_ar ?: '',
             ],
+            'contract_type' => [
+                'en' => $detail?->contractType?->name_en,
+                'ar' => $detail?->contractType?->name_ar ?: $detail?->contractType?->name_en,
+            ],
             'weekly_hours' => $detail?->weekly_hours,
+            'period_start' => $start?->toDateString(),
+            'period_end' => $end?->toDateString(),
+            'duration_days' => $start && $end ? (int) $start->diffInDays($end) + 1 : null,
             'deadline' => $campaign->ends_at?->toDateString(),
-            'responsibilities' => $this->localizedDetailText($detail, 'main_duties'),
-            'qualifications' => $this->localizedDetailText($detail, 'required_qualifications'),
+            'responsibilities' => filled($detail?->main_duties) ? $this->localizedDetailText($detail, 'main_duties') : $this->localizedDetailText($position, 'responsibilities'),
+            'qualifications' => filled($detail?->required_qualifications) ? $this->localizedDetailText($detail, 'required_qualifications') : $this->localizedDetailText($position, 'qualifications'),
         ];
     }
 
@@ -480,7 +509,7 @@ class RecruitmentApplicationFormService
             throw new DomainException('Applications must use a published form version.');
         }
 
-        $fields = $this->normalizeFields($version->fields_json);
+        $fields = $this->vacancyFields($version, $version->applicationForm->campaign);
         $keys = array_column($fields, 'key');
         $rules = ['answers' => ['required', 'array:'.implode(',', $keys)]];
         $attributes = [];
@@ -491,6 +520,10 @@ class RecruitmentApplicationFormService
             $attributes[$path] = $attributes[$path.'.*'] = $label !== '' ? $label : $field['label']['en'];
             $presence = $field['required'] ? ['required'] : ['nullable'];
             $options = array_column($field['options'], 'value');
+            if (in_array($field['key'], ['expected_salary_currency', 'expected_salary_period'], true)
+                && in_array('expected_salary', $keys, true)) {
+                $presence[] = 'required_with:answers.expected_salary';
+            }
 
             if ($field['type'] === 'file' && $field['multiple']) {
                 // An untouched `name="x[]"` file input still posts one empty
@@ -544,6 +577,34 @@ class RecruitmentApplicationFormService
             fn (string $key): array => ['key' => $key, ...self::FIELD_CATALOG[$key]],
             array_keys(self::FIELD_CATALOG),
         ));
+    }
+
+    /** @return list<array{label: string, value: string}> */
+    public function responseSummary(RecruitmentApplication $application, string $locale): array
+    {
+        $answers = $application->answers->keyBy('field_key');
+        $summary = [];
+
+        foreach ($this->normalizeFields($application->formVersion?->fields_json ?? []) as $field) {
+            if ($field['type'] === 'file' || in_array($field['key'], ['privacy_consent', 'response_copy'], true)) {
+                continue;
+            }
+
+            $value = $answers->get($field['key'])?->answer_json['value'] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $option = collect($field['options'])->firstWhere('value', $value);
+            $summary[] = [
+                'label' => $field['label'][$locale] ?: $field['label']['en'],
+                'value' => (string) ($option['label'][$locale] ?? $option['label']['en'] ?? (is_bool($value)
+                    ? __('recruitment-applicant.response_receipt.'.($value ? 'yes' : 'no'), [], $locale)
+                    : $value)),
+            ];
+        }
+
+        return $summary;
     }
 
     /** @return array<string, mixed> */
@@ -662,6 +723,35 @@ class RecruitmentApplicationFormService
         $at = $at === false ? 0 : $at;
 
         return array_values([...array_slice($rest, 0, $at, true), ...$names, ...array_slice($rest, $at, null, true)]);
+    }
+
+    private function vacancyFields(ApplicationFormVersion $version, HiringCampaign $campaign): array
+    {
+        $fields = $this->normalizeFields($version->fields_json);
+        $position = $campaign->vacancy?->position;
+        $cities = collect([$position?->city, $position?->center?->city])
+            ->filter(fn ($city) => $city && $city->slug !== 'SYR')->unique('id');
+        if ($cities->isEmpty()) {
+            $scope = $campaign->vacancy?->createdFromRequest?->scopeCity;
+            if (! $scope || $scope->slug === 'SYR') {
+                return $fields;
+            }
+            $cities->push($scope);
+        }
+
+        $values = array_flip(config('recruitment.indicators.city_answers'));
+        $options = $cities->map(fn ($city) => [
+            'value' => $values[$city->slug] ?? strtolower($city->slug),
+            'label' => ['en' => $city->name_en, 'ar' => $city->name_ar ?: $city->name_en],
+        ])->values()->all();
+        foreach ($fields as $index => $field) {
+            if ($field['key'] === 'vacancy_city') {
+                $fields[$index]['required'] = true;
+                $fields[$index]['options'] = $options;
+            }
+        }
+
+        return $fields;
     }
 
     /** @param array<int, array<string, mixed>> $fields @return array<int, array<string, mixed>> */
