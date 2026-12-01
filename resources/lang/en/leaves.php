@@ -19,6 +19,8 @@ return [
     'status' => [
         'pending' => 'Pending',
         'overdue' => 'Overdue',
+        'awaiting-hr' => 'Awaiting HR',
+        'awaiting-hr-long' => 'The manager approved; waiting for HR approval',
         'accepted' => 'Accepted',
         'rejected' => 'Rejected',
         'cancelled' => 'Cancelled',
@@ -49,6 +51,7 @@ return [
 
     // Separator between the start and end of a period ("from → to").
     'range-separator' => '→',
+    'exceptional-december' => 'Exceptional December leave',
 
     // Counted durations. Always pass the number as :count.
     'duration' => [
@@ -100,6 +103,8 @@ return [
         'pending-managers' => 'Waiting for a decision from :managers, who has been sent a notification.',
         'pending-managers-hr-reader' => 'Waiting for a decision from :managers, who has been sent a notification. You have been informed.',
         'pending-hr' => 'Waiting for a decision from the HR team in :city, which has been sent a notification.',
+        'awaiting-hr-approval' => 'Your manager :manager approved this exceptional December leave. It now waits for the approval of the HR team in :city; nothing is deducted until HR approves.',
+        'awaiting-hr-approval-other' => 'The manager :manager approved this exceptional December leave. It now waits for the approval of the HR team in :city.',
         'pending-unassigned' => 'Waiting for a decision from HR. No manager or HR account was found to notify, so please let your HR team know.',
         'managers' => '{1} your manager :names|[2,*] your managers :names',
         // G-C-12: the same request read by someone other than the requester.
@@ -115,6 +120,7 @@ return [
         'decided-by' => 'Decided by :name on :date.',
         'decided-on-behalf' => 'Decided by :name (HR) on behalf of :manager on :date.',
         'decided-no-manager' => 'Decided by :name (HR, no direct manager) on :date.',
+        'decided-hr-approval' => 'Approved by the manager :manager, then decided by :name (HR) on :date.',
         'decided' => 'Decided on :date.',
         'awaiting-hr' => 'Next: HR marks the decision as seen. Nothing is needed from you.',
         'hr-seen' => 'HR has seen the decision. There are no further steps.',
@@ -138,6 +144,8 @@ return [
             'rejected-on-behalf' => 'HR (:name) rejected this request on behalf of :manager.',
             'accepted-no-manager' => 'HR (:name) accepted this request (no direct manager).',
             'rejected-no-manager' => 'HR (:name) rejected this request (no direct manager).',
+            'accepted-hr-approval' => 'The manager (:manager) and HR (:name) approved this exceptional December leave.',
+            'rejected-hr-approval' => 'The manager (:manager) approved, then HR (:name) rejected this exceptional December leave.',
             'accepted-by' => ':name accepted this request.',
             'rejected-by' => ':name rejected this request.',
             'accepted' => 'This request was accepted.',

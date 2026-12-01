@@ -15,7 +15,8 @@ use Illuminate\Support\Collection;
  *  - Pending: LeaveNotificationService::newRequestAudience() lists the people
  *    told about the request. Every direct manager among them decides,
  *    whatever their role (DEC-05 revision 2); HR only stands in (C3-Q1).
- *    Any one of them decides; there is no second approval.
+ *    Any one of them decides; there is no second approval, except for an
+ *    exceptional December leave (T1): the manager approves, then HR decides.
  *  - Accepted / rejected: the decision is final; the only remaining step is
  *    HR marking it as seen (hr_approved, LeaveRequestPolicy::review).
  *
@@ -59,6 +60,7 @@ class LeaveRequestNextStep
         $name = $this->isolate($decidedBy);
 
         return match (true) {
+            $leaveRequest->decision_basis === LeaveDecisionAuthority::HR_APPROVAL => __("leaves.decision.summary.{$outcome}-hr-approval", ['name' => $name, 'manager' => $this->isolate($leaveRequest->managerApprover?->name ?? '—')]),
             $leaveRequest->decision_basis === LeaveDecisionAuthority::ON_BEHALF && $onBehalfOf !== null => __("leaves.decision.summary.{$outcome}-on-behalf", ['name' => $name, 'manager' => $this->isolate($onBehalfOf)]),
             $leaveRequest->decision_basis === LeaveDecisionAuthority::NO_MANAGER => __("leaves.decision.summary.{$outcome}-no-manager", ['name' => $name]),
             $leaveRequest->decision_basis === LeaveDecisionAuthority::MANAGER => __("leaves.decision.summary.{$outcome}-manager", ['name' => $name]),
@@ -90,6 +92,21 @@ class LeaveRequestNextStep
     private function pending(LeaveRequest $leaveRequest, ?User $viewer): string
     {
         $requester = $leaveRequest->leaveBalance?->contract?->employee;
+
+        // T1: the manager approved an exceptional December leave; HR decides now.
+        if ($leaveRequest->awaitsHrApproval()) {
+            if ($viewer !== null && app(LeaveDecisionAuthority::class)->basisFor($viewer, $leaveRequest) !== null) {
+                return __('leaves.next-step.pending-you');
+            }
+
+            $forRequester = $viewer === null || ($requester !== null && (int) $viewer->employee_id === (int) $requester->id);
+
+            return __($forRequester ? 'leaves.next-step.awaiting-hr-approval' : 'leaves.next-step.awaiting-hr-approval-other', [
+                'manager' => $this->isolate($leaveRequest->managerApprover?->name ?? '—'),
+                'city' => $requester?->city?->name ?? '—',
+            ]);
+        }
+
         $audience = $this->notifications->newRequestAudience($leaveRequest, $requester?->account);
 
         if ($viewer !== null && $audience['managers']->contains('id', $viewer->id)) {
@@ -153,6 +170,9 @@ class LeaveRequestNextStep
             : null;
 
         $decision = match (true) {
+            $decidedBy && $leaveRequest->decision_basis === LeaveDecisionAuthority::HR_APPROVAL => __('leaves.next-step.decided-hr-approval', [
+                'name' => $this->isolate($decidedBy), 'manager' => $this->isolate($leaveRequest->managerApprover?->name ?? '—'), 'date' => $this->isolate((string) $date),
+            ]),
             $decidedBy && $leaveRequest->decision_basis === LeaveDecisionAuthority::ON_BEHALF && $onBehalfOf => __('leaves.next-step.decided-on-behalf', [
                 'name' => $this->isolate($decidedBy), 'manager' => $this->isolate($onBehalfOf), 'date' => $this->isolate((string) $date),
             ]),

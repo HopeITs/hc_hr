@@ -375,6 +375,10 @@ use App\Enums\LeaveRequestStatus;
             {{-- A real form, so Enter in the reason field submits (G-B-7). --}}
             <form wire:submit.prevent="submitDecision" class="space-y-6 sheet:flex-1 sheet:flex sheet:flex-col">
 
+                @if($decisionLeave->is_exceptional)
+                    <p data-testid="decision-exceptional"><x-tag variant="act">{{ __('leaves.exceptional-december') }}</x-tag></p>
+                @endif
+
                 <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="rounded-xl border border-line-soft p-4">
                         <dt class="text-small text-ink-2">{{ __('general.name') }}</dt>

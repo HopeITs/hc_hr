@@ -82,6 +82,9 @@ final class LeaveRequestReview
                 'decision_basis' => null,
                 'decided_on_behalf_of' => null,
                 'hr_approved' => false,
+                // T1: back to the manager means the manager decides again.
+                'manager_approved_at' => null,
+                'manager_approved_by' => null,
             ]);
             $this->addNote($leaveRequest, $actor, LeaveRequestNote::KIND_OBJECTION, $note);
 

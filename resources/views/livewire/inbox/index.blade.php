@@ -133,6 +133,9 @@
                                     · <bdi>{{ $row['leave_type'] }}</bdi>
                                     · <bdi dir="ltr">{{ $row['type'] === 'hour' ? $row['start_at']?->format('d-m-Y H:i').'–'.$row['end_at']?->format('H:i') : $row['start_at']?->format('d-m-Y').($row['end_at'] && ! $row['start_at']->isSameDay($row['end_at']) ? ' – '.$row['end_at']->format('d-m-Y') : '') }}</bdi>
                                     · <bdi>{{ $row['duration'] }}</bdi>
+                                    @if ($row['exceptional'] ?? false)
+                                        <x-tag class="ms-1" variant="act" data-testid="exceptional-tag">{{ __('leaves.exceptional-december') }}</x-tag>
+                                    @endif
                                 @elseif ($row['action'] !== 'journey')
                                     · <bdi>{{ $row['item'] }}</bdi>
                                 @endif
@@ -150,6 +153,8 @@
                             </p>
                             @if (($row['basis'] ?? null) === 'on_behalf')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.on_behalf', ['manager' => $row['managers']]) }}</p>
+                            @elseif (($row['basis'] ?? null) === 'hr_approval')
+                                <p class="mt-1 text-small font-semibold text-ink" data-testid="hr-approval-basis">{{ __('inbox.basis.hr_approval', ['manager' => $row['managers'] ?? '—']) }}</p>
                             @elseif (($row['basis'] ?? null) === 'no_manager')
                                 <p class="mt-1 text-small font-semibold text-ink">{{ __('inbox.basis.no_manager') }}</p>
                             @endif
