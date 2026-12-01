@@ -26,7 +26,7 @@ use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
  *
  * "Waiting" is measured from when the step became this user's, not from when
  * the request started: a request that spent a week with the manager has been
- * waiting on the finance approver only since the manager signed.
+ * waiting on governorate HR only since the manager signed.
  */
 class PendingApprovalTable extends LivewireTable
 {
@@ -161,7 +161,10 @@ class PendingApprovalTable extends LivewireTable
                     ->all()),
 
             SelectFilter::make(__('recruitment-workflow.your_step'), fn (Builder $query, $value) => $this->narrow($query, 'pending_definitions.step_key', $value), 'step')
+                // The financial approval was retired (2026-12-06): nothing can
+                // wait on it, so it is not offered.
                 ->options(collect(WorkflowStepKey::getValues())
+                    ->reject(fn ($key): bool => (int) $key === WorkflowStepKey::FinanceApproval)
                     ->mapWithKeys(fn ($key): array => [$key => WorkflowStepKey::getLocalizedName((int) $key)['value']])
                     ->all()),
 

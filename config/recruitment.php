@@ -89,27 +89,28 @@ return [
     | Permissions that belong to a person, never to a role
     |--------------------------------------------------------------------------
     |
-    | The fallback finance grant and the top-level grant answer "is this
-    | specific human the one?", so attaching either to a role would be a
-    | security hole rather than a convenience. When position data is present,
-    | the active Senior Financial Manager is the source of truth for finance.
-    |
-    | The fallback grant is resolved from direct grants only
+    | The top-level grant answers "is this specific human the one?", so
+    | attaching it to a role would be a security hole rather than a
+    | convenience. It is resolved from direct grants only
     | (model_has_permissions), so a role that somehow carries it still grants
     | nobody anything. Access Management is where it is handed out.
     |
+    | The financial approval step was retired on 2026-12-06, and with it the
+    | finance approver's grant and position title.
+    |
     */
 
-    'finance_approver_position_title' => 'Senior Financial Manager',
+    /*
+    | The finance department, by its `departments.code`. Finance is no longer
+    | a step in the workflow; it is consulted on the request instead (the
+    | `finance_consulted` field), and this is how that department is found.
+    */
+    'finance_department_code' => 'Fin',
 
     'user_level_permissions' => [
-        // The organization's single financial approver — today the holder of
-        // the Senior Financial Manager position.
-        'finance_approver' => 'recruitment-requests.approve-finance',
-
         // The top of the org chart: people with no manager above them, whose
-        // requests therefore skip the manager approval step. Finance and HR
-        // approval still apply to them.
+        // requests therefore skip the manager approval step. Governorate HR's
+        // approval still applies to them.
         'top_level_requester' => 'recruitment-requests.submit-without-manager',
     ],
 

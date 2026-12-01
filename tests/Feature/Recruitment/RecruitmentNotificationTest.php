@@ -56,12 +56,12 @@ class RecruitmentNotificationTest extends TestCase
     {
         Notification::fake();
 
-        ['instance' => $instance, 'manager' => $manager, 'finance' => $finance, 'requester' => $requester]
+        ['instance' => $instance, 'manager' => $manager, 'hr' => $hr, 'requester' => $requester]
             = $this->workflow();
 
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
 
-        Notification::assertSentTo($finance, RecruitmentApprovalAwaiting::class);
+        Notification::assertSentTo($hr, RecruitmentApprovalAwaiting::class);
         Notification::assertNotSentTo($requester, RecruitmentRequestDecided::class);
     }
 
@@ -96,15 +96,14 @@ class RecruitmentNotificationTest extends TestCase
     {
         Notification::fake();
 
-        ['instance' => $instance, 'manager' => $manager, 'finance' => $finance,
+        ['instance' => $instance, 'manager' => $manager,
             'hr' => $hr, 'requester' => $requester] = $this->workflow();
         $permissions = ['recruitment-requests.manage', 'recruitment-requests.view'];
         $otherHr = $this->makeUser($this->makeCity('DMS', '003'), 'HR-DMS', $permissions);
         $hrSyria = $this->makeUser($this->makeCity('SYR', '000'), 'HR-SYR', $permissions);
 
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
-        $this->approvals->approve($finance, $this->stepAt($instance, 2), 1);
-        $this->approvals->approve($hr, $this->stepAt($instance, 3), 1);
+        $this->approvals->approve($hr, $this->stepAt($instance, 2), 1);
 
         Notification::assertSentTo($requester, RecruitmentRequestDecided::class);
         Notification::assertSentTo($hr, RecruitmentRequestApprovedForHr::class);
@@ -157,11 +156,11 @@ class RecruitmentNotificationTest extends TestCase
     {
         Notification::fake();
 
-        ['instance' => $instance, 'finance' => $finance] = $this->workflow();
+        ['instance' => $instance, 'hr' => $hr] = $this->workflow();
 
         try {
             // Not this approver's step: refused at check 3.
-            $this->approvals->approve($finance, $this->stepAt($instance, 1), 1);
+            $this->approvals->approve($hr, $this->stepAt($instance, 1), 1);
         } catch (Throwable) {
             // The refusal is tested elsewhere; what matters here is the silence.
         }

@@ -28,7 +28,7 @@ class RecruitmentRequestChangeClassifier
     /** Wording. Nothing is invalidated; the workflow resumes where it stopped. */
     public const DESCRIPTIVE = 1;
 
-    /** Money. Financial review and everything after it are invalidated. */
+    /** Money. Governorate HR's review and everything after it are invalidated. */
     public const FINANCIAL = 2;
 
     /** Structure. Every approval is invalidated; the workflow starts over. */
@@ -115,9 +115,8 @@ class RecruitmentRequestChangeClassifier
     /**
      * The draft keys that belong to a category.
      *
-     * Exposed so the approval panel can offer each approver the fields their
-     * own step is about: the financial approver reviews money, so money is
-     * what they may send back for.
+     * Exposed so the approval panel can build the list of fields an approver
+     * may send back for (RecruitmentEditableFields).
      *
      * @return array<int, string>
      */
@@ -237,7 +236,9 @@ class RecruitmentRequestChangeClassifier
     {
         return match ($category) {
             self::SUBSTANTIVE => WorkflowStepKey::ManagerApproval,
-            self::FINANCIAL => WorkflowStepKey::FinanceApproval,
+            // The financial approval was retired (2026-12-06); governorate HR
+            // reviews the money now, so a pay change goes back to them.
+            self::FINANCIAL => WorkflowStepKey::GovernorateHrApproval,
             default => null,
         };
     }

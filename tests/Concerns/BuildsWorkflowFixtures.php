@@ -12,7 +12,6 @@ use App\Models\Contract;
 use App\Models\ContractType;
 use App\Models\Department;
 use App\Models\JobLevel;
-use App\Models\Permission;
 use App\Models\Position;
 use App\Models\Program;
 use App\Models\RecruitmentRequest;
@@ -22,10 +21,10 @@ use App\Services\RecruitmentWorkflowInstanceService;
 use App\Support\AccessPermissionCatalog;
 
 /**
- * A request part-way through its approvals, with the three approvers behind it.
+ * A request part-way through its approvals, with the two approvers behind it.
  *
  * Getting a workflow to the point where somebody can decide takes an org chart,
- * a financial approver, a governorate HR, a definition and a submitted version.
+ * a governorate HR, a definition and a submitted version.
  * A test about deciding should not have to restate all of that.
  */
 trait BuildsWorkflowFixtures
@@ -34,7 +33,7 @@ trait BuildsWorkflowFixtures
      * @return array{
      *   request: RecruitmentRequest,
      *   instance: \App\Models\RecruitmentWorkflowInstance,
-     *   requester: User, manager: User, finance: User, hr: User,
+     *   requester: User, manager: User, hr: User,
      *   position: Position
      * }
      */
@@ -44,7 +43,6 @@ trait BuildsWorkflowFixtures
 
         $requester = $this->makeUser($city, 'manager');
         $manager = $this->makeUser($city, 'manager');
-        $finance = $this->makeUser($city, 'manager');
         // CreatesHrFixtures builds roles through Spatie's class, which does not
         // run the automatic grant on App\Models\Role, so the governorate HR is
         // given its baseline here. manager comes with its own from the migration.
@@ -62,9 +60,6 @@ trait BuildsWorkflowFixtures
 
         $managerPosition = $this->workflowPosition($manager, $city, $program, $department, $level, $contractType, null, 'manager');
         $position = $this->workflowPosition($requester, $city, $program, $department, $level, $contractType, $managerPosition, 'requester');
-
-        // The financial approver is a person, never a role (D29).
-        $finance->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
 
         $this->workflowDefinition($requester);
 
@@ -88,7 +83,7 @@ trait BuildsWorkflowFixtures
 
         $instance = app(RecruitmentWorkflowInstanceService::class)->start($request->fresh(), $version);
 
-        return compact('request', 'instance', 'requester', 'manager', 'finance', 'hr', 'position')
+        return compact('request', 'instance', 'requester', 'manager', 'hr', 'position')
             + ['instance' => $instance->fresh(['steps.workflowStep', 'request', 'requestVersion'])];
     }
 
@@ -147,8 +142,7 @@ trait BuildsWorkflowFixtures
 
         $version->steps()->createMany([
             ['step_order' => 1, 'step_key' => WorkflowStepKey::ManagerApproval, 'role_key' => 'manager', 'scope_rule' => RecruitmentScopeType::DirectReports, 'required_condition_json' => $normal],
-            ['step_order' => 2, 'step_key' => WorkflowStepKey::FinanceApproval, 'role_key' => 'finance-approver', 'scope_rule' => RecruitmentScopeType::Organization, 'required_condition_json' => $normal],
-            ['step_order' => 3, 'step_key' => WorkflowStepKey::GovernorateHrApproval, 'role_key' => 'governorate-hr', 'scope_rule' => RecruitmentScopeType::City, 'required_condition_json' => $normal],
+            ['step_order' => 2, 'step_key' => WorkflowStepKey::GovernorateHrApproval, 'role_key' => 'governorate-hr', 'scope_rule' => RecruitmentScopeType::City, 'required_condition_json' => $normal],
         ]);
     }
 }

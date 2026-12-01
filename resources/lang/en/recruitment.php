@@ -533,7 +533,7 @@ return [
         'position_unknown' => 'Position not available',
         'reason' => 'Why it is being opened directly',
         'confirmations' => 'External approvals',
-        'confirmations_hint' => 'Document the manager and financial decisions made outside the system. Your HR action is recorded automatically.',
+        'confirmations_hint' => 'Document the manager\'s decision made outside the system. Your HR action is recorded automatically.',
         'confirmer_name' => 'Who confirmed it',
         'method' => 'How',
         'confirmed_at' => 'When',

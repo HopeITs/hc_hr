@@ -138,6 +138,23 @@
                         </li>
                     @endforeach
                 </ol>
+
+                {{-- M3: told about this version, not asked to decide it. --}}
+                @if ($latest && ! empty($notified ?? []))
+                    <div class="mt-5 border-t border-line-soft pt-4">
+                        <p class="text-caption font-semibold uppercase tracking-wider rtl:normal-case rtl:tracking-normal text-ink-2">{{ __('recruitment-notes.notified_title') }}</p>
+                        <ul class="mt-2 space-y-2" role="list">
+                            @foreach ($notified as $party)
+                                <li class="flex flex-wrap items-center gap-x-3 gap-y-1 text-small" wire:key="notified-{{ $loop->index }}">
+                                    <x-status tone="wait" icon="eye" :label="__('recruitment-notes.notified')" />
+                                    <span class="font-medium text-ink" dir="auto">{{ $party['name'] }}</span>
+                                    <span class="text-ink-3">· {{ __('recruitment-notes.parties.'.$party['party']) }}</span>
+                                    @if ($party['at'])<span class="num text-ink-3">· {{ $party['at'] }}</span>@endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
             </div>
         </details>
     @endforeach

@@ -40,8 +40,13 @@ Route::prefix('recruitment/requests')->name('recruitment.requests.')
         Route::get('/direct-open', DirectOpen::class)
             ->middleware('active_permission:recruitment-requests.direct-open')->name('direct-open');
         Route::get('/{requestId}/edit', Edit::class)->whereNumber('requestId')->middleware('active_permission:recruitment-requests.manage')->name('edit');
-        Route::get('/{requestId}', Details::class)->whereNumber('requestId')->name('show');
     });
+
+// M3: outside the group on purpose. The accountants of a request's city open
+// it by position, without recruitment-requests.view; the component resolves it
+// through visibleTo() and the policy (out of reach is a 404).
+Route::get('recruitment/requests/{requestId}', Details::class)->whereNumber('requestId')
+    ->name('recruitment.requests.show');
 
 Route::get('recruitment/approvals', Pending::class)
     ->middleware(['active_permission:recruitment-requests.approve'])

@@ -7,21 +7,56 @@ use App\Enums\RecruitmentRequestStatus;
 use App\Models\Position;
 use App\Models\RecruitmentRequest;
 use App\Models\User;
+use App\Services\RecruitmentNotifiedParties;
 use App\Services\RecruitmentScopeResolver;
 
 class RecruitmentRequestPolicy
 {
-    public function __construct(private readonly RecruitmentScopeResolver $scopes) {}
+    public function __construct(
+        private readonly RecruitmentScopeResolver $scopes,
+        private readonly RecruitmentNotifiedParties $notifiedParties,
+    ) {}
 
     public function viewAny(User $user): bool
     {
         return $user->hasActivePermission('recruitment-requests.view');
     }
 
+    /**
+     * M3: an accountant of the request's city reads it too, by position and
+     * without any recruitment permission. Reading only: every decision below
+     * still asks for its own permission and canAccessRequest().
+     */
     public function view(User $user, RecruitmentRequest $request): bool
     {
-        return $user->hasActivePermission('recruitment-requests.view')
-            && $this->scopes->canAccessRequest($user, $request);
+        return ($user->hasActivePermission('recruitment-requests.view')
+            && $this->scopes->canAccessRequest($user, $request))
+            || $this->notifiedParties->isAccountantFor($user, $request);
+    }
+
+    /**
+     * Adding a note (M3). Only the people with a say in this request: who
+     * raised it, whoever was assigned or acted on one of its steps, an
+     * accountant of its city, HR Syria and the governorate HR of its city.
+     * Reading it is never enough on its own, and seeing it is required.
+     */
+    public function comment(User $user, RecruitmentRequest $request): bool
+    {
+        if (! $this->view($user, $request)) {
+            return false;
+        }
+
+        $userId = (int) $user->getKey();
+        $role = strtoupper(trim((string) $user->myRole()));
+
+        return (int) $request->requester_user_id === $userId
+            || $request->workflowInstances()->whereHas('steps', fn ($steps) => $steps
+                ->where(fn ($mine) => $mine->where('assigned_user_id', $userId)->orWhere('acted_by_user_id', $userId)))
+                ->exists()
+            || $this->notifiedParties->isAccountantFor($user, $request)
+            || $role === 'HR-SYR'
+            || ($request->scope_city_id !== null && str_starts_with($role, 'HR-')
+                && $role === strtoupper($this->scopes->governorateHrRole((int) $request->scope_city_id)));
     }
 
     /** Page entry only. Persistence also checks the target/parent (D49/D50). */

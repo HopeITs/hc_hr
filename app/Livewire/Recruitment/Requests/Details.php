@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Recruitment\Requests;
 
+use App\Enums\RecruitmentCommentType;
 use App\Enums\RecruitmentEventType;
 use App\Enums\RecruitmentRequestStatus;
+use App\Enums\RecruitmentScopeType;
 use App\Livewire\Concerns\SubmitsRecruitmentRequests;
 use App\Livewire\Features\SupportToasts;
 use App\Models\Center;
@@ -15,18 +17,26 @@ use App\Models\Position;
 use App\Models\Program;
 use App\Models\RecruitmentRequest;
 use App\Models\RecruitmentWorkflowInstanceStep;
+use App\Models\User;
 use App\Models\Vacancy;
+use App\Notifications\RecruitmentNoteAdded;
 use App\Services\RecruitmentApprovalService;
 use App\Services\RecruitmentApprovalTrack;
 use App\Services\RecruitmentEditableFields;
+use App\Services\RecruitmentNotifiedParties;
 use App\Services\RecruitmentPendingApprovalQuery;
 use App\Services\RecruitmentRequestApplicationService;
 use App\Services\RecruitmentRequestSubmissionService;
+use App\Services\RecruitmentScopeResolver;
+use App\Services\RecruitmentWorkflowInstanceService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Throwable;
 
 class Details extends Component
 {
@@ -68,6 +78,9 @@ class Details extends Component
      */
     public bool $rejecting = false;
 
+    /** A note being written (M3). Notes are added, never edited or removed. */
+    public string $noteBody = '';
+
     public function mount(int $requestId): void
     {
         $this->requestId = $requestId;
@@ -100,9 +113,14 @@ class Details extends Component
 
     public function render()
     {
-        Gate::authorize('viewAny', RecruitmentRequest::class);
-        // Resolve through the same visibility boundary on every Livewire update.
-        $request = RecruitmentRequest::query()->visibleTo(auth()->user())
+        // The page also opens to the accountants of a city (M3), who hold no
+        // recruitment permission; anyone else still needs it to get this far.
+        if (app(RecruitmentNotifiedParties::class)->accountantCityIds(auth()->user()) === []) {
+            Gate::authorize('viewAny', RecruitmentRequest::class);
+        }
+        // Resolve through the same visibility boundary on every Livewire update;
+        // the view policy decides each request.
+        $request = RecruitmentRequest::query()->visibleTo(auth()->user(), true)
             ->with(['requester.profile', 'scopeCity', 'targetPosition', 'vacancy.position',
                 'versions' => fn ($query) => $query->orderByDesc('version_no'),
                 'events' => fn ($query) => $query->with(['actor.profile', 'requestVersion'])->orderBy('created_at')->orderBy('id'),
@@ -163,11 +181,13 @@ class Details extends Component
         // The road this request travels, shortened by whatever its own
         // workflow actually skips rather than by a style.
         $track = app(RecruitmentApprovalTrack::class)->for($request);
+        // Who was told without being asked to decide (M3).
+        $notified = app(RecruitmentNotifiedParties::class)->forTrack($request);
 
         return view('livewire.recruitment.requests.details', compact(
             'request', 'version', 'draftContext', 'previousRejections', 'pendingStep',
             'awaitingExecution', 'effectiveDate', 'mayExecuteNow',
-            'selectableFields', 'unlockedFields', 'track', 'canCreateCampaign',
+            'selectableFields', 'unlockedFields', 'track', 'canCreateCampaign', 'notified',
         ));
     }
 
@@ -256,6 +276,57 @@ class Details extends Component
     }
 
     /**
+     * Add a note to the request (M3).
+     *
+     * Append-only: a note is written once, with the author's role at the
+     * time, and never edited or removed. The requester and whoever the request
+     * is waiting on are told once it has committed, never the author.
+     */
+    public function addComment(RecruitmentScopeResolver $scopes, RecruitmentWorkflowInstanceService $instances): void
+    {
+        $request = $this->resolve();
+        Gate::authorize('comment', $request);
+
+        $this->noteBody = trim($this->noteBody);
+        $this->validate(['noteBody' => ['required', 'string', 'max:2000']], attributes: [
+            'noteBody' => __('recruitment-notes.note_label'),
+        ]);
+
+        /** @var User $author */
+        $author = auth()->user();
+        $body = $this->noteBody;
+
+        DB::transaction(function () use ($request, $author, $body, $scopes): void {
+            $versionId = $request->versions()->orderByDesc('version_no')->value('id');
+            $role = trim((string) $author->myRole());
+            $scopeType = $scopes->scopeType($author);
+
+            $request->comments()->create([
+                'request_version_id' => $versionId,
+                'user_id' => $author->getKey(),
+                'author_role' => $role !== '' ? $role : null,
+                'comment_type' => RecruitmentCommentType::General,
+                'body' => $body,
+            ]);
+
+            $request->events()->create([
+                'request_version_id' => $versionId,
+                'event_type' => RecruitmentEventType::CommentAdded,
+                'actor_user_id' => $author->getKey(),
+                'actor_role' => $role !== '' ? $role : 'system',
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeType === RecruitmentScopeType::DirectReports
+                    ? $scopes->position($author)?->getKey() : null,
+            ]);
+        });
+
+        $this->noteBody = '';
+        $this->resetErrorBag('noteBody');
+        $this->notifyOfNote($request, $author, $instances);
+        $this->toast(__('recruitment-notes.note_added'));
+    }
+
+    /**
      * Requests on this same position that were rejected before (D61).
      *
      * Rejection and cancellation release the position at once (D54), so the
@@ -301,9 +372,38 @@ class Details extends Component
             ->first();
     }
 
+    /** The requester and the current approver, never the author. Never blocking. */
+    private function notifyOfNote(RecruitmentRequest $request, User $author, RecruitmentWorkflowInstanceService $instances): void
+    {
+        $warn = fn (Throwable $exception) => Log::warning('A recruitment notification could not be sent.', [
+            'request_id' => $request->getKey(),
+            'exception' => $exception->getMessage(),
+        ]);
+
+        try {
+            $instance = $request->workflowInstances()->latest('id')->first();
+            $approver = $instance ? $instances->currentStep($instance)?->assignedUser : null;
+            $authorName = (string) ($author->profile?->name ?? $author->name);
+
+            collect([$request->requester, $approver])
+                ->filter()
+                ->unique(fn (User $user): int => (int) $user->getKey())
+                ->reject(fn (User $user): bool => (int) $user->getKey() === (int) $author->getKey())
+                ->each(function (User $user) use ($request, $authorName, $warn): void {
+                    try {
+                        $user->notify(new RecruitmentNoteAdded($request, $authorName));
+                    } catch (Throwable $exception) {
+                        $warn($exception);
+                    }
+                });
+        } catch (Throwable $exception) {
+            $warn($exception);
+        }
+    }
+
     private function resolve(): RecruitmentRequest
     {
-        $request = RecruitmentRequest::query()->visibleTo(auth()->user())->findOrFail($this->requestId);
+        $request = RecruitmentRequest::query()->visibleTo(auth()->user(), true)->findOrFail($this->requestId);
         Gate::authorize('view', $request);
 
         return $request;
