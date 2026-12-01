@@ -220,6 +220,11 @@ class JobPostGeneratorTest extends TestCase
             ->assertSet('city', 'HOMS')
             ->assertSet('jobTitle', 'IT Specialist')
             ->assertSee('2160 × 3840')
+            // The PNG export embeds the web fonts; the .otf files it once
+            // pointed at no longer exist, and the download then failed.
+            ->assertSee('SomarSans-Regular', false)
+            ->assertDontSee('.otf', false)
+            ->assertDontSee('.OTF', false)
             ->assertSee('data-recruitment-confirmation-modal="job-post-editor"', false)
             ->assertDontSee('wire:confirm', false)
             ->assertDontSee('@js(', false);

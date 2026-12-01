@@ -4,9 +4,11 @@
         data-job-post-editor
     x-data="{ format: 'story', downloading: false, downloadMessage: '' }"
     data-job-title="{{ $jobTitle }}"
-    data-font-regular="{{ asset('fonts/SomarSans/SomarSans-Regular.otf') }}"
-    data-font-bold="{{ asset('fonts/SomarSans/SOMARSANS-BOLD.OTF') }}"
-    data-font-black="{{ asset('fonts/SomarSans/SOMARSANS-BLACK.OTF') }}"
+    {{-- The web fonts (WOFF2 through Vite): the .otf files these once
+         pointed at were removed from public/fonts, which broke the export. --}}
+    data-font-regular="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Regular.woff2') }}"
+    data-font-bold="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Bold.woff2') }}"
+    data-font-black="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Black.woff2') }}"
     data-exporting="{{ __('recruitment.job_post.exporting') }}"
     data-downloaded="{{ __('recruitment.job_post.downloaded') }}"
     data-export-failed="{{ __('recruitment.job_post.export_failed') }}"
@@ -234,9 +236,9 @@
             const definitions = document.createElementNS(namespace, 'defs');
             const style = document.createElementNS(namespace, 'style');
             style.textContent = [
-                `@font-face{font-family:'SomarSans';font-weight:400;font-style:normal;src:url("${regular}") format('opentype');}`,
-                `@font-face{font-family:'SomarSans';font-weight:700;font-style:normal;src:url("${bold}") format('opentype');}`,
-                `@font-face{font-family:'SomarSans';font-weight:900;font-style:normal;src:url("${black}") format('opentype');}`,
+                `@font-face{font-family:'SomarSans';font-weight:400;font-style:normal;src:url("${regular}") format('woff2');}`,
+                `@font-face{font-family:'SomarSans';font-weight:700;font-style:normal;src:url("${bold}") format('woff2');}`,
+                `@font-face{font-family:'SomarSans';font-weight:900;font-style:normal;src:url("${black}") format('woff2');}`,
             ].join('');
             definitions.appendChild(style);
             svg.prepend(definitions);
