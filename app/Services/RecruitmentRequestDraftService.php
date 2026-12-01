@@ -231,6 +231,9 @@ class RecruitmentRequestDraftService
                     ),
                 ],
                 'detailed_explanation' => ['required', 'string'],
+                // M4: the keywords every CV of this vacancy is scored against.
+                'skills' => ['nullable', 'array', 'max:'.$this->maxKeywords()],
+                'skills.*' => ['string', 'max:'.(int) config('recruitment.cv.keyword_max_length', 60)],
             ];
         }
         if (in_array($type, [Type::FillVacancy, Type::CreatePosition], true)) {
@@ -255,12 +258,15 @@ class RecruitmentRequestDraftService
         // Strip fields for other request types and all caller-supplied internal state.
         $input = array_intersect_key($input, $rules);
         $input = array_map(fn ($value) => $value === '' ? null : $value, $input);
+        if (array_key_exists('skills', $input)) {
+            $input['skills'] = $this->normalizeKeywords($input['skills']);
+        }
         $prefixed = [];
         foreach ($rules as $field => $rule) {
             $prefixed['data.'.$field] = $rule;
         }
         $attributes = collect(array_keys($rules))
-            ->mapWithKeys(fn (string $field): array => ['data.'.$field => __('recruitment.'.$field)])
+            ->mapWithKeys(fn (string $field): array => ['data.'.$field => __('recruitment.'.str_replace('.*', '', $field))])
             ->all();
         $data = Validator::make(['data' => $input], $prefixed, [], $attributes)->validate()['data'];
         $data['request_type'] = $type;
@@ -273,6 +279,42 @@ class RecruitmentRequestDraftService
         }
 
         return $data;
+    }
+
+    /** M4: how many keywords a vacancy may name (`recruitment.cv.max_keywords`). */
+    public function maxKeywords(): int
+    {
+        return max(1, (int) config('recruitment.cv.max_keywords', 10));
+    }
+
+    /**
+     * M4: trimmed, blanks dropped, repeats (ignoring case) dropped, order kept.
+     * Anything that is not a list is passed on untouched for the rules to refuse.
+     */
+    private function normalizeKeywords(mixed $skills): mixed
+    {
+        if (! is_array($skills)) {
+            return $skills;
+        }
+
+        $kept = [];
+        $seen = [];
+        foreach ($skills as $skill) {
+            if (! is_string($skill)) {
+                $kept[] = $skill;
+
+                continue;
+            }
+
+            $skill = trim(preg_replace('/\s+/u', ' ', $skill) ?? $skill);
+            $key = mb_strtolower($skill);
+            if ($skill !== '' && ! isset($seen[$key])) {
+                $seen[$key] = true;
+                $kept[] = $skill;
+            }
+        }
+
+        return $kept === [] ? null : $kept;
     }
 
     /**

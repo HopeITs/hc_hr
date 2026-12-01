@@ -236,6 +236,10 @@
                 @endif
 
                 <div class="min-w-0 md:col-span-2">
+                    @include('livewire.recruitment.requests.partials.keywords')
+                </div>
+
+                <div class="min-w-0 md:col-span-2">
                     @include('livewire.recruitment.requests.partials.textarea', [
                         'field' => 'detailed_explanation', 'rows' => 5,
                         'placeholder' => __('recruitment.form_ui.justification_placeholder'),

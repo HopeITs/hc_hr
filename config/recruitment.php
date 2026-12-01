@@ -372,8 +372,9 @@ return [
     | What it produces is a reading aid, like the matching indicators: the
     | skills, education, languages and experience it found, set against what
     | the recruitment request asked for, with the evidence for each. It never
-    | ranks, filters or decides. Only the extracted facts are stored, never
-    | the CV's text.
+    | ranks, filters or decides by itself; the M4 match score (the `cv` block
+    | below) is read from it afterwards. Only the extracted facts are stored,
+    | never the CV's text.
     |
     */
 
@@ -439,6 +440,43 @@ return [
             'university', 'college', 'school', 'bachelor', 'master', 'diploma', 'degree', 'faculty', 'institute',
             'جامعة', 'كلية', 'مدرسة', 'ثانوية', 'بكالوريوس', 'إجازة', 'ماجستير', 'دبلوم', 'معهد', 'شهادة',
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | M4: keywords, match score and the automatic shortlist
+    |--------------------------------------------------------------------------
+    |
+    | Hiring meeting decisions (answers given 2026-12-01): a vacancy names at
+    | most `max_keywords` keywords; each CV gets one match score out of 100
+    | from its stored analysis (App\Services\Recruitment\Cv\MatchScore); when
+    | a campaign closes or expires, the best-scored untouched applications
+    | fill the shortlist up to `shortlist_limit` and the rest are archived
+    | without a rejection notice (App\Services\Recruitment\AutoShortlistService).
+    |
+    | Bump `score_version` whenever the weights or the formula change, so a
+    | stored score can be told apart from one computed under other rules.
+    |
+    */
+
+    'cv' => [
+        'max_keywords' => 10,
+        'keyword_max_length' => 60,
+        'score_version' => '1',
+        'score_weights' => [
+            'keywords' => 70,
+            'experience' => 15,
+            'education' => 15,
+        ],
+        // Counts every application already on the shortlist or past it,
+        // whoever put it there: the shortlist holds at most this many.
+        'shortlist_limit' => 30,
+        // How long a closed campaign waits for CVs still in scan or analysis
+        // before it is ranked with what exists.
+        'analysis_wait_hours' => 24,
+        // Campaign link modes (RecruitmentCampaignLinkMode values) never
+        // ranked automatically. M5 adds its "no application" mode here.
+        'auto_shortlist_excluded_modes' => [],
     ],
 
     'tags' => [

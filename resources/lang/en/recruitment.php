@@ -305,6 +305,7 @@ return [
     'reason' => 'Reason',
     'main_duties' => 'Main duties',
     'required_qualifications' => 'Required qualifications',
+    'skills' => 'Keywords',
     'detailed_explanation' => 'Business justification / detailed explanation',
     'requests' => 'Recruitment requests',
     // Under the requests page title (quick fixes 6, 7): how a hire starts, for whoever is new to it.
@@ -602,6 +603,12 @@ return [
 
     // The guided request form (create / edit): sections, help and actions.
     'form_ui' => [
+        // M4: the vacancy's keywords (partials/keywords.blade.php).
+        'skills_placeholder' => 'Type a keyword, then Enter',
+        'skills_add' => 'Add',
+        'skills_remove' => 'Remove :keyword',
+        'skills_count' => ':count of :max',
+        'skills_help' => 'Up to :max short keywords, :length characters each: the skills or tools the job needs (e.g. Excel, accounting, working with children). Every CV is scored against them, and the best-matching CVs reach the shortlist when the campaign closes.',
         'lead' => 'Fill in what applies to your request and save it as a draft. When you submit it, it goes to the approvers in order — nothing changes in the positions until it is fully approved.',
         'edit_title' => 'Edit recruitment request',
         'overview' => 'Request overview',

@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
  */
 class CvAnalyzer
 {
-    public const VERSION = '1';
+    // 2: the request's skill terms are capped at recruitment.cv.max_keywords (M4).
+    public const VERSION = '2';
 
     private const WORD_NUMBERS = [
         'سنه' => 1, 'سنتين' => 2, 'سنتان' => 2, 'ثلاث' => 3, 'ثلاثه' => 3, 'اربع' => 4, 'اربعه' => 4,
@@ -387,7 +388,8 @@ class CvAnalyzer
             ->map(fn (string $part): string => trim(preg_replace('/^[\s\-–\d.)]+/u', '', $part) ?? $part))
             ->filter(fn (string $part): bool => mb_strlen($part) >= 2 && mb_strlen($part) <= 120)
             ->unique()
-            ->take(30)
+            // M4: a request saved before the limit may hold more; the first N count.
+            ->take(max(1, (int) config('recruitment.cv.max_keywords', 10)))
             ->values()
             ->all();
     }

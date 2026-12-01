@@ -372,6 +372,10 @@ class RecruitmentRequestSubmissionService
             'salary_per' => $payload['salary_per'] ?? null,
             'main_duties' => $payload['responsibilities'] ?? null,
             'required_qualifications' => $payload['qualifications'] ?? null,
+            // M4: one keyword per line, as CvAnalyzer::skillTerms() splits them.
+            'required_skills' => is_array($payload['skills'] ?? null) && $payload['skills'] !== []
+                ? implode("\n", $payload['skills'])
+                : null,
             'detailed_explanation' => $payload['detailed_explanation'] ?? null,
             'reason' => $payload['reason'] ?? null,
         ];

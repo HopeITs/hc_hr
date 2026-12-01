@@ -305,6 +305,7 @@ return [
     'reason' => 'السبب',
     'main_duties' => 'المهام الرئيسية',
     'required_qualifications' => 'المؤهلات المطلوبة',
+    'skills' => 'الكلمات المفتاحية',
     'detailed_explanation' => 'المبرّر العملي / الشرح التفصيلي',
     'requests' => 'طلبات التوظيف',
     // Under the requests page title (quick fixes 6, 7): how a hire starts, for whoever is new to it.
@@ -602,6 +603,12 @@ return [
 
     // نموذج الطلب الموجَّه (إنشاء / تعديل): الأقسام والإرشادات والإجراءات.
     'form_ui' => [
+        // M4: the vacancy's keywords (partials/keywords.blade.php).
+        'skills_placeholder' => 'اكتب كلمة مفتاحية ثم اضغط Enter',
+        'skills_add' => 'إضافة',
+        'skills_remove' => 'إزالة :keyword',
+        'skills_count' => ':count من :max',
+        'skills_help' => 'حتى :max كلمات مفتاحية قصيرة، :length حرفًا لكل منها: المهارات أو الأدوات التي تحتاجها الوظيفة (مثل Excel، محاسبة، العمل مع الأطفال). تُقيَّم كل سيرة ذاتية بها، وتصل الأكثر مطابقة إلى القائمة المختصرة عند إغلاق الحملة.',
         'lead' => 'املأ ما يخصّ طلبك واحفظه مسودة. عند إرساله يمرّ على جهات الموافقة بالترتيب، ولا يتغيّر شيء في المناصب قبل اعتماده نهائياً.',
         'edit_title' => 'تعديل طلب التوظيف',
         'overview' => 'نظرة عامة على الطلب',
