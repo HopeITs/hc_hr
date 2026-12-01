@@ -376,7 +376,46 @@ return [
     | ranks, filters or decides. Only the extracted facts are stored, never
     | the CV's text.
     |
+    | The one exception to "nothing leaves the server" is AI screening below,
+    | and only when it is switched on.
+    |
     */
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI screening (decided 2026-12-01)
+    |--------------------------------------------------------------------------
+    |
+    | After the reading above, the CV's text is sent to Gemini (the key in
+    | config/assistant.php) with the vacancy's requirements, and comes back
+    | as a 0–100 match score, a short summary and a suggested decision:
+    | shortlist, review or reject.
+    |
+    | Before it is sent the text goes through CvRedactor: the applicant's
+    | name, phone, email, links, address and ID/birth lines are removed. Only
+    | education, experience and skills travel.
+    |
+    | The AI never decides. HR accepts suggestions in one go from the
+    | applicants list, and each becomes an ordinary recorded decision under
+    | that HR user's name. Off by default: with it off, or with no Gemini
+    | key, nothing is sent anywhere.
+    |
+    */
+
+    'ai_screening' => [
+        'enabled' => env('RECRUITMENT_AI_SCREENING', false),
+        // Characters of redacted CV text sent to the model.
+        'max_chars' => 12000,
+        'timeout' => 45,
+        'temperature' => 0.1,
+        // Bump when the prompt changes, so old results can be told apart.
+        'prompt_version' => 'v1',
+        // The model proposes a decision; these keep it consistent with its score.
+        'thresholds' => [
+            'shortlist' => 75,
+            'reject' => 40,
+        ],
+    ],
 
     'cv_analysis' => [
         'enabled' => env('RECRUITMENT_CV_ANALYSIS', true),
