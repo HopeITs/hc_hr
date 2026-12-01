@@ -333,6 +333,20 @@ class RecruitmentHiringConversionService
     }
 
     /**
+     * The new employee's details are complete and valid (the same rules as the
+     * hire), checked before HR is asked to confirm it: a hire is irreversible,
+     * so what is missing is shown on its field first.
+     *
+     * @param  array<string, mixed>  $input
+     *
+     * @throws ValidationException
+     */
+    public function checkEmployee(array $input): void
+    {
+        $this->validateEmployee($input);
+    }
+
+    /**
      * The names the applicant gave on the application this offer came from,
      * keyed like the form fields; empty when the form did not ask for them.
      *

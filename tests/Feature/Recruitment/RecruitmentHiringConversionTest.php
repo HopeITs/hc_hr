@@ -347,6 +347,47 @@ class RecruitmentHiringConversionTest extends TestCase
         $this->assertNotContains($sim->id, $asked);
     }
 
+    /** A missing gender (no browser check catches it) stops at its field, before the irreversible confirm. */
+    public function test_a_missing_field_is_shown_on_it_before_the_confirm_opens(): void
+    {
+        Notification::fake();
+        [, $offer] = $this->accepted();
+        $this->actingAs($this->hr);
+        $employeesBefore = Employee::query()->count();
+
+        $page = Livewire::test(Convert::class, ['offerId' => $offer->id])
+            ->set('employee', $this->person(['gender' => '', 'lastNameAr' => '']))
+            ->call('confirmHire')
+            ->assertHasErrors(['employee.gender', 'employee.lastNameAr'])
+            ->assertNotDispatched('confirm-dialog');
+
+        // The error summary is there to take HR to the first field.
+        $page->assertSeeHtml('data-error-key="employee.gender"');
+        $this->assertSame($employeesBefore, Employee::query()->count());
+
+        // Filled in: the confirm opens, and the old errors are gone.
+        $page->set('employee.gender', '2')
+            ->set('employee.lastNameAr', 'واحد')
+            ->call('confirmHire')
+            ->assertHasNoErrors()
+            ->assertDispatched('confirm-dialog');
+    }
+
+    /** The server checks every field and answers in the page's language: no English browser bubbles, and the required dropdowns say so. */
+    public function test_the_hire_form_leaves_checking_to_the_server_and_marks_required_dropdowns(): void
+    {
+        Notification::fake();
+        [, $offer] = $this->accepted();
+        $this->actingAs($this->hr);
+
+        $html = Livewire::test(Convert::class, ['offerId' => $offer->id])->html();
+
+        $this->assertMatchesRegularExpression('/<form[^>]*wire:submit="confirmHire"[^>]*novalidate/s', $html);
+        foreach (['nationality', 'gender', 'maritalStatus'] as $id) {
+            $this->assertMatchesRegularExpression('/<select[^>]*id="'.$id.'"[^>]*required|<select[^>]*required[^>]*id="'.$id.'"/s', $html, $id);
+        }
+    }
+
     /** The hire page starts from the position's list, not from every item. */
     public function test_the_hire_page_starts_from_the_position_list(): void
     {

@@ -94,6 +94,19 @@ class Convert extends Component
         Gate::authorize('convert', $conversion);
         $this->resetErrorBag();
 
+        // What is missing shows on its field before the irreversible confirm.
+        if ($this->mode === Conversions::MODE_CREATE) {
+            try {
+                $conversions->checkEmployee($this->employee);
+            } catch (ValidationException $exception) {
+                foreach ($exception->errors() as $field => $messages) {
+                    $this->addError($field, $messages[0]);
+                }
+
+                return;
+            }
+        }
+
         // A name only for an employee the candidate may be linked to: an id
         // typed into the request names nobody.
         $linked = $this->mode === Conversions::MODE_LINK

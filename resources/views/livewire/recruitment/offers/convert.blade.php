@@ -88,7 +88,11 @@
             </p>
         </section>
 
-        <form wire:submit="confirmHire" class="space-y-6">
+        {{-- novalidate: the server checks every field (confirmHire) and answers in the page's language; the browser's own bubbles were English. --}}
+        <form wire:submit="confirmHire" class="space-y-6" novalidate>
+            {{-- After a failed confirm, takes HR to the first field with an error. --}}
+            <x-forms.errors-validation-list />
+
             {{-- Who the employee is --}}
             <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-6" data-tour="convert.employee">
                 <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.conversions.employee_section') }}</h2>
@@ -158,7 +162,7 @@
 
                         <div>
                             <x-forms.input-label for="nationality" required>{{ __('general.nationality') }}</x-forms.input-label>
-                            <x-forms.select2-input id="nationality" wire:model.live="employee.nationality">
+                            <x-forms.select2-input id="nationality" required wire:model.live="employee.nationality">
                                 @foreach (Nationality::getValues() as $value)
                                     <option value="{{ $value }}">{{ Nationality::getLocalizedName($value) }}</option>
                                 @endforeach
@@ -172,7 +176,7 @@
                         </div>
                         <div>
                             <x-forms.input-label for="gender" required>{{ __('general.gender') }}</x-forms.input-label>
-                            <x-forms.select2-input id="gender" wire:model="employee.gender">
+                            <x-forms.select2-input id="gender" required wire:model="employee.gender">
                                 <option value="">{{ __('recruitment.choose') }}</option>
                                 <option value="{{ Gender::Male }}">{{ __('general.male') }}</option>
                                 <option value="{{ Gender::Female }}">{{ __('general.female') }}</option>
@@ -181,7 +185,7 @@
                         </div>
                         <div>
                             <x-forms.input-label for="maritalStatus" required>{{ __('general.marital_status') }}</x-forms.input-label>
-                            <x-forms.select2-input id="maritalStatus" wire:model="employee.maritalStatus">
+                            <x-forms.select2-input id="maritalStatus" required wire:model="employee.maritalStatus">
                                 <option value="">{{ __('recruitment.choose') }}</option>
                                 @foreach (MaritalStatus::getValues() as $value)
                                     <option value="{{ $value }}">{{ MaritalStatus::getLocalizedName($value)['value'] }}</option>
