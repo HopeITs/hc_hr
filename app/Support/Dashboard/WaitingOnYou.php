@@ -55,13 +55,13 @@ class WaitingOnYou
     }
 
     /**
-     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int}}
+     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int, recruitment: int}}
      */
     public function inbox(User $user): array
     {
         return $this->inbox->hasSources($user)
             ? $this->inbox->shared($user)
-            : ['rows' => collect(), 'counts' => ['all' => 0, 'decide' => 0, 'review' => 0, 'checklist' => 0, 'profile' => 0, 'journey' => 0]];
+            : ['rows' => collect(), 'counts' => ['all' => 0, 'decide' => 0, 'review' => 0, 'checklist' => 0, 'profile' => 0, 'journey' => 0, 'recruitment' => 0]];
     }
 
     /**
@@ -162,7 +162,7 @@ class WaitingOnYou
             'action' => $row['action'],
             // What the row is, in words: a journey row names itself (journey_inbox.*).
             'label' => $row['label'] ?? __('inbox.action.'.$row['action']),
-            'name' => (string) ($row['subject']?->name ?? ''),
+            'name' => (string) ($row['subject_name'] ?? $row['subject']?->name ?? ''),
             'what' => $row['source'] === 'leave' ? $row['leave_type'] : $row['item'],
             'city' => $row['city'] ?? null,
             'from' => isset($row['start_at']) ? $row['start_at']->toDateString() : null,

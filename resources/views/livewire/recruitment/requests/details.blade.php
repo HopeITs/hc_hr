@@ -192,6 +192,9 @@
                         if ($f === 'salary_amount') {
                             return $v.' '.\App\Enums\Currency::getLocalizedName((int) $detail->currency)[app()->getLocale()].' / '.\App\Enums\SalaryPer::getLocalizedName((int) $detail->salary_per)['value'];
                         }
+                        if ($f === 'contract_type_id') {
+                            return $detail->contractType?->name;
+                        }
                         if ($v instanceof \DateTimeInterface) {
                             return $v->translatedFormat('j M Y');
                         }
@@ -199,7 +202,7 @@
                     };
                     $groups = [
                         'role' => ['role_title_en', 'role_title_ar'],
-                        'terms' => ['priority', 'salary_amount', 'weekly_hours', 'expected_start_date', 'volunteer_type', 'volunteer_period_start_date', 'volunteer_period_end_date'],
+                        'terms' => ['priority', 'contract_type_id', 'salary_amount', 'weekly_hours', 'expected_start_date', 'volunteer_type', 'volunteer_period_start_date', 'volunteer_period_end_date'],
                         'reason' => ['recruitment_reason', 'other_reason', 'reason', 'detailed_explanation'],
                         'description' => ['main_duties', 'required_qualifications'],
                     ];
@@ -262,7 +265,11 @@
                                         @foreach ($present as $f)
                                             @php $long = in_array($f, ['main_duties', 'required_qualifications', 'detailed_explanation', 'reason', 'other_reason'], true); @endphp
                                             <div @class(['min-w-0', 'sm:col-span-2' => $long])>
-                                                <dt class="text-caption text-secondary-medium">{{ __('recruitment.'.($f === 'expected_start_date' ? 'needed_by_date' : $f)) }}</dt>
+                                                <dt class="text-caption text-secondary-medium">{{ __('recruitment.'.match ($f) {
+                                                    'expected_start_date' => 'needed_by_date',
+                                                    'contract_type_id' => 'contract_type',
+                                                    default => $f,
+                                                }) }}</dt>
                                                 <dd @class(['mt-0.5 whitespace-pre-wrap break-words text-neutral-900', 'max-w-prose text-body leading-relaxed' => $long, 'font-medium' => ! $long]) dir="auto">{{ $value($f) }}</dd>
                                             </div>
                                         @endforeach

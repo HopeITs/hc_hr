@@ -33,8 +33,8 @@
 
             <div>
                 <x-forms.input-label for="directOpenReason" required>{{ __('recruitment.direct_open.reason') }}</x-forms.input-label>
-                <textarea id="directOpenReason" rows="3" wire:model="documentation.direct_open_reason"
-                    class="mt-1 w-full rounded-control border-secondary-light" dir="auto"></textarea>
+                <x-forms.textarea id="directOpenReason" rows="3" wire:model="documentation.direct_open_reason"
+                    class="mt-1" dir="auto" />
                 <p class="mt-1 text-sm text-primary">@error('direct_open_reason'){{ $message }}@enderror</p>
             </div>
         </section>
@@ -62,12 +62,10 @@
 
                     <div class="flex flex-wrap gap-4">
                         @foreach ($decisions as $value)
-                            <label class="flex items-center gap-2 text-sm">
-                                <input type="radio" value="{{ $value }}"
-                                    wire:model.live="documentation.confirmations.{{ $stepKey }}.decision"
-                                    class="border-secondary-light text-primary">
-                                <span>{{ __('recruitment.direct_open.decisions.'.$value) }}</span>
-                            </label>
+                            <x-forms.radio-input :value="$value"
+                                wire:model.live="documentation.confirmations.{{ $stepKey }}.decision">
+                                {{ __('recruitment.direct_open.decisions.'.$value) }}
+                            </x-forms.radio-input>
                         @endforeach
                     </div>
                     <p class="mt-1 text-sm text-primary">@error('confirmations.'.$stepKey.'.decision'){{ $message }}@enderror</p>
@@ -75,9 +73,9 @@
                     @if ($decision === \App\Enums\ExternalConfirmationDecision::NotApplicable)
                         <div class="mt-4">
                             <x-forms.input-label for="na-{{ $stepKey }}" required>{{ __('recruitment.direct_open.not_applicable_reason') }}</x-forms.input-label>
-                            <textarea id="na-{{ $stepKey }}" rows="2"
+                            <x-forms.textarea id="na-{{ $stepKey }}" rows="2"
                                 wire:model="documentation.confirmations.{{ $stepKey }}.not_applicable_reason"
-                                class="mt-1 w-full rounded-control border-secondary-light" dir="auto"></textarea>
+                                class="mt-1" dir="auto" />
                             <p class="mt-1 text-sm text-primary">@error('confirmations.'.$stepKey.'.not_applicable_reason'){{ $message }}@enderror</p>
                         </div>
                     @elseif ($decision === \App\Enums\ExternalConfirmationDecision::Approved)
@@ -108,7 +106,7 @@
                                 <x-forms.input-label for="how-{{ $stepKey }}" required>{{ __('recruitment.direct_open.method') }}</x-forms.input-label>
                                 <select id="how-{{ $stepKey }}"
                                     wire:model="documentation.confirmations.{{ $stepKey }}.method"
-                                    class="h-[37.6px] w-full rounded-control border-secondary-light">
+                                    class="hc-field">
                                     <option value="">—</option>
                                     @foreach ($methods as $method)
                                         <option value="{{ $method }}">{{ __('recruitment.direct_open.methods.'.$method) }}</option>
@@ -120,15 +118,15 @@
                                 <x-forms.input-label for="when-{{ $stepKey }}" required>{{ __('recruitment.direct_open.confirmed_at') }}</x-forms.input-label>
                                 <input id="when-{{ $stepKey }}" type="date"
                                     wire:model="documentation.confirmations.{{ $stepKey }}.confirmed_at"
-                                    class="h-[37.6px] w-full rounded-control border-secondary-light">
+                                    class="hc-field num">
                                 <p class="mt-1 text-sm text-primary">@error('confirmations.'.$stepKey.'.confirmed_at'){{ $message }}@enderror</p>
                             </div>
                         </div>
                         <div class="mt-4">
                             <x-forms.input-label for="notes-{{ $stepKey }}">{{ __('recruitment.direct_open.notes') }}</x-forms.input-label>
-                            <textarea id="notes-{{ $stepKey }}" rows="2"
+                            <x-forms.textarea id="notes-{{ $stepKey }}" rows="2"
                                 wire:model="documentation.confirmations.{{ $stepKey }}.notes"
-                                class="mt-1 w-full rounded-control border-secondary-light" dir="auto"></textarea>
+                                class="mt-1" dir="auto" />
                         </div>
                     @endif
                 </fieldset>

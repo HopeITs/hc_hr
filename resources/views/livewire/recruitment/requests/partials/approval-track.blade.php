@@ -77,6 +77,8 @@
                             $isReached = $reached($stop);
                             $nextReached = $reached($stops[$index + 1] ?? null);
                             $isCurrent = $stop['state'] === $states::CURRENT;
+                            $role = role_label($stop['role'] ?? null);
+                            $role = $role !== ($stop['role'] ?? null) ? $role : '';
                             $dot = match ($stop['state']) {
                                 $states::DONE => 'bg-neutral-900 text-white',
                                 $states::CURRENT => 'bg-card ring-[3px] ring-inset ring-primary',
@@ -111,11 +113,11 @@
                                     <p class="mt-0.5 text-caption font-semibold text-primary">{{ __('recruitment.track.states.'.$states::CURRENT) }}</p>
                                 @endif
 
-                                @if ($stop['by'] || $stop['at'] || ! empty($stop['role']))
+                                @if ($stop['by'] || $stop['at'] || $role !== '')
                                     <p class="mt-1 text-caption leading-snug text-secondary-medium">
                                         @if ($stop['by'])<span class="block font-medium text-secondary-dark">{{ $stop['by'] }}</span>@endif
                                         {{-- The role recorded on the decision, never today's (task 10). --}}
-                                        @if (! empty($stop['role']))<span class="block">{{ $stop['role'] }}</span>@endif
+                                        @if ($role !== '')<span class="block">{{ $role }}</span>@endif
                                         @if ($stop['at'])<span class="block tabular-nums">{{ $stop['at'] }}</span>@endif
                                     </p>
                                 @endif

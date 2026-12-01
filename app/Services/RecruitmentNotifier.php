@@ -156,10 +156,14 @@ class RecruitmentNotifier
     private function notifyHr(RecruitmentRequest $request, bool $applied): void
     {
         try {
+            $scopes = app(RecruitmentScopeResolver::class);
+
             User::broadcastRecipientsQuery()
                 ->get()
                 ->filter(fn (User $user): bool => $user->activeRoleIs('HR')
-                    && $user->hasActivePermission('recruitment-requests.manage'))
+                    && $user->hasActivePermission('recruitment-requests.manage')
+                    && $user->hasActivePermission('recruitment-requests.view')
+                    && $scopes->canAccessRequest($user, $request))
                 ->each(fn (User $user) => $this->send(
                     $user, new RecruitmentRequestApprovedForHr($request, $applied),
                 ));

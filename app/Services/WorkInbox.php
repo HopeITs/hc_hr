@@ -69,7 +69,7 @@ final class WorkInbox
      * reads afresh. The inbox page itself decides and re-reads within one
      * request, so it keeps calling snapshot().
      *
-     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int}}
+     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int, recruitment: int}}
      */
     public function shared(User $user): array
     {
@@ -86,7 +86,7 @@ final class WorkInbox
     /**
      * The listed rows and the exact counts, from one pass over the sources.
      *
-     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int}}
+     * @return array{rows: Collection<int, array<string, mixed>>, counts: array{all: int, decide: int, review: int, checklist: int, profile: int, journey: int, recruitment: int}}
      */
     public function snapshot(User $user): array
     {
@@ -108,6 +108,7 @@ final class WorkInbox
         [$owned, $ownedTotal] = app(Inbox\OnboardingOwnerInbox::class)->collect($user, self::PER_SOURCE);
         $journey = $journey->merge($owned);
         $journeyTotal += $ownedTotal;
+        [$recruitment, $recruitmentTotal] = app(Inbox\RecruitmentApprovalInboxSource::class)->collect($user, self::PER_SOURCE);
 
         return [
             'rows' => collect()
@@ -117,15 +118,17 @@ final class WorkInbox
                 ->merge($finalize)
                 ->merge($profile)
                 ->merge($journey)
+                ->merge($recruitment)
                 ->sortBy('waiting_since')
                 ->values(),
             'counts' => [
-                'all' => $decideTotal + $reviewTotal + $checklistTotal + $finalizeTotal + $profileTotal + $journeyTotal,
+                'all' => $decideTotal + $reviewTotal + $checklistTotal + $finalizeTotal + $profileTotal + $journeyTotal + $recruitmentTotal,
                 'decide' => $decideTotal,
                 'review' => $reviewTotal,
                 'checklist' => $checklistTotal + $finalizeTotal,
                 'profile' => $profileTotal,
                 'journey' => $journeyTotal,
+                'recruitment' => $recruitmentTotal,
             ],
         ];
     }
@@ -170,6 +173,7 @@ final class WorkInbox
             || $user->canHandOutItems()
             || ($this->isHr($user) && $user->hasActivePermission('employees.update'))
             || app(JourneyInbox::class)->hasSources($user)
+            || app(Inbox\RecruitmentApprovalInboxSource::class)->visibleTo($user)
             // A direct manager decides whatever their role (DEC-05 revision 2).
             || app(LeaveDecisionAuthority::class)->holdsManagerPosition($user);
     }

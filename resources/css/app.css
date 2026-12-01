@@ -891,6 +891,8 @@ select.public-career-select option:checked {
     .select2-dropdown,
     .select2-container--default .select2-search--dropdown .select2-search__field {
         border-color: var(--color-line) !important;
+        background-color: var(--color-field) !important;
+        color: var(--color-ink) !important;
     }
 
     .select2-container--default .select2-selection--single .select2-selection__placeholder,
