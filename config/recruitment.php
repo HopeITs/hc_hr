@@ -259,6 +259,7 @@ return [
     */
 
     'interviews' => [
+        'reschedule_warning_hours' => 24,
         'reminder_offsets_minutes' => [1440],
         'notice_queue' => env('RECRUITMENT_NOTICE_QUEUE', 'default'),
         // A queued email still unsent after this long is dispatched again by

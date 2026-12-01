@@ -148,9 +148,9 @@
                         <div class="mt-2">
                             {{-- The page's single red button: the one move that keeps this application going. --}}
                             @if ($currentApplication->status === ApplicationStatus::Shortlisted && Gate::allows('schedule', [\App\Models\RecruitmentInterview::class, $currentApplication]))
-                                <a href="{ route('recruitment.interviews.create', ['applicationId' => $currentApplication->id]) }" wire:navigate class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-small font-semibold text-white shadow-e1 hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.interviews.schedule') }}<flux:icon.arrow-right variant="micro" class="size-4 rtl:rotate-180" aria-hidden="true" /></a>
+                                <a href="{{ route('recruitment.interviews.create', ['applicationId' => $currentApplication->id]) }}" wire:navigate class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-small font-semibold text-white shadow-e1 hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.interviews.schedule') }}<flux:icon.arrow-right variant="micro" class="size-4 rtl:rotate-180" aria-hidden="true" /></a>
                             @elseif ($currentApplication->status === ApplicationStatus::Selected && Gate::allows('create', [\App\Models\RecruitmentJobOffer::class, $currentApplication]))
-                                <a href="{ route('recruitment.offers.create', ['applicationId' => $currentApplication->id]) }" wire:navigate class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-small font-semibold text-white shadow-e1 hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.offers.create') }}<flux:icon.arrow-right variant="micro" class="size-4 rtl:rotate-180" aria-hidden="true" /></a>
+                                <a href="{{ route('recruitment.offers.create', ['applicationId' => $currentApplication->id]) }}" wire:navigate class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-4 text-small font-semibold text-white shadow-e1 hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.offers.create') }}<flux:icon.arrow-right variant="micro" class="size-4 rtl:rotate-180" aria-hidden="true" /></a>
                             @elseif ($currentApplication->status === ApplicationStatus::InterviewScheduled)
                                 <p class="flex items-center gap-2 text-small text-secondary-dark"><flux:icon.clock variant="mini" class="size-4 text-secondary-medium" aria-hidden="true" />{{ __('recruitment-applicant.profile.awaiting_interview') }}</p>
                             @elseif ($nextTarget)
@@ -283,9 +283,23 @@
                                     <h4 id="workflow-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.workflow') }}</h4>
 
                                     @if (! empty($targets))
+                                        @php
+                                            $cvFiles = $application->files
+                                                ->where('file_type', \App\Models\RecruitmentApplicantFile::TYPE_CV)
+                                                ->reject(fn ($file) => $file->isArchived());
+                                            $cvScans = $cvFiles->pluck('scan_status')->unique();
+                                        @endphp
+                                        <div class="flex flex-wrap gap-2">
+                                            @forelse ($cvScans as $scan)
+                                                <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_status', ['status' => __('recruitment-applicant.scan.'.$scan)]) }}</x-tag>
+                                            @empty
+                                                <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_missing') }}</x-tag>
+                                            @endforelse
+                                        </div>
                                         @if ($statusApplicationId === $application->id)
-                                            {{-- Keyed apart from the buttons it replaces, so each is swapped in whole. --}}
-                                            <div wire:key="decision-panel-{{ $application->id }}" class="rounded-control border border-neutral-200 bg-neutral-50 p-4">
+                                            <dialog wire:key="decision-panel-{{ $application->id }}" wire:ignore.self x-data x-init="$el.showModal()"
+                                                x-on:cancel.prevent="$wire.cancelStatusChange()" aria-labelledby="decision-panel-{{ $application->id }}"
+                                                class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl rounded-surface border border-line bg-card p-5 text-ink shadow-e1 backdrop:bg-black/50">
                                                 <h4 id="decision-panel-{{ $application->id }}" tabindex="-1" class="scroll-mt-24 font-semibold text-neutral-900">
                                                     {{ __('recruitment-applicant.decisions.titles.'.$statusTarget) }}
                                                     <span class="font-normal text-secondary-medium">
@@ -293,6 +307,10 @@
                                                     </span>
                                                 </h4>
                                                 <x-forms.input-error field="statusTarget" :input-id="'decision-'.$application->id" />
+                                                @if (in_array($statusTarget, [ApplicationStatus::Shortlisted, ApplicationStatus::Selected], true)
+                                                    && ($cvScans->isEmpty() || $cvScans->contains(fn ($scan) => $scan !== \App\Enums\RecruitmentFileScanStatus::Clean)))
+                                                    <p role="status" class="mt-3 rounded-control bg-soft p-3 text-small text-ink">{{ __('recruitment-applicant.decisions.cv_warning') }}</p>
+                                                @endif
 
                                                 <div class="mt-3 grid gap-4 sm:grid-cols-2">
                                                     @if ($statusTarget === ApplicationStatus::Rejected)
@@ -341,7 +359,7 @@
                                                         {{ __('recruitment-applicant.cancel') }}
                                                     </x-button>
                                                 </div>
-                                            </div>
+                                            </dialog>
                                         @else
                                             {{-- Forward moves first in ink, then neutral ones; rejection sits apart at the end, outlined red. --}}
                                             @php
