@@ -19,7 +19,8 @@ return [
     'status' => [
         'pending' => 'قيد المراجعة',
         'overdue' => 'متأخر',
-        'awaiting-hr' => 'بانتظار موافقة الموارد البشرية',
+        'awaiting-hr' => 'بانتظار HR',
+        'awaiting-hr-long' => 'وافق المدير، وبانتظار موافقة الموارد البشرية',
         'accepted' => 'مقبول',
         'rejected' => 'مرفوض',
         'cancelled' => 'ملغاة',

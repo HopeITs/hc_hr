@@ -9,7 +9,10 @@
     <x-tag variant="late" :label="__('leaves.status.overdue')" :class="$compactClass" />
 @elseif ($item->awaitsHrApproval())
     {{-- T1: the manager approved an exceptional leave; it still waits on HR. --}}
-    <x-tag variant="soft" icon="clock" :label="__('leaves.status.awaiting-hr')" :class="$compactClass" data-testid="status-awaiting-hr" />
+    {{-- At least the compact width, but never cut: "Awaiting HR" is longer than "Pending". --}}
+    <x-status tone="attn" icon="clock" :label="__('leaves.status.awaiting-hr')"
+              :class="$compactClass ? str_replace('w-24', 'min-w-24 whitespace-nowrap', $compactClass) : null"
+              :title="__('leaves.status.awaiting-hr-long')" data-testid="status-awaiting-hr" />
 @else
     <x-status :status="\App\Enums\LeaveRequestStatus::of($item->status)" :class="$compactClass" />
 @endif
