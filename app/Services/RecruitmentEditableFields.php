@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\RecruitmentEventType;
 use App\Enums\RecruitmentRequestMode;
 use App\Enums\RecruitmentRequestStatus as Status;
-use App\Enums\WorkflowStepKey;
 use App\Models\RecruitmentRequest;
 
 /**
@@ -144,19 +143,15 @@ class RecruitmentEditableFields
     /**
      * What an approver at this step may send a request back for.
      *
-     * An approver reviews one thing and should be able to send back that one
-     * thing. The financial approver is asked whether the organisation can
-     * afford this, so money is what they may query; asking them to adjudicate
-     * the duties would be asking a question nobody put to them. HR reviews the
-     * establishment and the paperwork, so everything except the money.
+     * Every approver reviews the whole request and may query any of it. The
+     * manager knows why it is being asked for and what it will cost; since the
+     * financial approval was retired (2026-12-06), governorate HR is the one
+     * who reviews the money as well as the establishment and the paperwork.
      *
-     * The manager approves the request as a whole and may query any of it —
-     * they are the one person who knows both why it is being asked for and
-     * what it will cost.
-     *
-     * The lists come from the change classifier rather than being written out
-     * again here, so a field added to the form lands in one of them by virtue
-     * of being classified at all.
+     * The list comes from the change classifier rather than being written out
+     * again here, so a field added to the form is included by virtue of being
+     * classified at all. The step is still asked for, so a later step that
+     * reviews only part of the request has one place to say so.
      *
      * @return array<int, string>
      */
@@ -164,30 +159,10 @@ class RecruitmentEditableFields
     {
         $classifier = app(RecruitmentRequestChangeClassifier::class);
 
-        // The contract type is financial for the purpose of invalidating an
-        // approval — changing it changes what the post costs — but it is not
-        // the financial approver's to query. Which contract somebody is on is
-        // an HR matter, so it is carved out here rather than reclassified,
-        // leaving RV-1 saying what it has always said.
-        $theirs = array_values(array_diff(
-            $classifier->fieldsInCategory(RecruitmentRequestChangeClassifier::FINANCIAL),
-            ['contract_type_id'],
-        ));
-
-        $financial = $classifier->fieldsInCategory(RecruitmentRequestChangeClassifier::FINANCIAL);
-        $everything = array_merge(
+        return array_merge(
             $classifier->fieldsInCategory(RecruitmentRequestChangeClassifier::SUBSTANTIVE),
-            $financial,
+            $classifier->fieldsInCategory(RecruitmentRequestChangeClassifier::FINANCIAL),
             $classifier->fieldsInCategory(RecruitmentRequestChangeClassifier::DESCRIPTIVE),
         );
-
-        return match ($stepKey) {
-            WorkflowStepKey::FinanceApproval => $theirs,
-            WorkflowStepKey::GovernorateHrApproval => array_values(array_diff($everything, $theirs)),
-            // The manager, HR Syria on a direct opening, and anything not named
-            // here: the whole request. Narrowing a step nobody has thought about
-            // would hide fields without anybody deciding to.
-            default => $everything,
-        };
     }
 }
