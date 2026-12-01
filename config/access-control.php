@@ -798,6 +798,11 @@ return [
             'open' => 'recruitment-applicants.bulk-reject',
             'apply' => 'recruitment-applicants.bulk-reject',
         ],
+        'recruitment.indicators.evaluation-catalogue' => [
+            'edit' => 'recruitment-indicators.manage',
+            'startNew' => 'recruitment-indicators.manage',
+            'save' => 'recruitment-indicators.manage',
+        ],
         'recruitment.indicators.rules' => [
             'save' => 'recruitment-indicators.manage',
             'resetToDefaults' => 'recruitment-indicators.manage',

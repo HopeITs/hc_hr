@@ -11,15 +11,12 @@
             @foreach ($flags as $flag)
                 <li wire:key="application-flag-{{ $flag->id }}" class="flex flex-wrap items-start justify-between gap-3 rounded-control border border-neutral-200 p-3 text-sm">
                     <div class="min-w-0">
-                        <span class="inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-caption font-semibold {{ $flag->type === \App\Models\RecruitmentApplicationFlag::TYPE_RED ? 'border border-primary bg-card text-primary' : 'bg-neutral-100 text-secondary-dark' }}">
-                            @if ($flag->type === \App\Models\RecruitmentApplicationFlag::TYPE_RED)
-                                <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.7 2.4 17.4A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.6L13.7 3.7a2 2 0 0 0-3.4 0Z"/></svg>
-                            @else
-                                <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6"/></svg>
-                            @endif
-                            {{ $flag->typeLabel() }}
-                        </span>
-                        <span class="ms-2 font-semibold">{{ $flag->categoryLabel() }}: {{ $flag->reasonLabel() }}</span>
+                        <x-status :tone="$flag->type === 'red' ? 'attn' : 'done'" :label="$flag->typeLabel()" />
+                        @if ($snapshot = $flag->indicator_snapshot)
+                            <span class="ms-2 font-semibold">{{ $snapshot[app()->getLocale() === 'ar' ? 'label_ar' : 'label_en'] }}</span>
+                        @else
+                            <span class="ms-2 font-semibold">{{ $flag->categoryLabel() }}: {{ $flag->reasonLabel() }}</span>
+                        @endif
                         @if ($flag->note)
                             <p class="mt-1 whitespace-pre-line text-secondary-medium">{{ $flag->note }}</p>
                         @endif
@@ -46,20 +43,14 @@
                 </select>
             </div>
             <div>
-                <x-forms.input-label for="flagCategory" required>{{ __('recruitment-applicant.flags.category') }}</x-forms.input-label>
-                <select id="flagCategory" wire:model.live="category" class="mt-1 w-full rounded-control border-neutral-300 text-sm">
-                    @foreach ($categories as $option)
-                        <option value="{{ $option }}">{{ __('recruitment-applicant.flags.categories.'.$option) }}</option>
+                <x-forms.input-label for="flagIndicator" required>{{ __('recruitment-evaluation-indicators.title') }}</x-forms.input-label>
+                <select id="flagIndicator" wire:model="indicatorKey" class="mt-1 w-full rounded-control border-line text-sm">
+                    <option value="">{{ __('recruitment-evaluation-indicators.select') }}</option>
+                    @foreach ($indicators as $indicator)
+                        <option value="{{ $indicator->key }}">{{ $indicator->label() }}</option>
                     @endforeach
                 </select>
-            </div>
-            <div>
-                <x-forms.input-label for="flagReason" required>{{ __('recruitment-applicant.flags.reason') }}</x-forms.input-label>
-                <select id="flagReason" wire:model="reason" class="mt-1 w-full rounded-control border-neutral-300 text-sm">
-                    @foreach ($reasons as $option => $translationKey)
-                        <option value="{{ $option }}">{{ __('recruitment-applicant.flags.reasons.'.$translationKey) }}</option>
-                    @endforeach
-                </select>
+                <x-forms.input-error field="flagIndicator" input-id="flagIndicator" />
             </div>
             <div>
                 <x-forms.input-label for="flagNote">{{ __('recruitment-applicant.flags.note') }}</x-forms.input-label>

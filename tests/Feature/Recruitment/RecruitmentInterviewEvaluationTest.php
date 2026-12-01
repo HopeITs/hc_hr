@@ -104,7 +104,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     // Acceptance / scope
     // ------------------------------------------------------------------
 
-    /** acceptance: participant adds an evaluation; pros/cons/notes/recommendation are saved. scope: form, fields. */
+    /** acceptance: participant adds an indicator evaluation with notes. scope: form, fields. */
     public function test_a_participant_adds_an_evaluation_through_the_form(): void
     {
         $this->atInterviewTime();
@@ -112,9 +112,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
             ->assertSee(__('recruitment-applicant.evaluations.my_title'))
-            ->set('recommendation', Recommendation::Yes)
-            ->set('pros', self::PROS_A)
-            ->set('cons', self::CONS_A)
+            ->set('indicatorAnswers.mission_alignment.mark', 'green')
             ->set('notes', '  trimmed note  ')
             ->call('save')
             ->assertHasNoErrors()
@@ -123,9 +121,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $evaluation = Evaluation::query()->sole();
         $this->assertSame($this->interview->id, $evaluation->interview_id);
         $this->assertSame($this->reviewerA->id, $evaluation->reviewer_user_id);
-        $this->assertSame(Recommendation::Yes, $evaluation->recommendation);
-        $this->assertSame(self::PROS_A, $evaluation->pros);
-        $this->assertSame(self::CONS_A, $evaluation->cons);
+        $this->assertSame('green', $evaluation->indicator_answers['mission_alignment']['mark']);
+        $this->assertSame($evaluation->indicator_answers, $evaluation->revisions()->sole()->indicator_answers);
         $this->assertSame('trimmed note', $evaluation->notes);
         $this->assertSame(1, $evaluation->version);
         $this->assertSame($this->reviewerA->id, $evaluation->updated_by_user_id);
@@ -133,17 +130,28 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->assertSame(Evaluation::ACTION_CREATED, $evaluation->revisions()->sole()->action);
     }
 
-    /** scope: the three recommendation values; anything else, or none, is refused. */
-    public function test_the_recommendation_is_one_of_three_values_and_required(): void
+    public function test_a_red_indicator_requires_a_note_and_keeps_its_label_after_a_rename(): void
     {
-        $this->assertSame(['yes', 'maybe', 'no'], Recommendation::values());
         $this->atInterviewTime();
+        $this->actingAs($this->reviewerA);
 
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => 'hire']), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => 'strong_yes']), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => null]), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['pros' => str_repeat('x', 5001)]), 'pros');
-        $this->assertSame(0, Evaluation::query()->count());
+        $form = Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->set('indicatorAnswers.mission_alignment.mark', 'red')
+            ->call('save')
+            ->assertHasErrors(['indicatorAnswers.mission_alignment.note']);
+
+        $form->set('indicatorAnswers.mission_alignment.note', 'Needs clarification')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        \App\Models\RecruitmentEvaluationIndicator::query()->where('key', 'mission_alignment')
+            ->update(['label_en' => 'Renamed mission alignment']);
+
+        $form->set('notes', 'Second revision')->call('save')->assertHasNoErrors();
+
+        $evaluation = Evaluation::query()->sole();
+        $this->assertSame('Mission alignment', $evaluation->indicator_answers['mission_alignment']['label_en']);
+        $this->assertSame('Mission alignment', $evaluation->revisions()->latest('version')->firstOrFail()->indicator_answers['mission_alignment']['label_en']);
     }
 
     /** scope: multiple reviewer inputs. rules: each reviewer has their own opinion. acceptance: HR sees them all, aggregated. */

@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'green' => 'Green',
+    'red' => 'Red',
+    'not_observed' => 'Not observed',
+    'note' => 'Indicator note',
+    'red_note_required' => 'Enter a note for a red indicator.',
+    'invalid' => 'Select a valid evaluation indicator and mark.',
+    'legacy' => 'This evaluation uses the previous recommendation format and is read-only.',
+    'title' => 'Evaluation indicator',
+    'select' => 'Select an indicator',
+    'total' => 'Total',
+    'catalogue' => 'Evaluation indicator catalogue',
+    'labelEn' => 'English label',
+    'labelAr' => 'Arabic label',
+    'sortOrder' => 'Display order',
+    'scope' => 'Scope',
+    'active' => 'Active',
+    'inactive' => 'Inactive',
+    'save' => 'Save indicator',
+    'new' => 'New indicator',
+    'edit' => 'Edit',
+    'saved' => 'Indicator saved.',
+    'scopes' => [
+        'general' => 'General',
+        'leadership' => 'Leadership',
+        'programme' => 'Programme',
+        'department' => 'Department',
+        'position_title' => 'Center Keeper title',
+    ],
+];
