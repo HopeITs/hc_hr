@@ -146,6 +146,9 @@ class JobOfferFromRequestTest extends TestCase
         $application = $this->selected();
         $requester = User::query()->findOrFail($application->vacancy->createdFromRequest->requester_user_id);
         $hrSyria = $this->makeUser($this->homs, 'HR-SYR');
+        // Selecting the candidate already told the requester (P4's stage
+        // notice); start counting from the offer itself.
+        Notification::fake();
 
         $offer = $this->offers()->create($this->hr, $application, $this->terms())->fresh();
         Notification::assertNothingSent();
