@@ -969,8 +969,8 @@ return [
      * internal; nothing here is sent to the candidate by the system.
      */
     'offers' => [
-        'from_request_hint' => 'Filled in from the approved recruitment request. A term you change is marked; it is allowed and recorded.',
-        'approved_value' => 'Approved request: :value',
+        'from_request_hint' => 'Filled in from the approved recruitment request, or from the position and contract type. Every value can be changed; a term you change from the request is marked and recorded.',
+        'approved_value' => 'Starting value: :value',
         'letter' => 'Offer letter (PDF)',
         'letter_hint' => 'The sent terms, to print and hand to the candidate. Nothing is emailed.',
         'letter_failed' => 'The offer letter could not be made. Try again in a minute.',

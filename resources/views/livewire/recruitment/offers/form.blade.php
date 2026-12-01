@@ -17,7 +17,7 @@
         <p role="alert" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
     @enderror
 
-    @if ($approved !== [])
+    @if ($approved !== [] || $prefilled)
         <p class="text-small text-ink-2" data-testid="offer-from-request">{{ __('recruitment-applicant.offers.from_request_hint') }}</p>
     @endif
 
@@ -110,6 +110,7 @@
                     <x-forms.input-label for="probationDays" required :value="__('recruitment-applicant.offers.probation_days')" />
                     <x-forms.input id="probationDays" type="number" model="probationDays" min="0" required />
                     <x-forms.input-error field="probationDays" input-id="probationDays" />
+                    @include('livewire.recruitment.offers.partials.approved', ['field' => 'probationDays'])
                 </div>
                 <div>
                     <x-forms.input-label for="weeklyHours" required :value="__('recruitment-applicant.offers.weekly_hours')" />
