@@ -32,6 +32,9 @@
                             <option value="{{ $delivered->id }}">{{ $delivered->name }}</option>
                         @endforeach
                     </x-forms.select2-input>
+                    @error("checklistForm.items.{$index}.delivered_id")
+                        <x-error-span>{{ $message }}</x-error-span>
+                    @enderror
                 </div>
 
                 @if ($isDelivered && !$isReturned)

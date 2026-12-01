@@ -36,6 +36,12 @@ class OnboardingDeliveries
 {
     public const IT_DEPARTMENT_CODE = 'IT';
 
+    /**
+     * Departments whose staff hand items over and take them back: IT, the
+     * Communication team (its code is "Comm"; "CT" is kept for older data) and HR.
+     */
+    public const DELIVERER_DEPARTMENT_CODES = ['IT', 'Comm', 'CT', 'HR'];
+
     public function __construct(private readonly SeatSuccession $succession) {}
 
     /**

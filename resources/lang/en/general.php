@@ -205,6 +205,7 @@ return [
 
     'default-deliverables' => 'Default Deliverables',
     'deliver-by' => 'Deliver By',
+    'deliverer-required' => 'Choose who hands this item over.',
     'centers' => 'Centers',
     'center-name' => 'Center Name',
     'center-manager' => 'Center Manager',

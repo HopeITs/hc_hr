@@ -20,7 +20,9 @@ use App\Models\ChecklistItem;
 use App\Models\City;
 use App\Models\DefaultDeliverable;
 use App\Models\Employee;
+use App\Services\Access\SeatSuccession;
 use App\Services\ChecklistWorkflow;
+use App\Services\OnboardingDeliveries;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -91,14 +93,15 @@ class EmployeeEdit extends Component
         }
         $this->attachmentForm->setEmployee($employee);
 
-        $hasExistingChecklist = Checklist::where('employee_id', $employee->id)->exists();
-        $defaultDeliverables = $hasExistingChecklist ? collect() : DefaultDeliverable::all();
-
-        $this->checklistForm->setEmployeeAndAllItems($employee, $this->getChecklistItems(), $defaultDeliverables);
+        // Every item without a row yet starts with the city's default deliverer,
+        // also after the hire already asked IT for the electronics.
+        $this->checklistForm->setEmployeeAndAllItems($employee, $this->getChecklistItems(), DefaultDeliverable::all());
     }
 
     public function saveChecklist()
     {
+        $this->resetErrorBag(collect($this->getErrorBag()->keys())->filter(fn (string $key) => str_starts_with($key, 'checklistForm.'))->all());
+
         $this->persist('checklistForm', function () {
             $this->checklistForm->save();
 
@@ -392,16 +395,7 @@ class EmployeeEdit extends Component
 
     public function render()
     {
-        $delivereds = Employee::whereIn('id', DefaultDeliverable::pluck('employee_id'))->get();
-        if ($delivereds->isEmpty()) {
-            $delivereds = Employee::whereHas(
-                'contracts', function ($q) {
-                    $q->whereHas('position.department', function ($q) {
-                        $q->whereIn('name', ['IT', 'Communication', 'HR']);
-                    });
-                },
-            )->get();
-        }
+        $delivereds = $this->deliverers();
         $cities = City::where('is_active', true)->pluck(transColumn('name'), 'id')->toArray();
 
         // Contracts History tab. The permission rules mirror
@@ -519,12 +513,61 @@ class EmployeeEdit extends Component
             ->get();
     }
 
+    /**
+     * Who may be named to hand an item over or take it back, for this employee:
+     * the default deliverers of their city, every active member of a delivering
+     * department (IT, Communication, HR) in that city, so HR can pick a
+     * colleague of the one on the list, whoever is already named on their
+     * items, and the person filling the list.
+     *
+     * @return Collection<int, Employee>
+     */
+    private function deliverers(): Collection
+    {
+        $cityId = $this->employee->city_id;
+        $succession = app(SeatSuccession::class);
+
+        $named = DefaultDeliverable::query()
+            ->where('city_id', $cityId)
+            ->with('employee')
+            ->get()
+            ->map(fn (DefaultDeliverable $default) => $succession->current($default->employee));
+
+        $team = Employee::query()
+            ->where('is_active', true)
+            ->where('city_id', $cityId)
+            ->whereKeyNot($this->employee->id)
+            ->whereHas('contracts', fn ($contract) => $contract
+                ->activeNow()
+                ->whereHas('position.department', fn ($department) => $department->whereIn('code', OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES)))
+            ->get();
+
+        $assignedIds = $this->employee->checklists()->get(['delivered_id', 'receiver_id'])
+            ->flatMap(fn (Checklist $row) => [$row->delivered_id, $row->receiver_id])
+            ->filter();
+        $assigned = $assignedIds->isEmpty() ? collect() : Employee::query()->whereKey($assignedIds->unique()->all())->get();
+
+        return $named->concat($team)->concat($assigned)->push(auth()->user()->profile)
+            ->filter()
+            ->unique('id')
+            ->sortBy(fn (Employee $employee) => $employee->name)
+            ->values();
+    }
+
     private function getChecklistItems(): Collection
     {
         $query = ChecklistItem::query();
 
+        // A new employee: the first-day items and every item of the onboarding
+        // journey's card and "other" steps, which wait on them being handed over.
         if ($this->employee->created_at->greaterThan(Carbon::now()->subMonth())) {
-            return $query->where('order', 1)->get();
+            return $query
+                ->where(fn ($items) => $items
+                    ->where('order', 1)
+                    ->orWhereIn('onboarding_group', [ChecklistItem::GROUP_CARD, ChecklistItem::GROUP_OTHER]))
+                ->orderBy('order')
+                ->orderBy('id')
+                ->get();
         }
 
         return $query->whereNot('order', 1)->orderBy('order')->get();

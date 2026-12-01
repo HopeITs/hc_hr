@@ -3,6 +3,7 @@
 namespace App\Livewire\Layout;
 
 use App\Models\Checklist;
+use App\Services\OnboardingDeliveries;
 use App\Support\Navigation;
 use App\Support\NavigationMemory;
 use Illuminate\Support\Facades\Auth;
@@ -75,7 +76,7 @@ class Sidebar extends Component
         $employeeId = $employee->id ?? null;
         $departmentName = $employee?->contracts()->with('position.department')->first()?->position?->department?->code;
 
-        $isDeliverResponsible = in_array($departmentName, ['IT', 'CT', 'HR']);
+        $isDeliverResponsible = in_array($departmentName, OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES, true);
 
         // Badges only: a failed count must not take every page down with it.
         try {

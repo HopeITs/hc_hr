@@ -10,6 +10,7 @@ use App\Models\ChecklistItem;
 use App\Models\City;
 use App\Models\DefaultDeliverable as DefaultDeliverableModel;
 use App\Models\Employee;
+use App\Services\OnboardingDeliveries;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -49,7 +50,7 @@ class DefaultDeliverablesModule extends Component
         $employeesQuery = Employee::whereHas('contracts', function ($query) {
             $query->whereHas('position', function ($subQuery) {
                 $subQuery->whereHas('department', function ($q) {
-                    $q->whereIn('code', ['IT', 'CT', 'HR']);
+                    $q->whereIn('code', OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES);
                 });
             });
         });

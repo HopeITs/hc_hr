@@ -6,6 +6,7 @@ use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentJobOffer;
 use App\Models\User;
 use App\Services\HolidayProjects;
+use App\Services\OnboardingDeliveries;
 use App\Services\RecruitmentApproverEligibility;
 use App\Services\WorkInbox;
 use App\Support\Reports\ReportCatalog;
@@ -360,14 +361,14 @@ final class Navigation
     }
 
     /**
-     * Staff of IT, CT and HR hand out and take back checklist items (the rule
+     * Staff of IT, the Communication team and HR hand out and take back checklist items (the rule
      * the sidebar has always used).
      */
     public static function isDeliverResponsible(User $user): bool
     {
         $department = $user->profile?->contracts()->with('position.department')->first()?->position?->department?->code;
 
-        return in_array($department, ['IT', 'CT', 'HR'], true);
+        return in_array($department, OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES, true);
     }
 
     /** @return array<string, array{route: string, area: string, label: string}> keyed by item id */

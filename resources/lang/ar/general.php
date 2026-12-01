@@ -199,6 +199,7 @@ return [
 
     'default-deliverables' => 'مسؤولو التسليم',
     'deliver-by' => 'التسليم بواسطة',
+    'deliverer-required' => 'اختر من يسلّم هذا البند.',
     'centers' => 'المراكز',
     'center-name' => 'اسم المركز',
     'center-manager' => 'مدير المركز',

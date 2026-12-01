@@ -9,6 +9,7 @@ use App\Models\ChecklistItem;
 use App\Models\City;
 use App\Models\DefaultDeliverable as DefaultDeliverableModel;
 use App\Models\Employee;
+use App\Services\OnboardingDeliveries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
@@ -120,7 +121,7 @@ class DefaultDeliverablesTable extends LivewireTable
             ->whereHas('contracts', function ($query) {
                 $query->whereHas('position', function ($subQuery) {
                     $subQuery->whereHas('department', function ($q) {
-                        $q->whereIn('code', ['IT', 'CT', 'HR']);
+                        $q->whereIn('code', OnboardingDeliveries::DELIVERER_DEPARTMENT_CODES);
                     });
                 });
             })

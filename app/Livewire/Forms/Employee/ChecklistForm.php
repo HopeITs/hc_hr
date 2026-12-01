@@ -6,7 +6,9 @@ use App\Models\Checklist;
 use App\Models\Employee;
 use App\Models\User;
 use App\Notifications\ChecklistAssigned;
+use App\Services\Access\SeatSuccession;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Livewire\Form;
 
 class ChecklistForm extends Form
@@ -28,11 +30,13 @@ class ChecklistForm extends Form
                 $deliveredId = $saved?->delivered_id;
 
                 if ($isFullyReturned || $deliveredId === null) {
-                    $defaultDeliverer = $defaultDeliverables->first(fn ($d) => $d->item_id === $item->id && $d->city_id === $employee->city_id);
-                    $deliveredId = $defaultDeliverer?->employee_id;
-                }
-                if ($isFullyReturned) {
-                    $deliveredId = $defaultDeliverer?->employee_id;
+                    // The city's default deliverer when the list names exactly one
+                    // (someone who left is replaced by whoever holds their position
+                    // now). With several named, HR picks one of them: none is guessed.
+                    $named = $defaultDeliverables->filter(fn ($d) => (int) $d->item_id === (int) $item->id && (int) $d->city_id === (int) $employee->city_id);
+                    $deliveredId = $named->count() === 1
+                        ? app(SeatSuccession::class)->current($named->first()->employee)?->id
+                        : null;
                 }
 
                 $isSelected = $isNew || (bool) $saved;
@@ -55,6 +59,16 @@ class ChecklistForm extends Form
     {
         $newNotificationSent = false;
         $currentProfileId = auth()->user()->profile?->id;
+
+        // A ticked item needs someone to hand it over: never assigned silently
+        // to whoever saved the list.
+        $missing = collect($this->items)
+            ->filter(fn (array $item) => ! empty($item['is_selected']) && empty($item['delivered_id']))
+            ->mapWithKeys(fn (array $item, int $index) => ["{$this->getPropertyName()}.items.{$index}.delivered_id" => __('general.deliverer-required')]);
+
+        if ($missing->isNotEmpty()) {
+            throw ValidationException::withMessages($missing->all());
+        }
 
         foreach ($this->items as $itemData) {
             $existing = $this->employee->checklists()->where('item_id', $itemData['item_id'])->latest()->first();
