@@ -83,6 +83,8 @@ class Index extends Component
         $endorsementCounts = null;
         $evaluationCounts = null;
         $finalistCount = null;
+        $finalistCvScans = collect();
+        $mayFinalize = $user->hasActivePermission('recruitment-applicants.accept');
         if ($this->activeCampaignId) {
             $rows = RecruitmentApplication::query()
                 ->profileVisibleTo($user)
@@ -96,11 +98,14 @@ class Index extends Component
                 'unvoted' => $rows->filter(fn (RecruitmentApplication $application): bool => $application->endorsements->pluck('voter_role')->unique()->count() === 0)->count(),
             ];
 
-            $finalistCount = RecruitmentApplication::query()
+            $finalists = RecruitmentApplication::query()
                 ->profileVisibleTo($user)
                 ->where('campaign_id', $this->activeCampaignId)
-                ->where('status', \App\Enums\RecruitmentApplicationStatus::Finalist)
-                ->count();
+                ->where('status', \App\Enums\RecruitmentApplicationStatus::Finalist);
+            $finalistCount = $finalists->count();
+            if ($finalistCount === 1 && $mayFinalize) {
+                $finalistCvScans = $finalists->first()?->cvFiles()->whereNull('archived_at')->distinct()->pluck('scan_status') ?? collect();
+            }
 
             if ($user->hasActivePermission('recruitment-applicants.view-evaluations')) {
                 $evaluationCounts = collect($filters->evaluationRecommendationOptions())
@@ -122,7 +127,8 @@ class Index extends Component
             'evaluationCounts' => $evaluationCounts,
             'mayViewEvaluationDashboard' => $user->hasActivePermission('recruitment-applicants.view-evaluations'),
             'finalistCount' => $finalistCount,
-            'mayFinalize' => $user->hasActivePermission('recruitment-applicants.accept'),
+            'mayFinalize' => $mayFinalize,
+            'finalistCvScans' => $finalistCvScans,
         ]);
     }
 }

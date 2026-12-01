@@ -179,6 +179,16 @@
                 </div>
             </div>
             @if ($finalistCount === 1 && $mayFinalize)
+                <div class="flex flex-wrap gap-2">
+                    @forelse ($finalistCvScans as $scan)
+                        <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_status', ['status' => __('recruitment-applicant.scan.'.$scan)]) }}</x-tag>
+                    @empty
+                        <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_missing') }}</x-tag>
+                    @endforelse
+                </div>
+                @if ($finalistCvScans->isEmpty() || $finalistCvScans->contains(fn ($scan) => $scan !== \App\Enums\RecruitmentFileScanStatus::Clean))
+                    <p class="text-small text-ink">{{ __('recruitment-applicant.decisions.cv_warning') }}</p>
+                @endif
                 <x-button type="button" wire:click="finalizeSingleCandidate" wire:loading.attr="disabled" wire:target="finalizeSingleCandidate">
                     {{ __('recruitment-applicant.finalists.proceed_offer') }}
                 </x-button>

@@ -14,11 +14,13 @@ use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\RecruitmentCandidateStageChanged;
 use App\Services\RecruitmentApplicationStatusService;
 use App\Services\RecruitmentFinalistService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -61,14 +63,17 @@ class RecruitmentDecisionTest extends TestCase
 
     public function test_a_candidate_can_be_shortlisted_directly_but_must_be_interviewed_before_acceptance(): void
     {
+        Notification::fake();
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $campaign = $this->makeCampaignIn($this->homs);
+        $application = $this->applyTo($campaign, $applicant);
         $hr = $this->hr($this->homs);
         $this->actingAs($hr);
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->call('beginStatusChange', $application->id, Status::Shortlisted)
             ->assertSeeHtml('wire:click="changeStatus"')
+            ->assertSee(__('recruitment-applicant.decisions.cv_warning'))
             ->set('statusReason', 'Candidate meets the requirements for an interview.')
             ->call('changeStatus')
             ->assertHasNoErrors()
@@ -77,6 +82,7 @@ class RecruitmentDecisionTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame(Status::Shortlisted, $application->fresh()->status);
+        Notification::assertSentTo($campaign->vacancy->createdFromRequest->requester, RecruitmentCandidateStageChanged::class);
         $this->assertSame(
             [[Status::Submitted, Status::Shortlisted]],
             RecruitmentApplicationDecision::query()->orderBy('id')->get()
@@ -106,21 +112,35 @@ class RecruitmentDecisionTest extends TestCase
 
     public function test_selected_applications_move_forward_to_offer_not_back_to_screening(): void
     {
+        Notification::fake();
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Interviewed]);
+        $campaign = $this->makeCampaignIn($this->homs);
+        $application = $this->applyTo($campaign, $applicant, ['status' => Status::Interviewed]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
         $this->actingAs($hr);
 
         $statuses->change($hr, $application, Status::Interviewed, Status::Finalist, null);
+        Livewire::test(Show::class, ['applicantId' => $applicant->id])
+            ->assertSee('Select the candidate')
+            ->call('beginStatusChange', $application->id, Status::Selected)
+            ->assertSee('Confirm selection')
+            ->assertSee(__('recruitment-applicant.decisions.cv_warning'));
         $statuses->change($hr, $application->fresh(), Status::Finalist, Status::Selected, null);
         $application->refresh();
 
         $this->assertSame(Status::Selected, $application->status);
         $this->assertSame([], $statuses->targetsFor($hr, $application));
+        $requester = $campaign->vacancy->createdFromRequest->requester;
+        $notices = Notification::sent($requester, RecruitmentCandidateStageChanged::class);
+        $this->assertSame([
+            'A candidate reached the final list for your recruitment request.',
+            'A candidate was selected for your recruitment request.',
+        ], $notices->map(fn (RecruitmentCandidateStageChanged $notification): string => $notification->toArray($requester)['body']['en'])->all());
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->assertSee(__('recruitment-applicant.offers.create'))
+            ->assertSee(route('recruitment.offers.create', ['applicationId' => $application->id]))
             ->assertDontSee('id="decide-'.$application->id.'-'.Status::Shortlisted.'"', false)
             ->assertDontSee('id="decide-'.$application->id.'-'.Status::Rejected.'"', false)
             ->call('beginStatusChange', $application->id, Status::Rejected)
@@ -133,6 +153,11 @@ class RecruitmentDecisionTest extends TestCase
         $finalist = $this->applyTo($campaign, $this->makeApplicant('Only Finalist'), ['status' => Status::Finalist]);
         $other = $this->applyTo($campaign, $this->makeApplicant('Not Finalist'), ['status' => Status::Interviewed]);
         $hr = $this->hr($this->homs);
+
+        Livewire::actingAs($hr)->test(\App\Livewire\Recruitment\Applicants\Index::class)
+            ->set('activeCampaignId', $campaign->id)
+            ->assertSee(__('recruitment-applicant.decisions.cv_warning'))
+            ->assertSee(__('recruitment-applicant.finalists.proceed_offer'));
 
         $selected = app(RecruitmentFinalistService::class)->selectSingle($hr, $campaign);
 

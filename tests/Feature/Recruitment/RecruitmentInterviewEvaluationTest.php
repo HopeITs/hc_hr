@@ -199,12 +199,19 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_the_page_points_a_reviewer_to_an_evaluation_they_still_owe(): void
     {
         $due = __('recruitment-applicant.interviews.evaluation_due');
+        $inbox = app(\App\Services\WorkInbox::class);
+        $key = "recruitment-evaluation:{$this->interview->id}:journey";
 
         // Before the interview starts there is nothing to evaluate yet.
         $this->actingAs($this->reviewerA);
+        $this->assertFalse($inbox->rows($this->reviewerA)->contains('key', $key));
         Livewire::test(Show::class, ['interviewId' => $this->interview->id])->assertDontSee($due);
 
         $this->atInterviewTime();
+        $this->assertStringEndsWith('#my-evaluation', $inbox->rows($this->reviewerA)->firstWhere('key', $key)['url']);
+        Livewire::test(\App\Livewire\Inbox\Index::class)
+            ->assertSee(__('recruitment-applicant.evaluations.needed'))
+            ->assertSee(route('recruitment.interviews.show', ['interviewId' => $this->interview->id]).'#my-evaluation');
         Livewire::test(Show::class, ['interviewId' => $this->interview->id])->assertSee($due);
 
         Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
@@ -213,6 +220,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee(__('recruitment-applicant.evaluations.saved_on', ['date' => '2026-10-06 11:00']));
         Livewire::test(Show::class, ['interviewId' => $this->interview->id])->assertDontSee($due);
+        $this->assertFalse($inbox->rows($this->reviewerA)->contains('key', $key));
+        $this->assertFalse($inbox->rows($this->hr)->contains('key', $key));
 
         // HR, who is not a reviewer here, is never told an evaluation is due.
         $this->actingAs($this->hr);

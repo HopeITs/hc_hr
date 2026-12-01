@@ -100,6 +100,9 @@ final class WorkInbox
         [$finalize, $finalizeTotal] = $this->checklistFinalizations($user);
         [$profile, $profileTotal] = $this->profileChanges($user);
         [$journey, $journeyTotal] = app(JourneyInbox::class)->collect($user, self::PER_SOURCE);
+        [$evaluations, $evaluationTotal] = app(Inbox\RecruitmentEvaluationInboxSource::class)->collect($user, self::PER_SOURCE);
+        $journey = $journey->merge($evaluations);
+        $journeyTotal += $evaluationTotal;
         // A trial's last-third review waits on the direct manager, not on HR: listed with the journeys.
         [$probation, $probationTotal] = $this->probationRequests($user);
         $journey = $journey->merge($probation);
@@ -170,6 +173,7 @@ final class WorkInbox
     {
         return collect(['leaves.decide', 'leaves.review', 'checklists.receive'])
             ->contains(fn (string $permission) => $user->hasActivePermission($permission))
+            || app(Inbox\RecruitmentEvaluationInboxSource::class)->visibleTo($user)
             || $user->canHandOutItems()
             || ($this->isHr($user) && $user->hasActivePermission('employees.update'))
             || app(JourneyInbox::class)->hasSources($user)

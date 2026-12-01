@@ -210,6 +210,7 @@ class Form extends Component
     {
         $application = $this->resolveApplication((int) $this->applicationId);
         $interview = $this->interviewId ? $this->resolveInterview($this->interviewId) : null;
+        $shortNoticeHours = max(0, (int) config('recruitment.interviews.reschedule_warning_hours', 24));
         $chosen = User::query()->whereKey(array_keys($this->participants))->with('profile')->get()->keyBy('id');
         $activeUsers = User::query()
             ->whereHas('profile', fn ($query) => $query->where('is_active', true))
@@ -231,6 +232,12 @@ class Form extends Component
                 ->whereNotIn('id', array_merge(array_map('intval', array_keys($this->participants)), array_values($this->requiredParticipants)))
                 ->values(),
             'timezone' => $scheduling->timezone(),
+            'shortNoticeHours' => $shortNoticeHours,
+            'shortNoticeReschedule' => $interview !== null
+                && $this->startsAt !== $interview->scheduled_at->copy()->setTimezone($scheduling->timezone())->format('Y-m-d\TH:i')
+                && ($newTime = $scheduling->parseLocal($this->startsAt)) !== null
+                && $newTime->isFuture()
+                && $newTime->lt(now()->addHours($shortNoticeHours)),
             'isReopenable' => $application->status === RecruitmentApplicationStatus::Rejected,
         ]);
     }
