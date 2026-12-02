@@ -47,8 +47,17 @@ class RecruitmentApplicationStatusService
      */
     public const BULK_REJECTABLE = [Status::Shortlisted];
 
-    /** An AI suggestion is a first-screening aid: it applies to nothing a person already decided. */
-    public const AI_SUGGESTION_APPLICABLE = [Status::Submitted, Status::UnderReview];
+    /**
+     * An AI suggestion is a first-screening aid: it applies to nothing a person already decided.
+     *
+     * M4 (hiring meeting decision, 2026-12-01): first screening is the
+     * automatic shortlist's alone, at campaign close, so no submitted
+     * application is moved by hand, AI suggestion or not. Nothing is left
+     * for applyAiSuggestions() to move: every application reads as
+     * ineligible and the list no longer offers the action. The AI score and
+     * suggestion stay on screen as information.
+     */
+    public const AI_SUGGESTION_APPLICABLE = [];
 
     public const AI_FALLBACK_REASON = 'stronger_candidates';
 

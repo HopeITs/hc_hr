@@ -14,6 +14,7 @@ use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentTag;
 use App\Services\HiringCampaignStateMachine;
 use App\Services\RecruitmentApplicationFilters;
+use App\Services\RecruitmentApplicationStatusService;
 use App\Services\RecruitmentInterviewSchedulingService;
 use App\Services\RecruitmentMatchingIndicators;
 use App\Support\Recruitment\MatchingIndicator;
@@ -302,8 +303,9 @@ class ApplicationTable extends LivewireTable
                 ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
                 ->keepSelection(),
             // Accepting a suggestion can reject, so it needs the bulk-reject permission.
+            // M4: hidden while no status accepts an AI suggestion (first screening is automatic).
             Action::make(__('recruitment-applicant.ai_screening.bulk_action'), fn () => null, self::BULK_AI)
-                ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
+                ->canSee(RecruitmentApplicationStatusService::AI_SUGGESTION_APPLICABLE !== [] && Gate::allows('bulkReject', RecruitmentApplication::class))
                 ->keepSelection(),
             Action::make(__('recruitment-applicant.profile_reviews.bulk_action'), fn () => null, self::BULK_REVIEW_ACCESS)
                 ->canSee(Gate::allows('bulkManageReviewParticipants', RecruitmentApplication::class))

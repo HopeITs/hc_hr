@@ -226,8 +226,10 @@ class RecruitmentAiScreeningListTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->actingAs($hr->fresh());
 
+        // M4: even with the grant the button is gone (first screening is automatic);
+        // the panel still opens for a direct call, and moves nothing.
         Livewire::test(ApplicationTable::class)
-            ->assertSee(__('recruitment-applicant.ai_screening.bulk_action'))
+            ->assertDontSee(__('recruitment-applicant.ai_screening.bulk_action'))
             ->set('selected', [(string) $application->id])
             ->call('executeAction', ApplicationTable::BULK_AI)
             ->assertDispatchedTo(BulkAiSuggestions::class, 'recruitment-bulk-ai-suggestions');
