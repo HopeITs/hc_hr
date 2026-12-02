@@ -36,6 +36,8 @@ class RecruitmentApplicationStatusService
 
     public const REASON_CODE = 'manual_review';
 
+    public const REASON_AUTOMATIC_SELECTION = 'automatic_selection';
+
     public const REASON_OTHER = 'other';
 
     public const MIN_REASON = 10;
@@ -110,7 +112,7 @@ class RecruitmentApplicationStatusService
         // or is cancelled; Rejected stays a manual screening decision.
         Status::InterviewScheduled => [Status::Interviewed, Status::Finalist, Status::Rejected, Status::Shortlisted],
         // Task 7: + InterviewScheduled (an additional interview).
-        Status::Interviewed => [Status::Finalist, Status::Rejected, Status::InterviewScheduled],
+        Status::Interviewed => [Status::Finalist, Status::Rejected, Status::InterviewScheduled, Status::Selected],
         // Finalist means selected for the final comparison, not selected for
         // hire. It keeps a multi-candidate final list separate from offers.
         Status::Finalist => [Status::Selected, Status::Rejected, Status::InterviewScheduled],
@@ -159,7 +161,24 @@ class RecruitmentApplicationStatusService
     /** @return array<int, string> the manual moves from here */
     public function targets(RecruitmentApplication $application): array
     {
+        if ($application->status === Status::Selected && $this->canReverseAutomaticSelection($application)) {
+            return [Status::Finalist];
+        }
+
         return $this->manualTargetsFrom((string) $application->status);
+    }
+
+    /** @param array{green_count: int, red_count: int, red_in_general: bool} $totals */
+    public function applyAutomaticSelection(User $actor, RecruitmentApplication $application, array $totals): RecruitmentApplicationDecision
+    {
+        return $this->applySystemTransition(
+            $actor,
+            $application,
+            Status::Selected,
+            [[Status::Interviewed, Status::Selected], [Status::Finalist, Status::Selected]],
+            self::REASON_AUTOMATIC_SELECTION,
+            trans('recruitment-automatic-selection.reason', $totals, 'en')."\n".trans('recruitment-automatic-selection.reason', $totals, 'ar'),
+        );
     }
 
     /**
@@ -201,14 +220,16 @@ class RecruitmentApplicationStatusService
     {
         return array_values(array_filter(
             $this->targets($application),
-            fn (string $to): bool => Gate::forUser($actor)->allows($this->ability($to), $application),
+            fn (string $to): bool => Gate::forUser($actor)->allows($this->ability($to, $application->status), $application),
         ));
     }
 
-    /** Accepting needs its own grant; every other move is a screening one. */
-    public function ability(string $to): string
+    /** Selecting or reversing a selection requires the hiring-decision grant. */
+    public function ability(string $to, ?string $from = null): string
     {
-        return $to === Status::Selected ? 'accept' : 'changeStatus';
+        return $to === Status::Selected || [$from, $to] === [Status::Selected, Status::Finalist]
+            ? 'accept'
+            : 'changeStatus';
     }
 
     /** @return array<int, string> */
@@ -255,7 +276,7 @@ class RecruitmentApplicationStatusService
         ?string $reasonCode = null,
         bool $notify = false,
     ): RecruitmentApplicationDecision {
-        Gate::forUser($actor)->authorize($this->ability($to), $application);
+        Gate::forUser($actor)->authorize($this->ability($to, $expectedFrom), $application);
 
         $reason = trim((string) $reason) ?: null;
         $reasonCode = trim((string) $reasonCode) ?: null;
@@ -270,7 +291,7 @@ class RecruitmentApplicationStatusService
             }
 
             // Tasks 7 and 9: manual moves only; interview- and offer-driven ones are refused here.
-            if (! in_array($to, $this->manualTargetsFrom($from), true)) {
+            if (! in_array($to, $this->targets($locked), true)) {
                 throw ValidationException::withMessages(['statusTarget' => __('recruitment-applicant.status_change.not_allowed')]);
             }
 
@@ -538,6 +559,12 @@ class RecruitmentApplicationStatusService
         ];
     }
 
+    private function canReverseAutomaticSelection(RecruitmentApplication $application): bool
+    {
+        return $application->decisions()->latest('id')->value('reason_code') === self::REASON_AUTOMATIC_SELECTION
+            && ! $application->decisions()->where('to_status', Status::OfferSent)->exists();
+    }
+
     /**
      * The suggested rejection reason, when it is one of ours. "other" needs a
      * note written by a person, so it and anything unknown fall back to the
@@ -574,7 +601,7 @@ class RecruitmentApplicationStatusService
     /**
      * @param  array<int, array{0: string, 1: string}>  $allowed  the moves this caller owns
      */
-    private function applySystemTransition(User $actor, RecruitmentApplication $locked, string $to, array $allowed, string $reasonCode): RecruitmentApplicationDecision
+    private function applySystemTransition(User $actor, RecruitmentApplication $locked, string $to, array $allowed, string $reasonCode, ?string $reason = null): RecruitmentApplicationDecision
     {
         $from = (string) $locked->status;
 
@@ -582,7 +609,7 @@ class RecruitmentApplicationStatusService
             throw ValidationException::withMessages(['statusTarget' => __('recruitment-applicant.status_change.not_allowed')]);
         }
 
-        return $this->record($actor, $locked, $from, $to, null, null, systemReasonCode: $reasonCode);
+        return $this->record($actor, $locked, $from, $to, null, $reason, systemReasonCode: $reasonCode);
     }
 
     /**
@@ -601,7 +628,8 @@ class RecruitmentApplicationStatusService
     /** Tasks 7, 9 and 10: moves only the interview, offer or conversion services make. */
     private function isSystemDriven(string $from, string $to): bool
     {
-        return in_array([$from, $to], self::INTERVIEW_DRIVEN, true)
+        return [$from, $to] === [Status::Interviewed, Status::Selected]
+            || in_array([$from, $to], self::INTERVIEW_DRIVEN, true)
             || in_array([$from, $to], self::OFFER_DRIVEN, true)
             || in_array([$from, $to], self::CONVERSION_DRIVEN, true);
     }

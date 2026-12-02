@@ -426,6 +426,7 @@ class RecruitmentInterviewSchedulingService
 
         $this->notices->dispatchAfterCommit($notices);
         DB::afterCommit(fn () => $this->notifier->notify($interview, $participantIds, ParticipantNotice::CANCELLED));
+        DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($interview, $actor));
 
         return $interview;
     }
@@ -474,6 +475,8 @@ class RecruitmentInterviewSchedulingService
                     ->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
                 DB::afterCommit(fn () => $this->notifier->notify($locked, $reviewerIds, ParticipantNotice::EVALUATION_OPEN));
             }
+
+            DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($locked, $actor));
 
             $this->activity->log(
                 'recruitment_interview.'.$outcome,
@@ -533,6 +536,12 @@ class RecruitmentInterviewSchedulingService
 
             // Participants hear about it only once the status change commits.
             DB::afterCommit(fn () => $this->notifier->notify($interview, $userIds, ParticipantNotice::CANCELLED));
+        }
+
+        $lastCancelled = $open->last();
+        $triggeredBy = $actor ?? $lastCancelled->creator;
+        if ($triggeredBy !== null) {
+            DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($lastCancelled, $triggeredBy));
         }
     }
 

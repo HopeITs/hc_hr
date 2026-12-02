@@ -426,6 +426,14 @@
                                         </p>
                                     @endif
 
+                                    @php $latestDecision = $application->decisions->first(); @endphp
+                                    @if ($latestDecision?->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION)
+                                        <div class="space-y-1 rounded-control bg-soft p-3 text-small text-ink">
+                                            <p class="font-semibold">{{ __('recruitment-automatic-selection.title') }}</p>
+                                            <p class="whitespace-pre-line">{{ $latestDecision->reason_text }}</p>
+                                        </div>
+                                    @endif
+
                                     {{-- Decision history as a timeline: who, when, from/to and why. Staff only. --}}
                                     @if ($application->decisions->isNotEmpty())
                                         <details class="group/history">
@@ -440,7 +448,9 @@
                                                         <span aria-hidden="true" class="absolute -start-[27px] top-1 size-3 rounded-full border-2 border-white {{ $statusDot($decision->to_status) }} ring-1 ring-neutral-300"></span>
                                                         <p class="font-semibold text-neutral-900">{{ __('recruitment-applicant.statuses.'.$decision->from_status) }} <x-recruitment.transition-arrow /> {{ __('recruitment-applicant.statuses.'.$decision->to_status) }}</p>
                                                         <p class="text-secondary-medium">
-                                                            {{ $decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '—' }}
+                                                            {{ $decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION
+                                                                ? __('recruitment-automatic-selection.title')
+                                                                : ($decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '-') }}
                                                             @if ($decision->decided_at)
                                                                 &middot; <time datetime="{{ $decision->decided_at->toIso8601String() }}" class="tabular-nums">{{ $decision->decided_at->translatedFormat('j M Y, H:i') }}</time>
                                                             @endif

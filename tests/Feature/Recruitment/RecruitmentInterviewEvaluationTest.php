@@ -11,13 +11,17 @@ use App\Livewire\Recruitment\Interviews\Index;
 use App\Livewire\Recruitment\Interviews\Show;
 use App\Mail\RecruitmentInterviewMail;
 use App\Models\City;
+use App\Models\Contract;
+use App\Models\ContractType;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentInterviewEvaluation as Evaluation;
 use App\Models\RecruitmentInterviewParticipant as Participant;
+use App\Models\RecruitmentInterviewRequiredParticipant;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\RecruitmentAutomaticSelectionNotice;
 use App\Notifications\RecruitmentInterviewParticipantNotice as ParticipantNotice;
 use App\Services\RecruitmentApplicationStatusService;
 use App\Services\RecruitmentInterviewEvaluationService;
@@ -35,6 +39,7 @@ use Livewire\Livewire;
 use LogicException;
 use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter;
 use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\BuildsRecruitmentApplications;
@@ -331,6 +336,182 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $statuses->change($this->hr, $this->application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
         $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
         $this->assertSame('red', Evaluation::query()->where('reviewer_user_id', $this->reviewerB->id)->firstOrFail()->indicator_answers['mission_alignment']['mark']);
+    }
+
+    public function test_last_required_evaluation_selects_once_and_a_revision_only_flags_hr(): void
+    {
+        Notification::fake();
+        $this->interview->requiredParticipants()->create([
+            'seat' => RecruitmentInterviewRequiredParticipant::SEAT_HR,
+            'owner_user_id' => $this->hr->id,
+            'attendee_user_id' => $this->reviewerA->id,
+        ]);
+        $this->interview->requiredParticipants()->create([
+            'seat' => RecruitmentInterviewRequiredParticipant::SEAT_MANAGER,
+            'owner_user_id' => $this->reviewerB->id,
+            'attendee_user_id' => $this->reviewerB->id,
+        ]);
+        $this->atInterviewTime();
+        $first = $this->evaluate($this->reviewerA);
+        $this->assertSame(AppStatus::Interviewed, $this->application->fresh()->status);
+
+        $this->evaluate($this->reviewerB);
+        $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
+        $decision = $this->application->decisions()->latest('id')->firstOrFail();
+        $this->assertSame(RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION, $decision->reason_code);
+        $this->assertStringContainsString('2 green indicators', $decision->reason_text);
+        $this->assertDatabaseHas('activity_log', [
+            'subject_id' => $this->application->id,
+            'description' => 'recruitment_application.status_changed',
+            'properties->decision_id' => $decision->id,
+            'properties->reason_code' => RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION,
+        ]);
+        Notification::assertSentToTimes($this->hr, RecruitmentAutomaticSelectionNotice::class, 1);
+        $this->actingAs($this->hr);
+        Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
+            ->assertSee('Automatic selection')
+            ->assertSee('2 green indicators')
+            ->assertSee(trans('recruitment-automatic-selection.reason', ['green_count' => 2, 'red_count' => 0], 'ar'));
+
+        $this->evaluate($this->reviewerA, expectedVersion: $first->version);
+        Notification::assertSentToTimes($this->hr, RecruitmentAutomaticSelectionNotice::class, 1);
+
+        $this->evaluate($this->reviewerA, ['mark' => 'red'], $first->version);
+        $this->assertSame($decision->id, $this->application->decisions()->latest('id')->value('id'));
+        Notification::assertSentToTimes($this->hr, RecruitmentAutomaticSelectionNotice::class, 2);
+
+        Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
+            ->call('beginStatusChange', $this->application->id, AppStatus::Finalist)
+            ->set('statusReason', 'Reviewed the revised evaluation.')
+            ->call('changeStatus')
+            ->assertHasNoErrors();
+        $this->assertSame(AppStatus::Finalist, $this->application->fresh()->status);
+    }
+
+    public function test_an_open_interview_blocks_selection_until_it_is_cancelled(): void
+    {
+        Notification::fake();
+        $other = $this->applyTo($this->application->campaign, $this->makeApplicant('Other applicant'), ['status' => AppStatus::Shortlisted]);
+        $open = $this->scheduleInterview($other, '2026-10-07T10:00');
+        $this->atInterviewTime();
+        $this->evaluate($this->reviewerA);
+        $this->evaluate($this->reviewerB);
+        $this->assertSame(AppStatus::Interviewed, $this->application->fresh()->status);
+
+        $this->scheduling()->cancel(
+            $this->hr, $open, $open->status, $open->scheduled_at->toIso8601String(),
+            RecruitmentInterviewSchedulingService::REASON_OTHER, 'The applicant withdrew from this interview.', false,
+        );
+
+        $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
+        $this->assertSame(AppStatus::Shortlisted, $other->fresh()->status);
+    }
+
+    public function test_selection_notifies_the_requesters_manager_and_hr_in_scope(): void
+    {
+        Notification::fake();
+        $vacancy = $this->application->vacancy;
+        $requester = $vacancy->createdFromRequest->requester;
+        $manager = $this->makeUser($this->homs, 'manager');
+        $foreignHr = $this->hr($this->makeCity('ALP', '001'));
+        $position = $vacancy->position;
+        $managerPosition = $position->replicate();
+        $managerPosition->fill(['title_en' => 'Hiring manager'])->save();
+        $position->update(['direct_manager_id' => $managerPosition->id]);
+        $contractType = ContractType::query()->create(['name_en' => 'Annual', 'name_ar' => 'سنوي']);
+        foreach ([$requester->employee_id => $position->id, $manager->employee_id => $managerPosition->id] as $employeeId => $positionId) {
+            Contract::query()->forceCreate([
+                'employee_id' => $employeeId,
+                'position_id' => $positionId,
+                'contract_type_id' => $contractType->id,
+                'start_date' => now()->subMonth(),
+                'end_date' => now()->addYear(),
+                'currency' => 2,
+                'salary_per' => 1,
+                'weekly_hours' => 40,
+                'is_active' => true,
+            ]);
+        }
+
+        $this->atInterviewTime();
+        $this->evaluate($this->reviewerA);
+        $this->evaluate($this->reviewerB);
+
+        Notification::assertSentTo($manager, RecruitmentAutomaticSelectionNotice::class, fn ($notice): bool => str_ends_with(
+            $notice->toArray($manager)['url'], '#application-'.$this->application->id,
+        ));
+        Notification::assertSentTo($this->hr, RecruitmentAutomaticSelectionNotice::class);
+        Notification::assertNotSentTo($foreignHr, RecruitmentAutomaticSelectionNotice::class);
+    }
+
+    #[DataProvider('automaticSelectionCases')]
+    public function test_automatic_selection_ranks_candidates_and_notifies_hr(
+        int $seats,
+        array $scores,
+        array $expectedWinners,
+        ?string $expectedNotice,
+    ): void {
+        Notification::fake();
+        $this->application->vacancy->update(['needed_count' => $seats]);
+        $this->travelTo(Carbon::parse('2026-10-06 11:00:00'));
+        $this->outcome(Status::NoShow);
+        $applications = [];
+        foreach ($scores as $name => $score) {
+            $candidate = $this->applyTo($this->application->campaign, $this->makeApplicant($name), ['status' => AppStatus::Interviewed]);
+            $applications[$name] = $candidate;
+            $interview = $candidate->interviews()->create([
+                'interview_type' => 'hr',
+                'status' => Status::Completed,
+                'scheduled_at' => now()->subHour(),
+                'location_type' => 'in_person',
+                'created_by_user_id' => $this->hr->id,
+            ]);
+            $answers = null;
+            if ($score !== null) {
+                [$green, $redGeneral] = $score;
+                $answers = [];
+                for ($index = 0; $index < $green; $index++) {
+                    $answers['green_'.$index] = ['label_en' => 'Green', 'label_ar' => 'Green', 'scope' => 'general', 'mark' => 'green', 'note' => null];
+                }
+                if ($redGeneral) {
+                    $answers['red'] = ['label_en' => 'Red', 'label_ar' => 'Red', 'scope' => 'general', 'mark' => 'red', 'note' => 'General red'];
+                }
+            }
+
+            DB::table('recruitment_interview_evaluations')->insert([
+                'interview_id' => $interview->id,
+                'reviewer_user_id' => $this->reviewerA->id,
+                'recommendation' => 'yes',
+                'submitted_at' => now(),
+                'indicator_answers' => $answers === null ? null : json_encode($answers),
+            ]);
+        }
+
+        $selection = app(\App\Services\RecruitmentAutomaticSelectionService::class);
+        $selection->check($this->interview, $this->hr);
+        $selection->check($this->interview, $this->hr);
+
+        foreach ($applications as $name => $candidate) {
+            $this->assertSame(in_array($name, $expectedWinners, true) ? AppStatus::Selected : AppStatus::Interviewed, $candidate->fresh()->status);
+        }
+
+        $sent = Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class);
+        $this->assertCount(count($expectedWinners) + (int) ($expectedNotice !== null), $sent);
+        if ($expectedNotice !== null) {
+            $this->assertStringContainsString($expectedNotice, $sent->last()->toArray($this->hr)['body']['en']);
+        }
+    }
+
+    public static function automaticSelectionCases(): array
+    {
+        return [
+            'general red excludes the top scorer' => [1, ['Red' => [4, true], 'Eligible' => [2, false]], ['Eligible'], null],
+            'several seats select highest scores' => [2, ['One' => [4, false], 'Two' => [3, false], 'Three' => [2, false]], ['One', 'Two'], null],
+            'only the cutoff group needs interviews' => [2, ['Winner' => [4, false], 'Tied A' => [2, false], 'Tied B' => [2, false], 'Lower' => [1, false]], ['Winner'], 'Tied A, Tied B'],
+            'tie for the only seat' => [1, ['One' => [2, false], 'Two' => [2, false]], [], 'One, Two'],
+            'nobody eligible' => [1, ['Red' => [2, true]], [], 'general red indicator'],
+            'legacy evaluations' => [1, ['Legacy' => null], [], null],
+        ];
     }
 
     // ------------------------------------------------------------------

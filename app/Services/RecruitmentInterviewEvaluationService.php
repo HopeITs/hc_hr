@@ -114,6 +114,8 @@ class RecruitmentInterviewEvaluationService
 
                     $this->record($reviewer, $locked, $evaluation, Evaluation::ACTION_CREATED, array_keys($content), null);
 
+                    DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer));
+
                     return $evaluation;
                 }
 
@@ -123,7 +125,13 @@ class RecruitmentInterviewEvaluationService
 
                 $this->assertVersion($evaluation, $expectedVersion);
 
-                return $this->change($reviewer, $locked, $evaluation, $content, Evaluation::ACTION_UPDATED, null);
+                $version = $evaluation->version;
+                $evaluation = $this->change($reviewer, $locked, $evaluation, $content, Evaluation::ACTION_UPDATED, null);
+                $revised = $evaluation->version !== $version;
+
+                DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer, $revised));
+
+                return $evaluation;
             });
         } catch (UniqueConstraintViolationException) {
             // Two first saves raced past the lookup: the other one won.
@@ -278,6 +286,15 @@ class RecruitmentInterviewEvaluationService
         return $rows;
     }
 
+    /** @return \Illuminate\Database\Eloquent\Collection<int, RecruitmentEvaluationIndicator> */
+    public function applicableIndicators(RecruitmentInterview $interview): \Illuminate\Database\Eloquent\Collection
+    {
+        $interview->loadMissing('application');
+        $application = $interview->application;
+
+        return $application === null ? new \Illuminate\Database\Eloquent\Collection : $this->indicators->forApplication($application);
+    }
+
     private function tallyIndicator(array &$rows, string $key, array $snapshot, string $mark, ?string $note): void
     {
         $rows[$key] ??= [
@@ -366,15 +383,6 @@ class RecruitmentInterviewEvaluationService
         }
 
         return ['notes' => $notes !== '' ? $notes : null, 'recommendation' => '', 'indicator_answers' => $answers];
-    }
-
-    /** @return \Illuminate\Database\Eloquent\Collection<int, RecruitmentEvaluationIndicator> */
-    public function applicableIndicators(RecruitmentInterview $interview): \Illuminate\Database\Eloquent\Collection
-    {
-        $interview->loadMissing('application');
-        $application = $interview->application;
-
-        return $application === null ? new \Illuminate\Database\Eloquent\Collection : $this->indicators->forApplication($application);
     }
 
     /** Applies $content, bumps the version and records the revision. */
