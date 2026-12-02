@@ -191,9 +191,12 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => self::PROS_A]);
         $this->evaluate($this->reviewerB, ['mark' => 'red', 'notes' => self::NOTES_B]);
 
+        app(\App\Services\RecruitmentApplicationFlagService::class)
+            ->create($this->hr, $this->application, 'green', 'mission_alignment', 'HR reference check');
+
         $this->assertSame(2, $this->interview->evaluations()->count());
         $this->assertSame(
-            ['green_count' => 1, 'red_count' => 1, 'red_in_general' => true],
+            ['green_count' => 2, 'red_count' => 1, 'red_in_general' => true],
             app(RecruitmentInterviewEvaluationService::class)->indicatorTotals($this->application),
         );
 
@@ -202,8 +205,21 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             ->assertSee(self::PROS_A)
             ->assertSee(self::NOTES_B)
             ->assertSee('Mission alignment')
+            ->assertSee('HR reference check')
             ->assertSee(__('recruitment-applicant.evaluations.advisory'));
 
+        app()->setLocale('ar');
+        $arabicLabel = \App\Models\RecruitmentEvaluationIndicator::query()
+            ->where('key', 'mission_alignment')->value('label_ar');
+
+        Livewire::test(EvaluationSummary::class, ['interviewId' => $this->interview->id])
+            ->assertSee($arabicLabel)
+            ->assertSee(__('recruitment-evaluation-indicators.red'));
+
+        $this->actingAs($this->reviewerA);
+        Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->assertSee($arabicLabel)
+            ->assertSee(__('recruitment-evaluation-indicators.not_observed'));
     }
 
     /** acceptance: HR's aggregated view is on the interview page; the reviewer's form is not (HR is not a participant). */
