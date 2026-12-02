@@ -3,6 +3,8 @@
 namespace App\Livewire\Position;
 
 use App\Models\Center;
+use App\Models\Position;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -19,6 +21,8 @@ class PositionsModule extends Component
 
     public function mount(): void
     {
+        Gate::authorize('viewAny', Position::class);
+
         $this->sharedSeats = request()->boolean('shared') && (bool) auth()->user()?->activeRoleIs('HR');
         $this->centerId = request()->integer('center') ?: null;
         $this->cityId = request()->integer('city') ?: null;

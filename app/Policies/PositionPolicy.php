@@ -7,6 +7,11 @@ use App\Models\User;
 
 class PositionPolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $user->hasActivePermission('positions.view');
+    }
+
     public function view(User $user, Position $position): bool
     {
         return $user->hasActivePermission('positions.view') && $this->isInActiveCity($user, $position);

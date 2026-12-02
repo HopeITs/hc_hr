@@ -52,6 +52,11 @@ class CentersModule extends Component
         'item.programs.*' => 'integer|exists:programs,id',
     ];
 
+    public function mount(): void
+    {
+        Gate::authorize('viewAny', Center::class);
+    }
+
     public function render()
     {
         // The dropdown and save() both resolve the permitted city from

@@ -538,7 +538,11 @@ class EmployeeProfile extends Component
         // super-admin as HR so a developer can open any profile, and pay is
         // the one thing that must not come with that. See User::canViewSalary.
         $this->canViewFinancial = $isHrInScope && $user->canViewSalary();
-        $this->canEdit = $isHrInScope || $isManagement;
+        // Mirror canEditSection(): the edit button appears only when the
+        // policy (employees.update + city scope) or self-ownership would allow
+        // the write — so removing employees.update from HR hides it too.
+        $this->canEdit = ($this->isSelf && $this->employee->is_active)
+            || $gate->allows('update', $this->employee);
         $this->canViewRecords = $gate->allows('viewRecords', $this->employee);
         // Same rule as the Badges page and the dashboard card, through
         // Badge::scopeVisibleTo(): regional HR its own city, HR-SYR and

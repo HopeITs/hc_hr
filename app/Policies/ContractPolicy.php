@@ -9,6 +9,17 @@ use App\Models\User;
 
 class ContractPolicy
 {
+    /**
+     * Create a contract from scratch. City scope is validated here (the same
+     * check validateCityConsistency() applies in the component) so the policy
+     * is the authoritative single source and can be tested independently.
+     */
+    public function create(User $user, ?int $cityId = null): bool
+    {
+        return $user->hasActivePermission('contracts.create')
+            && ($cityId === null || $user->canAccessCity($cityId));
+    }
+
     public function view(User $user, Contract $contract): bool
     {
         return $user->hasActivePermission('contracts.view') && $this->isVisibleTo($user, $contract);

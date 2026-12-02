@@ -106,9 +106,7 @@ class LeaveRequestPolicy
 
     private function isHr(User $user): bool
     {
-        $role = (string) $user->myRole();
-
-        return $role === 'super-admin' || str_starts_with($role, 'HR-');
+        return $user->activeRoleIs('HR', 'super-admin');
     }
 
     private function owns(User $user, LeaveRequest $leaveRequest): bool

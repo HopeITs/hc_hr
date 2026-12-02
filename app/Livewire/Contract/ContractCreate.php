@@ -282,6 +282,12 @@ class ContractCreate extends Component
 
         $this->applyComposerPayload($payload);
 
+        // City scope is also re-checked by validateCityConsistency() below,
+        // but the policy is the authoritative gate and must run on its own.
+        if (! $this->renewalSource) {
+            Gate::authorize('create', [Contract::class, $this->city_id ?: null]);
+        }
+
         try {
             $this->form->validateIdentity();
             $this->form->validateTerms();
