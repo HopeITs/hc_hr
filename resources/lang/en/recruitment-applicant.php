@@ -253,7 +253,7 @@ return [
     'ai_screening' => [
         'column' => 'AI match',
         'title' => 'AI screening',
-        'disclaimer' => 'Written by an AI model from the CV with the name and contact details removed. A suggestion only: it changes no status by itself.',
+        'disclaimer' => 'Written by an AI model from the CV with the name and contact details removed. Its score is 60% of the match score that ranks applications when the campaign closes; the suggestion itself changes nothing. Read the CV before deciding.',
         'score' => ':score / 100',
         'score_label' => 'Match score',
         'not_screened' => 'Not screened',
@@ -273,7 +273,7 @@ return [
 
     'cv_analysis' => [
         'title' => 'CV analysis (automatic)',
-        'disclaimer' => 'Read automatically from the CV on this server. A reading aid only: check it against the CV itself. Nothing is ranked, filtered or decided by it.',
+        'disclaimer' => 'Read automatically from the CV on this server. Its keyword, experience and education match is the rest of the match score that ranks applications when the campaign closes (all of it when the CV has no AI screening). Check it against the CV itself.',
         'methods' => [
             'pdftotext' => 'PDF text',
             'ocr' => 'OCR (scanned document)',

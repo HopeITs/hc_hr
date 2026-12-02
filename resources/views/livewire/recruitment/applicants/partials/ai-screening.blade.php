@@ -1,4 +1,4 @@
-{{-- A suggestion, never a decision: it changes no status by itself. --}}
+{{-- The score feeds the match score (60%); the suggestion itself decides nothing. --}}
 @php
     $shapes = [
         'shortlist' => 'border border-ink bg-ink text-on-ink',

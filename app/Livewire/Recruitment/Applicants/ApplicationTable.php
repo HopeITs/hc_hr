@@ -50,7 +50,7 @@ use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
  *
  * The AI match column is the one exception: HR asked for the list ranked
  * strongest first (2026-12-01), so its score may sort and its suggestion may
- * filter. It moves nothing: the suggestion is information for the reviewer.
+ * filter. Its score is 60% of the match score (M4); the suggestion moves nothing.
  */
 class ApplicationTable extends LivewireTable
 {
