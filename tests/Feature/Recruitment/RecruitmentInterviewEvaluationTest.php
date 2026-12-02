@@ -93,7 +93,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         $this->application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant('Candidate One'));
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $this->application, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($this->application);
         $this->interview = $this->scheduleInterview($this->application->fresh());
     }
 

@@ -6,7 +6,6 @@ use App\Enums\RecruitmentApplicationStatus as Status;
 use App\Jobs\AnalyzeRecruitmentCv;
 use App\Jobs\ScanRecruitmentApplicantFile;
 use App\Livewire\Recruitment\Applicants\ApplicationTable;
-use App\Livewire\Recruitment\Applicants\BulkAiSuggestions;
 use App\Livewire\Recruitment\Applicants\Show;
 use App\Models\City;
 use App\Models\RecruitmentAiScreening;
@@ -163,8 +162,6 @@ class RecruitmentAiScreeningListTest extends TestCase
             'strengths_json' => ['Good English <b>'],
             'gaps_json' => ['No accounting experience'],
             'screened_at' => now(),
-            'applied_at' => now(),
-            'applied_by_user_id' => $hr->id,
         ]);
 
         $this->actingAs($hr);
@@ -205,34 +202,6 @@ class RecruitmentAiScreeningListTest extends TestCase
 
         Livewire::test(Show::class, ['applicantId' => $application->applicant_id])
             ->assertDontSee(__('recruitment-applicant.ai_screening.title'));
-    }
-
-    public function test_accepting_suggestions_in_bulk_needs_the_bulk_reject_permission(): void
-    {
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant());
-        $hr = $this->hr();
-
-        Role::findByName($hr->myRole(), 'web')->revokePermissionTo('recruitment-applicants.bulk-reject');
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-        $this->actingAs($hr->fresh());
-
-        Livewire::test(ApplicationTable::class)
-            ->assertDontSee(__('recruitment-applicant.ai_screening.bulk_action'))
-            ->set('selected', [(string) $application->id])
-            ->call('executeAction', ApplicationTable::BULK_AI)
-            ->assertForbidden();
-
-        Role::findByName($hr->myRole(), 'web')->givePermissionTo('recruitment-applicants.bulk-reject');
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-        $this->actingAs($hr->fresh());
-
-        Livewire::test(ApplicationTable::class)
-            ->assertSee(__('recruitment-applicant.ai_screening.bulk_action'))
-            ->set('selected', [(string) $application->id])
-            ->call('executeAction', ApplicationTable::BULK_AI)
-            ->assertDispatchedTo(BulkAiSuggestions::class, 'recruitment-bulk-ai-suggestions');
-
-        $this->assertSame(Status::Submitted, $application->fresh()->status);
     }
 
     // ------------------------------------------------------------------

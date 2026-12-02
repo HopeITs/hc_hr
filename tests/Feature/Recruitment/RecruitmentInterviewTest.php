@@ -772,11 +772,8 @@ class RecruitmentInterviewTest extends TestCase
             ->assertSee(__('recruitment-applicant.interviews.errors.application_rejected'))
             ->assertDontSee(route('recruitment.interviews.create', ['applicationId' => $application->id]));
 
-        // Still refused while only reopened.
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Rejected, AppStatus::Submitted, 'Reopened after a second look at the CV');
-        $this->assertValidationError(fn () => $this->schedule($application->fresh()), 'interview');
-
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Submitted, AppStatus::Shortlisted, null);
+        // M4: reopening puts the candidate back on the shortlist, so it can be scheduled at once.
+        $statuses->change($this->hr, $application->fresh(), AppStatus::Rejected, AppStatus::Shortlisted, 'Reopened after a second look at the CV');
         $this->assertSame(Status::Scheduled, $this->schedule($application->fresh())->status);
         $this->assertSame(0, RecruitmentInterview::query()->where('status', '!=', Status::Scheduled)->count());
     }
@@ -1447,7 +1444,7 @@ class RecruitmentInterviewTest extends TestCase
     {
         $other = $this->applyTo($application->campaign, $this->makeApplicant($name));
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $other, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($other);
 
         return $other->fresh();
     }
@@ -1464,7 +1461,7 @@ class RecruitmentInterviewTest extends TestCase
         $hr = $city->is($this->homs) ? $this->hr : $this->hr($city);
 
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($hr, $application, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($application);
 
         return $application->fresh();
     }

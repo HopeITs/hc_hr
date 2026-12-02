@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Recruitment;
 
-use App\Enums\RecruitmentApplicationStatus as AppStatus;
 use App\Enums\RecruitmentInterviewStatus as Status;
 use App\Enums\RecruitmentInterviewType;
 use App\Livewire\Recruitment\Interviews\Board;
@@ -312,7 +311,7 @@ class RecruitmentInterviewBoardTest extends TestCase
         $submitted = $this->applyTo($application->campaign, $this->makeApplicant('Not shortlisted'));
         $otherCity = $this->makeCity('DMS', '003');
         $foreign = $this->applyTo($this->makeCampaignIn($otherCity), $this->makeApplicant('Outside scope'));
-        app(RecruitmentApplicationStatusService::class)->change($this->hr($otherCity), $foreign, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($foreign);
 
         $calendar = Livewire::actingAs($this->hr)->test(Calendar::class)
             ->call('startScheduling', '2026-10-08')
@@ -431,7 +430,7 @@ class RecruitmentInterviewBoardTest extends TestCase
         $application = $this->applyTo($this->makeCampaignIn($this->homs, title: $title), $this->makeApplicant($name));
 
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $application, AppStatus::Submitted, AppStatus::Shortlisted, null);
+        $this->shortlist($application);
 
         return $application->fresh();
     }

@@ -134,6 +134,10 @@ class HiringCampaign extends Model
             'status' => 'integer',
             'minimum_age' => 'integer',
             'maximum_age' => 'integer',
-            'starts_at' => 'datetime', 'ends_at' => 'datetime'];
+            'starts_at' => 'datetime', 'ends_at' => 'datetime',
+            // M4: the automatic shortlist (AutoShortlistService).
+            'auto_shortlist_pending_since' => 'datetime',
+            'auto_shortlist_ran_at' => 'datetime',
+            'auto_shortlist_summary_json' => 'array'];
     }
 }

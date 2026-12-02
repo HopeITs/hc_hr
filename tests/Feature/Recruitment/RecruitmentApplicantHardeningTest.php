@@ -54,8 +54,9 @@ class RecruitmentApplicantHardeningTest extends TestCase
 
     public function test_opening_and_cancelling_a_decision_moves_focus_between_button_and_panel(): void
     {
+        // M4: a submitted application has no manual move; an archived one goes back to the shortlist.
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Archived]);
         $this->actingAs($this->hr($this->homs));
         $opener = 'decide-'.$application->id.'-'.Status::Shortlisted;
 
@@ -74,7 +75,7 @@ class RecruitmentApplicantHardeningTest extends TestCase
     public function test_a_confirmed_decision_moves_focus_to_the_application_heading(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Archived]);
         $this->actingAs($this->hr($this->homs));
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
@@ -91,7 +92,7 @@ class RecruitmentApplicantHardeningTest extends TestCase
     public function test_a_missing_rejection_reason_is_announced_on_its_field_and_keeps_focus(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Shortlisted]);
         $this->actingAs($this->hr($this->homs));
 
         $screen = Livewire::test(Show::class, ['applicantId' => $applicant->id])
@@ -115,7 +116,7 @@ class RecruitmentApplicantHardeningTest extends TestCase
             ->assertSeeHtml('id="statusReason-error"');
 
         $this->assertMatchesRegularExpression('/<textarea id="statusReason"[^>]*aria-describedby="statusReason-hint\s+statusReason-error\s*"[^>]*aria-invalid="true"/', $screen->html());
-        $this->assertSame(Status::Submitted, $application->fresh()->status);
+        $this->assertSame(Status::Shortlisted, $application->fresh()->status);
     }
 
     public function test_the_decision_history_uses_a_mirroring_arrow_with_a_spoken_word(): void
@@ -124,7 +125,7 @@ class RecruitmentApplicantHardeningTest extends TestCase
         $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($hr, $application, Status::Submitted, Status::Shortlisted, null);
+        $this->shortlist($application);
         $this->actingAs($hr);
 
         foreach (['en' => 'to', 'ar' => 'إلى'] as $locale => $word) {
@@ -242,7 +243,8 @@ class RecruitmentApplicantHardeningTest extends TestCase
     public function test_bulk_rejection_focuses_its_panel_then_its_result_or_the_page_title(): void
     {
         Mail::fake();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant());
+        // M4: bulk rejection reaches the shortlist only.
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant(), ['status' => Status::Shortlisted]);
         $this->actingAs($this->hr($this->homs));
 
         Livewire::test(BulkReject::class)

@@ -7,6 +7,7 @@ use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentCvAnalysis;
 use App\Services\Recruitment\Cv\CvAnalyzer;
 use App\Services\Recruitment\Cv\CvTextExtractor;
+use App\Services\Recruitment\Cv\MatchScore;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +27,7 @@ class RecruitmentCvAnalysisService
     public function __construct(
         private readonly CvTextExtractor $extractor,
         private readonly CvAnalyzer $analyzer,
+        private readonly MatchScore $score,
         private readonly RecruitmentAiScreeningService $aiScreening,
     ) {}
 
@@ -94,6 +96,12 @@ class RecruitmentCvAnalysisService
         // nowhere else, and a failure there must not undo the reading above.
         if ($status === RecruitmentCvAnalysis::COMPLETED && $file->application !== null) {
             rescue(fn () => $this->aiScreening->screen($file->application, $file, $extracted['text'], $facts, $comparison));
+        }
+
+        // M4: the match score follows the latest reading and, when there is
+        // one, the AI screening just written above, so it comes second.
+        if ($file->application !== null) {
+            $this->score->refresh($file->application);
         }
 
         return $analysis;

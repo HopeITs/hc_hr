@@ -109,6 +109,8 @@ class RecruitmentRequestChangeClassifier
             'weekly_hours', 'volunteer_period_start_date', 'volunteer_period_end_date',
             'needed_by_date', 'detailed_explanation', 'title_en', 'title_ar',
             'qualifications', 'responsibilities', 'reason',
+            // M4: the vacancy's keywords, a list.
+            'skills',
         ],
     ];
 
@@ -142,8 +144,8 @@ class RecruitmentRequestChangeClassifier
 
         foreach (self::PAYLOAD_FIELDS as $category => $fields) {
             foreach ($fields as $field) {
-                $from = $before[$field] ?? null;
-                $to = $after[$field] ?? null;
+                $from = $this->listAsText($before[$field] ?? null);
+                $to = $this->listAsText($after[$field] ?? null);
 
                 if (! $this->same($from, $to)) {
                     $changes[$field] = ['category' => $category, 'from' => $from, 'to' => $to];
@@ -241,6 +243,16 @@ class RecruitmentRequestChangeClassifier
             self::FINANCIAL => WorkflowStepKey::GovernorateHrApproval,
             default => null,
         };
+    }
+
+    /** M4: a list (the keywords) is compared and shown as "a, b, c". */
+    private function listAsText(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        return $value === [] ? null : implode(', ', array_map('strval', $value));
     }
 
     /**

@@ -41,6 +41,8 @@ trait BuildsRecruitmentRequests
                 'salary_per' => SalaryPer::Month,
                 'contract_type_id' => $this->recruitmentContractTypeId(),
                 'detailed_explanation' => 'Why this is needed in more detail.',
+                // M4: at least one keyword is required.
+                'skills' => ['Excel'],
             ];
         }
 

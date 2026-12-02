@@ -204,7 +204,7 @@
                         'role' => ['role_title_en', 'role_title_ar'],
                         'terms' => ['priority', 'contract_type_id', 'salary_amount', 'weekly_hours', 'expected_start_date', 'volunteer_type', 'volunteer_period_start_date', 'volunteer_period_end_date'],
                         'reason' => ['recruitment_reason', 'other_reason', 'reason', 'detailed_explanation'],
-                        'description' => ['main_duties', 'required_qualifications'],
+                        'description' => ['main_duties', 'required_qualifications', 'required_skills'],
                     ];
                     $cur = $detail->current_headcount;
                     $req = $detail->requested_headcount;
@@ -263,7 +263,7 @@
                                     <h3 class="{{ $eyebrow }}">{{ __('recruitment.sections.'.$group) }}</h3>
                                     <dl @class(['mt-3 grid gap-x-8 gap-y-4', 'sm:grid-cols-2' => $group !== 'description'])>
                                         @foreach ($present as $f)
-                                            @php $long = in_array($f, ['main_duties', 'required_qualifications', 'detailed_explanation', 'reason', 'other_reason'], true); @endphp
+                                            @php $long = in_array($f, ['main_duties', 'required_qualifications', 'required_skills', 'detailed_explanation', 'reason', 'other_reason'], true); @endphp
                                             <div @class(['min-w-0', 'sm:col-span-2' => $long])>
                                                 <dt class="text-caption text-secondary-medium">{{ __('recruitment.'.match ($f) {
                                                     'expected_start_date' => 'needed_by_date',

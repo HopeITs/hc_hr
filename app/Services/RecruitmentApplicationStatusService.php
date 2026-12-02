@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\RecruitmentApplicationStatus as Status;
-use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
@@ -45,13 +44,9 @@ class RecruitmentApplicationStatusService
     /**
      * What a bulk rejection may move. Anyone past screening deserves a
      * decision taken on its own screen, not as one row of a batch.
+     * M4: submitted applications are screened by the system only.
      */
-    public const BULK_REJECTABLE = [Status::Submitted, Status::UnderReview, Status::Shortlisted];
-
-    /** An AI suggestion is a first-screening aid: it applies to nothing a person already decided. */
-    public const AI_SUGGESTION_APPLICABLE = [Status::Submitted, Status::UnderReview];
-
-    public const AI_FALLBACK_REASON = 'stronger_candidates';
+    public const BULK_REJECTABLE = [Status::Shortlisted];
 
     /*
     |--------------------------------------------------------------------------
@@ -97,12 +92,35 @@ class RecruitmentApplicationStatusService
 
     public const REASON_CONVERSION = 'hiring_conversion';
 
+    /*
+    |--------------------------------------------------------------------------
+    | M4 (automatic shortlist)
+    |--------------------------------------------------------------------------
+    |
+    | When a campaign closes, AutoShortlistService ranks the applications
+    | waiting for screening and moves the best ones to Shortlisted and the
+    | rest to Archived, through applyShortlistTransition(). The decision has
+    | no human actor (decided_by_user_id null) and never queues a rejection
+    | notice: archiving is silent.
+    |
+    | Screening is the system's alone (hiring meeting decision, 2026-12-01):
+    | HR neither shortlists nor rejects a submitted application by hand, one
+    | at a time or in bulk. HR brings an archived application back to the
+    | shortlist by hand, with a written reason, and decides from Shortlisted
+    | onwards as before.
+    |
+    */
+
+    public const REASON_AUTO_SHORTLIST = 'auto_shortlist';
+
     /** @var array<string, array<int, string>> */
     private const TRANSITIONS = [
         // HR now decides directly from a new submission: shortlist or reject.
-        Status::Submitted => [Status::Shortlisted, Status::Rejected],
-        // Legacy records may still be under review; let HR clear them forward.
-        Status::UnderReview => [Status::Shortlisted, Status::Rejected],
+        // M4: screening is the automatic shortlist's alone: Shortlisted, or
+        // Archived (a silent "not this time"). No manual rejection from here.
+        Status::Submitted => [Status::Shortlisted, Status::Archived],
+        // Legacy records may still be under review; the same run clears them.
+        Status::UnderReview => [Status::Shortlisted, Status::Archived],
         // Task 7: + InterviewScheduled (first interview scheduled).
         // Selection follows a completed interview; scheduling owns the move
         // into the interview state, and only Interviewed may be selected.
@@ -126,7 +144,11 @@ class RecruitmentApplicationStatusService
         Status::OfferRejected => [Status::OfferSent, Status::Rejected],
         // Task 10: the accepted offer became an employee and a contract.
         Status::OfferAccepted => [Status::Hired],
-        Status::Rejected => [Status::Submitted],
+        // M4: reopened onto the shortlist, not back to Submitted, which only
+        // the automatic shortlist decides from now on.
+        Status::Rejected => [Status::Shortlisted],
+        // M4: HR brings an automatically archived applicant back.
+        Status::Archived => [Status::Shortlisted],
     ];
 
     /** @var array<int, array{0: string, 1: string}> [from, to] */
@@ -146,6 +168,14 @@ class RecruitmentApplicationStatusService
         [Status::OfferSent, Status::OfferRejected],  // the candidate refused
         [Status::OfferSent, Status::Selected],       // the offer expired or was cancelled
         [Status::OfferRejected, Status::OfferSent],  // a revised offer after a refusal
+    ];
+
+    /** @var array<int, array{0: string, 1: string}> [from, to] — moves only the automatic shortlist makes */
+    private const AUTO_SHORTLIST_DRIVEN = [
+        [Status::Submitted, Status::Shortlisted],
+        [Status::UnderReview, Status::Shortlisted],
+        [Status::Submitted, Status::Archived],
+        [Status::UnderReview, Status::Archived],
     ];
 
     /** @var array<int, array{0: string, 1: string}> [from, to] */
@@ -215,6 +245,24 @@ class RecruitmentApplicationStatusService
         return $this->applySystemTransition($actor, $locked, $to, self::CONVERSION_DRIVEN, self::REASON_CONVERSION);
     }
 
+    /**
+     * M4: a move made by the automatic shortlist, with no human actor. For
+     * AutoShortlistService only: inside its transaction, on an application
+     * row it already locked. $reason is the language-neutral figures the
+     * history shows next to the "automatic shortlist" label (score and rank).
+     * No rejection notice is ever prepared here, so archiving sends nothing.
+     */
+    public function applyShortlistTransition(RecruitmentApplication $locked, string $to, string $reason): RecruitmentApplicationDecision
+    {
+        $from = (string) $locked->status;
+
+        if (! in_array([$from, $to], self::AUTO_SHORTLIST_DRIVEN, true) || ! in_array($to, self::TRANSITIONS[$from] ?? [], true)) {
+            throw ValidationException::withMessages(['statusTarget' => __('recruitment-applicant.status_change.not_allowed')]);
+        }
+
+        return $this->record(null, $locked, $from, $to, null, $reason, systemReasonCode: self::REASON_AUTO_SHORTLIST);
+    }
+
     /** @return array<int, string> the moves this user may make from here */
     public function targetsFor(User $actor, RecruitmentApplication $application): array
     {
@@ -250,6 +298,7 @@ class RecruitmentApplicationStatusService
     public function requiresReason(string $from, string $to, ?string $reasonCode = null): bool
     {
         return $from === Status::Rejected
+            || $from === Status::Archived
             || $from === Status::Selected
             || ($to === Status::Rejected && $reasonCode === self::REASON_OTHER);
     }
@@ -429,156 +478,10 @@ class RecruitmentApplicationStatusService
         ];
     }
 
-    /**
-     * Accepts the AI screening's suggestion for every selected application
-     * still in screening: "shortlist" is shortlisted, "reject" is rejected with
-     * the suggested reason, "review" stays where it is for a person to read.
-     *
-     * The AI never moves anything by itself: this runs only when a user with
-     * the bulk rejection grant asks for it, and every decision is recorded
-     * under that user. Scope, limits, the single transaction and the emails
-     * follow bulkReject().
-     *
-     * @param  iterable<mixed>  $applicationIds
-     * @return array{shortlisted: int, rejected: int, left_for_review: int, no_suggestion: int, ineligible: int, out_of_scope: int, queued: int, already_notified: int, no_recipient: int, queue_failed: int}
-     */
-    public function applyAiSuggestions(User $actor, iterable $applicationIds, bool $notify): array
-    {
-        Gate::forUser($actor)->authorize('bulkReject', RecruitmentApplication::class);
-
-        $ids = $this->normalizeIds($applicationIds);
-
-        $outcome = [
-            'shortlisted' => [], 'rejected' => [], 'left_for_review' => [], 'no_suggestion' => [], 'ineligible' => [],
-            'queued' => [], 'already_notified' => [], 'no_recipient' => [],
-        ];
-        $notices = [];
-        $shortlisted = [];
-
-        DB::transaction(function () use ($actor, $ids, $notify, &$outcome, &$notices, &$shortlisted): void {
-            $applications = RecruitmentApplication::query()
-                ->visibleTo($actor)
-                ->whereKey($ids)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            $applications->load('aiScreening');
-
-            if ($notify) {
-                $this->preloadForNotices($applications);
-            }
-
-            foreach ($applications as $application) {
-                $id = $application->getKey();
-                $from = (string) $application->status;
-                $screening = $application->aiScreening;
-
-                if (! in_array($from, self::AI_SUGGESTION_APPLICABLE, true)) {
-                    $outcome['ineligible'][] = $id;
-
-                    continue;
-                }
-
-                $suggestion = $screening?->isCompleted() ? $screening->suggestion : null;
-                $note = __('recruitment-applicant.ai_screening.decision_note', ['score' => (int) $screening?->score]);
-
-                if ($suggestion === RecruitmentAiScreening::SUGGEST_REVIEW) {
-                    $outcome['left_for_review'][] = $id;
-
-                    continue;
-                }
-
-                if ($suggestion === RecruitmentAiScreening::SUGGEST_SHORTLIST) {
-                    $this->record($actor, $application, $from, Status::Shortlisted, null, $note, bulk: true);
-                    $outcome['shortlisted'][] = $id;
-                    $shortlisted[] = $application;
-                } elseif ($suggestion === RecruitmentAiScreening::SUGGEST_REJECT && ($reasonCode = $this->aiRejectionReason($screening)) !== null) {
-                    $decision = $this->record($actor, $application, $from, Status::Rejected, $reasonCode, $note, bulk: true);
-                    $outcome['rejected'][] = $id;
-
-                    if ($notify) {
-                        [$result, $notice] = $this->notices->prepare($actor, $application, $decision);
-                        $outcome[$result][] = $id;
-                        if ($notice !== null) {
-                            $notices[] = $notice;
-                        }
-                    }
-                } else {
-                    $outcome['no_suggestion'][] = $id;
-
-                    continue;
-                }
-
-                $screening->forceFill(['applied_at' => now(), 'applied_by_user_id' => $actor->getKey()])->save();
-            }
-
-            $outcome['out_of_scope'] = count($ids) - $applications->count();
-
-            $this->activity->log(
-                'recruitment_application.ai_suggestions_applied',
-                causer: $actor,
-                properties: [
-                    'notify' => $notify,
-                    'requested' => count($ids),
-                    'shortlisted_ids' => $outcome['shortlisted'],
-                    'rejected_ids' => $outcome['rejected'],
-                    'left_for_review_ids' => $outcome['left_for_review'],
-                    'no_suggestion_ids' => $outcome['no_suggestion'],
-                    'ineligible_ids' => $outcome['ineligible'],
-                    'notice_queued_ids' => $outcome['queued'],
-                    'out_of_scope_count' => $outcome['out_of_scope'],
-                    'role' => $actor->myRole(),
-                ],
-                logName: self::AUDIT_LOG,
-            );
-        });
-
-        $queueFailed = $this->notices->dispatch($notices);
-
-        // One notification per recruitment request, however many were shortlisted for it.
-        foreach (collect($shortlisted)->unique('vacancy_id') as $application) {
-            try {
-                $this->notifyPositionRequester($application, Status::Shortlisted);
-            } catch (Throwable $exception) {
-                report($exception);
-            }
-        }
-
-        return [
-            'shortlisted' => count($outcome['shortlisted']),
-            'rejected' => count($outcome['rejected']),
-            'left_for_review' => count($outcome['left_for_review']),
-            'no_suggestion' => count($outcome['no_suggestion']),
-            'ineligible' => count($outcome['ineligible']),
-            'out_of_scope' => $outcome['out_of_scope'],
-            'queued' => count($outcome['queued']) - $queueFailed,
-            'already_notified' => count($outcome['already_notified']),
-            'no_recipient' => count($outcome['no_recipient']),
-            'queue_failed' => $queueFailed,
-        ];
-    }
-
     private function canReverseAutomaticSelection(RecruitmentApplication $application): bool
     {
         return $application->decisions()->latest('id')->value('reason_code') === self::REASON_AUTOMATIC_SELECTION
             && ! $application->decisions()->where('to_status', Status::OfferSent)->exists();
-    }
-
-    /**
-     * The suggested rejection reason, when it is one of ours. "other" needs a
-     * note written by a person, so it and anything unknown fall back to the
-     * neutral reason.
-     */
-    private function aiRejectionReason(RecruitmentAiScreening $screening): ?string
-    {
-        $allowed = array_diff($this->rejectionReasons(), [self::REASON_OTHER]);
-
-        return match (true) {
-            in_array($screening->reason_code, $allowed, true) => $screening->reason_code,
-            in_array(self::AI_FALLBACK_REASON, $allowed, true) => self::AI_FALLBACK_REASON,
-            default => null,
-        };
     }
 
     private function notifyPositionRequester(RecruitmentApplication $application, string $stage): void
@@ -630,6 +533,7 @@ class RecruitmentApplicationStatusService
     {
         return [$from, $to] === [Status::Interviewed, Status::Selected]
             || in_array([$from, $to], self::INTERVIEW_DRIVEN, true)
+            || in_array([$from, $to], self::AUTO_SHORTLIST_DRIVEN, true)
             || in_array([$from, $to], self::OFFER_DRIVEN, true)
             || in_array([$from, $to], self::CONVERSION_DRIVEN, true);
     }
@@ -669,7 +573,7 @@ class RecruitmentApplicationStatusService
 
     /** Call inside a transaction, on a row already locked and validated. */
     private function record(
-        User $actor,
+        ?User $actor, // M4: null for the automatic shortlist
         RecruitmentApplication $locked,
         string $from,
         string $to,
@@ -686,7 +590,7 @@ class RecruitmentApplicationStatusService
             'to_status' => $to,
             'reason_code' => $systemReasonCode ?? ($to === Status::Rejected ? $reasonCode : self::REASON_CODE),
             'reason_text' => $reason,
-            'decided_by_user_id' => $actor->getKey(),
+            'decided_by_user_id' => $actor?->getKey(),
             'decided_at' => now(),
         ]);
 
@@ -708,7 +612,7 @@ class RecruitmentApplicationStatusService
                 'decision_id' => $decision->getKey(),
                 'reason_code' => $decision->reason_code,
                 'bulk' => $bulk,
-                'role' => $actor->myRole(),
+                'role' => $actor?->myRole() ?? 'system',
             ],
             logName: self::AUDIT_LOG,
         );

@@ -61,9 +61,9 @@ class RecruitmentDecisionTest extends TestCase
     // Single decisions
     // ------------------------------------------------------------------
 
-    public function test_a_candidate_can_be_shortlisted_directly_but_must_be_interviewed_before_acceptance(): void
+    /** M4: HR no longer screens a submitted application; acceptance still needs an interview. */
+    public function test_a_submitted_candidate_is_not_screened_by_hand_and_must_be_interviewed_before_acceptance(): void
     {
-        Notification::fake();
         $applicant = $this->makeApplicant();
         $campaign = $this->makeCampaignIn($this->homs);
         $application = $this->applyTo($campaign, $applicant);
@@ -71,24 +71,23 @@ class RecruitmentDecisionTest extends TestCase
         $this->actingAs($hr);
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
+            ->assertSee(__('recruitment-applicant.match.screened_automatically'))
             ->call('beginStatusChange', $application->id, Status::Shortlisted)
-            ->assertSeeHtml('wire:click="changeStatus"')
-            ->assertSee(__('recruitment-applicant.decisions.cv_warning'))
-            ->set('statusReason', 'Candidate meets the requirements for an interview.')
-            ->call('changeStatus')
-            ->assertHasNoErrors()
+            ->assertForbidden();
+
+        $this->shortlist($application);
+
+        Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->assertDontSee(__('recruitment-applicant.decisions.actions.selected'))
             ->call('beginStatusChange', $application->id, Status::Selected)
             ->assertForbidden();
 
         $this->assertSame(Status::Shortlisted, $application->fresh()->status);
-        Notification::assertSentTo($campaign->vacancy->createdFromRequest->requester, RecruitmentCandidateStageChanged::class);
         $this->assertSame(
-            [[Status::Submitted, Status::Shortlisted]],
+            [[Status::Submitted, Status::Shortlisted, null]],
             RecruitmentApplicationDecision::query()->orderBy('id')->get()
-                ->map(fn ($decision): array => [$decision->from_status, $decision->to_status])->all(),
+                ->map(fn ($decision): array => [$decision->from_status, $decision->to_status, $decision->decided_by_user_id])->all(),
         );
-        $this->assertSame([$hr->id], RecruitmentApplicationDecision::query()->pluck('decided_by_user_id')->unique()->map(fn ($id) => (int) $id)->values()->all());
     }
 
     public function test_accepting_needs_its_own_permission_on_top_of_change_status(): void
@@ -201,7 +200,7 @@ class RecruitmentDecisionTest extends TestCase
     public function test_rejecting_requires_a_configured_reason(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Shortlisted]);
         $this->actingAs($this->hr($this->homs));
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
@@ -224,13 +223,13 @@ class RecruitmentDecisionTest extends TestCase
     public function test_status_cannot_be_changed_outside_the_decision_service(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Shortlisted]);
         $this->actingAs($this->hr($this->homs));
 
         // A tampered request cannot swap the target the button fixed.
         try {
             Livewire::test(Show::class, ['applicantId' => $applicant->id])
-                ->call('beginStatusChange', $application->id, Status::Shortlisted)
+                ->call('beginStatusChange', $application->id, Status::Rejected)
                 ->set('statusTarget', Status::Hired);
             $this->fail('statusTarget must be locked.');
         } catch (CannotUpdateLockedPropertyException) {
@@ -246,7 +245,7 @@ class RecruitmentDecisionTest extends TestCase
         try {
             $application->update(['status' => Status::Hired]);
         } finally {
-            $this->assertSame(Status::Submitted, $application->fresh()->status);
+            $this->assertSame(Status::Shortlisted, $application->fresh()->status);
             $this->assertSame(0, RecruitmentApplicationDecision::query()->count());
         }
     }
@@ -259,11 +258,11 @@ class RecruitmentDecisionTest extends TestCase
     {
         Mail::fake();
         $applicant = $this->makeApplicant('Rana Haddad');
-        $application = $this->applyTo($this->makeCampaignIn($this->homs, title: 'Field Officer'), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs, title: 'Field Officer'), $applicant, ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
 
-        $statuses->change($hr, $application, Status::Submitted, Status::Rejected, self::NOTE, 'language_requirement', notify: true);
+        $statuses->change($hr, $application, Status::Shortlisted, Status::Rejected, self::NOTE, 'language_requirement', notify: true);
 
         Mail::assertSent(RecruitmentRejectionMail::class, function (RecruitmentRejectionMail $mail) use ($application): bool {
             $html = $mail->render();
@@ -278,8 +277,8 @@ class RecruitmentDecisionTest extends TestCase
         $this->assertSame(RecruitmentRejectionNotice::STATUS_SENT, $application->rejectionNotice()->sole()->status);
 
         // Reopen and reject again: a second decision, but no second email.
-        $statuses->change($hr, $application, Status::Rejected, Status::Submitted, 'New references arrived for review');
-        $statuses->change($hr, $application, Status::Submitted, Status::Rejected, null, 'stronger_candidates', notify: true);
+        $statuses->change($hr, $application, Status::Rejected, Status::Shortlisted, 'New references arrived for review');
+        $statuses->change($hr, $application, Status::Shortlisted, Status::Rejected, null, 'stronger_candidates', notify: true);
         $statuses->bulkReject($hr, [$application->id], 'stronger_candidates', null, notify: true);
 
         Mail::assertSentCount(1);
@@ -290,7 +289,7 @@ class RecruitmentDecisionTest extends TestCase
     public function test_a_failed_email_never_reverts_the_decision_and_can_be_retried(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
 
@@ -332,14 +331,14 @@ class RecruitmentDecisionTest extends TestCase
         Queue::fake();
         Mail::fake();
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
 
-        $statuses->change($hr, $application, Status::Submitted, Status::Rejected, null, 'position_filled', notify: true);
+        $statuses->change($hr, $application, Status::Shortlisted, Status::Rejected, null, 'position_filled', notify: true);
         Queue::assertPushed(SendRecruitmentRejectionNotice::class, 1);
 
-        $statuses->change($hr, $application, Status::Rejected, Status::Submitted, 'Rejected by mistake, reviewing again');
+        $statuses->change($hr, $application, Status::Rejected, Status::Shortlisted, 'Rejected by mistake, reviewing again');
         app()->call([new SendRecruitmentRejectionNotice($application->rejectionNotice->id), 'handle']);
 
         Mail::assertNothingSent();
@@ -350,11 +349,11 @@ class RecruitmentDecisionTest extends TestCase
     {
         Queue::fake();
         Mail::fake();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant());
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant(), ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
 
-        $statuses->change($hr, $application, Status::Submitted, Status::Rejected, null, 'position_filled', notify: true);
+        $statuses->change($hr, $application, Status::Shortlisted, Status::Rejected, null, 'position_filled', notify: true);
         $job = new SendRecruitmentRejectionNotice($application->rejectionNotice->id);
 
         app()->call([$job, 'handle']);
@@ -374,11 +373,11 @@ class RecruitmentDecisionTest extends TestCase
     {
         Queue::fake();
         Mail::fake();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant());
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant(), ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $statuses = app(RecruitmentApplicationStatusService::class);
 
-        $statuses->change($hr, $application, Status::Submitted, Status::Rejected, null, 'position_filled', notify: true);
+        $statuses->change($hr, $application, Status::Shortlisted, Status::Rejected, null, 'position_filled', notify: true);
         Queue::fake(); // the job is lost: committed as queued, never on the queue
 
         // Counted as settled, so a retry from the bulk action cannot reach it.
@@ -420,7 +419,7 @@ class RecruitmentDecisionTest extends TestCase
         $interviewed = $this->applyTo($campaign, $this->makeApplicant('Four'), ['status' => Status::Interviewed]);
         $anonymized = $this->makeApplicant('Five');
         $anonymized->forceFill(['anonymized_at' => now()])->save();
-        $noEmail = $this->applyTo($campaign, $anonymized);
+        $noEmail = $this->applyTo($campaign, $anonymized, ['status' => Status::Shortlisted]);
         $theirs = $this->applyTo($this->makeCampaignIn($this->damascus), $this->makeApplicant('Six'));
         $hr = $this->hr($this->homs);
         $this->actingAs($hr);
@@ -435,29 +434,30 @@ class RecruitmentDecisionTest extends TestCase
             ->set('reason', self::NOTE)
             ->call('apply')
             ->assertHasNoErrors()
+            // M4: a submitted application is screened by the system only.
             ->assertSet('result', [
-                'rejected' => 3, 'already_rejected' => 1, 'ineligible' => 1, 'out_of_scope' => 1,
-                'queued' => 3, 'already_notified' => 0, 'no_recipient' => 1, 'queue_failed' => 0,
+                'rejected' => 2, 'already_rejected' => 1, 'ineligible' => 2, 'out_of_scope' => 1,
+                'queued' => 2, 'already_notified' => 0, 'no_recipient' => 1, 'queue_failed' => 0,
             ])
             ->assertDispatched('recruitment-decisions-changed');
 
         $this->assertSame(
-            [Status::Rejected, Status::Rejected, Status::Rejected, Status::Interviewed, Status::Rejected, Status::Submitted],
+            [Status::Submitted, Status::Rejected, Status::Rejected, Status::Interviewed, Status::Rejected, Status::Submitted],
             array_map(fn (RecruitmentApplication $a): string => $a->fresh()->status, [$submitted, $shortlisted, $alreadyRejected, $interviewed, $noEmail, $theirs]),
         );
         // The already-rejected application keeps its original decision; out-of-scope gets nothing.
-        $this->assertSame(3, RecruitmentApplicationDecision::query()->count());
+        $this->assertSame(2, RecruitmentApplicationDecision::query()->count());
         $this->assertSame(0, RecruitmentApplicationDecision::query()->where('application_id', $theirs->id)->count());
         $this->assertSame(0, RecruitmentRejectionNotice::query()->where('application_id', $theirs->id)->count());
         $this->assertSame(0, RecruitmentRejectionNotice::query()->where('application_id', $noEmail->id)->count());
-        Mail::assertSentCount(3);
+        Mail::assertSentCount(2);
         Mail::assertNotSent(RecruitmentRejectionMail::class, fn (RecruitmentRejectionMail $mail): bool => $mail->hasTo($theirs->email_normalized));
         Mail::assertSent(RecruitmentRejectionMail::class, fn (RecruitmentRejectionMail $mail): bool => ! str_contains($mail->render(), self::NOTE));
 
         $log = Activity::query()->where('description', 'recruitment_application.bulk_rejected')->sole();
         $this->assertSame(1, $log->properties['out_of_scope_count']);
-        $this->assertEqualsCanonicalizing([$submitted->id, $shortlisted->id, $noEmail->id], $log->properties['rejected_ids']);
-        $this->assertSame([$interviewed->id], $log->properties['ineligible_ids']);
+        $this->assertEqualsCanonicalizing([$shortlisted->id, $noEmail->id], $log->properties['rejected_ids']);
+        $this->assertEqualsCanonicalizing([$submitted->id, $interviewed->id], $log->properties['ineligible_ids']);
         $this->assertNotContains($theirs->id, $log->properties['rejected_ids']);
     }
 

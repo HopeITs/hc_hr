@@ -13,6 +13,25 @@ return [
     'status' => 'Status',
     'source' => 'Source',
     'cv' => 'CV',
+    // M4: the stored match score (Recruitment\Cv\MatchScore).
+    'match' => [
+        'column' => 'Match',
+        'unscored' => 'Not scored yet',
+        'basis_blend' => 'Combines the AI screening (60%) with the keyword, experience and education match (40%)',
+        'basis_rules' => 'Keyword, experience and education match only (no AI screening for this CV)',
+        'system' => 'Automatic (system)',
+        // :figures is "score/100 · rank/of", e.g. "82/100 · 4/57".
+        'auto_reason' => 'Automatic shortlist by CV match: score and rank :figures',
+        // The request named no criteria: ranked by submission order, :figures is "rank/of".
+        'auto_reason_order' => 'Automatic shortlist by order of application (the request named no criteria): rank :figures',
+        'screened_automatically' => 'Screened automatically: when applications close, the best-matching CVs go to the shortlist and the rest are archived. There is nothing to decide here until then.',
+        'bands' => [
+            'high' => '75 and above',
+            'medium' => '50 to 74',
+            'low' => 'Under 50',
+            'unscored' => 'Not scored yet',
+        ],
+    ],
     'city' => 'City',
     'mobile' => 'Mobile number',
     'first_seen' => 'First applied',
@@ -234,7 +253,7 @@ return [
     'ai_screening' => [
         'column' => 'AI match',
         'title' => 'AI screening',
-        'disclaimer' => 'Written by an AI model from the CV with the name and contact details removed. A suggestion only: nothing changes until HR accepts it.',
+        'disclaimer' => 'Written by an AI model from the CV with the name and contact details removed. Its score is 60% of the match score that ranks applications when the campaign closes; the suggestion itself changes nothing. Read the CV before deciding.',
         'score' => ':score / 100',
         'score_label' => 'Match score',
         'not_screened' => 'Not screened',
@@ -242,7 +261,6 @@ return [
         'strengths' => 'Strengths',
         'gaps' => 'Gaps',
         'suggested_reason' => 'Suggested rejection reason',
-        'applied' => 'Suggestion accepted by :name on :date',
         'suggestions' => [
             'shortlist' => 'Shortlist',
             'review' => 'Needs a look',
@@ -251,34 +269,11 @@ return [
         'suggestion_label' => 'AI suggests: :suggestion',
         'filter' => 'AI suggestion',
         'filter_none' => 'Not screened',
-        'decision_note' => 'AI suggestion accepted (match :score/100).',
-        'bulk_action' => 'Accept AI suggestions',
-        'bulk_title' => 'Accept the AI suggestions for the selected applications',
-        'bulk_hint' => 'Those suggested for the shortlist are shortlisted, those suggested for rejection are rejected with the suggested reason, and “needs a look” stays as it is. Only applications still in screening change. Up to :max at once.',
-        'bulk_preview' => [
-            'shortlist' => ':count will be shortlisted',
-            'reject' => ':count will be rejected',
-            'review' => ':count need a look and stay unchanged',
-            'none' => ':count have no suggestion and stay unchanged',
-        ],
-        'bulk_confirm' => 'Accept the AI suggestions for the selected applications? Each decision is recorded with your name.',
-        'bulk_apply' => 'Accept suggestions',
-        'bulk_done' => ':shortlisted shortlisted, :rejected rejected.',
-        'bulk_outcome' => [
-            'left_for_review' => ':count need a look and were left unchanged.',
-            'no_suggestion' => ':count have no AI suggestion and were left unchanged.',
-            'ineligible' => ':count are past screening and were left unchanged.',
-            'out_of_scope' => ':count could not be found and were skipped.',
-            'queued' => ':count apology email(s) queued.',
-            'already_notified' => ':count candidate(s) had already been emailed and were not emailed again.',
-            'no_recipient' => ':count candidate(s) have no usable email address.',
-            'queue_failed' => ':count email(s) could not be queued. The decisions are saved; retry later.',
-        ],
     ],
 
     'cv_analysis' => [
         'title' => 'CV analysis (automatic)',
-        'disclaimer' => 'Read automatically from the CV on this server. A reading aid only: check it against the CV itself. Nothing is ranked, filtered or decided by it.',
+        'disclaimer' => 'Read automatically from the CV on this server. Its keyword, experience and education match is the rest of the match score that ranks applications when the campaign closes (all of it when the CV has no AI screening). Check it against the CV itself.',
         'methods' => [
             'pdftotext' => 'PDF text',
             'ocr' => 'OCR (scanned document)',

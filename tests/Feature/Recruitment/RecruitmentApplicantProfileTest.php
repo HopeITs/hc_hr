@@ -51,6 +51,16 @@ class RecruitmentApplicantProfileTest extends TestCase
 
     private City $damascus;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware([LocaleSessionRedirect::class, LaravelLocalizationRedirectFilter::class]);
+
+        $this->homs = $this->makeCity('HMS', '002');
+        $this->damascus = $this->makeCity('DMS', '003');
+    }
+
     public function test_applicants_can_open_with_a_campaign_filter(): void
     {
         $hr = $this->hr($this->homs);
@@ -63,16 +73,6 @@ class RecruitmentApplicantProfileTest extends TestCase
         Livewire::withQueryParams(['campaign' => (string) $campaign->id])->test(Index::class)
             ->assertSee('Filtered Candidate')
             ->assertDontSee('Other Campaign Candidate');
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->withoutMiddleware([LocaleSessionRedirect::class, LaravelLocalizationRedirectFilter::class]);
-
-        $this->homs = $this->makeCity('HMS', '002');
-        $this->damascus = $this->makeCity('DMS', '003');
     }
 
     // ------------------------------------------------------------------
@@ -631,7 +631,7 @@ class RecruitmentApplicantProfileTest extends TestCase
     public function test_status_change_is_a_separate_action_recorded_as_a_decision(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs, HiringCampaignStatus::Closed), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs, HiringCampaignStatus::Closed), $applicant, ['status' => Status::Shortlisted]);
         $hr = $this->hr($this->homs);
         $this->actingAs($hr);
 
@@ -646,15 +646,16 @@ class RecruitmentApplicantProfileTest extends TestCase
 
         $this->assertSame(Status::Rejected, $application->fresh()->status);
         $decision = RecruitmentApplicationDecision::query()->sole();
-        $this->assertSame([Status::Submitted, Status::Rejected, $hr->id], [
+        $this->assertSame([Status::Shortlisted, Status::Rejected, $hr->id], [
             $decision->from_status, $decision->to_status, (int) $decision->decided_by_user_id,
         ]);
     }
 
     public function test_status_change_refuses_stale_screens_and_later_pipeline_states(): void
     {
+        // M4: an archived application is the one HR moves back to the shortlist by hand.
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Archived]);
         $this->actingAs($this->hr($this->homs));
 
         $screen = Livewire::test(Show::class, ['applicantId' => $applicant->id])
@@ -671,7 +672,7 @@ class RecruitmentApplicantProfileTest extends TestCase
     public function test_status_change_needs_its_own_permission(): void
     {
         $applicant = $this->makeApplicant();
-        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $applicant, ['status' => Status::Archived]);
         $this->actingAs($this->without($this->hr($this->homs), ['recruitment-applicants.change-status']));
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])

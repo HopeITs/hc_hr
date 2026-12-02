@@ -384,6 +384,49 @@
                     </p>
                 @endif
             </section>
+
+            {{-- M4: what the automatic shortlist did, or why it is waiting. --}}
+            @php $auto = $campaign->auto_shortlist_summary_json; @endphp
+            @if ($campaign->auto_shortlist_pending_since || $auto)
+                <section class="mt-4 rounded-surface border border-secondary-soft bg-card p-5 shadow-e1" aria-labelledby="auto-shortlist-heading">
+                    <h2 id="auto-shortlist-heading" class="text-h4 font-semibold text-ink">{{ __('recruitment-campaign.auto_shortlist.title') }}</h2>
+
+                    @if ($campaign->auto_shortlist_pending_since)
+                        <div class="mt-3">
+                            <x-status tone="wait" icon="clock" :label="__('recruitment-campaign.auto_shortlist.waiting')" />
+                            <p class="mt-2 text-small text-ink-2">
+                                {{ __('recruitment-campaign.auto_shortlist.waiting_help', [
+                                    'date' => $campaign->auto_shortlist_pending_since->copy()->addHours((int) config('recruitment.cv.analysis_wait_hours', 24))->translatedFormat('j M Y, H:i'),
+                                ]) }}
+                            </p>
+                        </div>
+                    @else
+                        <dl class="mt-3 grid grid-cols-2 gap-3 text-center">
+                            @foreach (['shortlisted', 'archived'] as $key)
+                                <div class="rounded-control bg-soft px-2 py-3">
+                                    <dt class="text-caption text-ink-2">{{ __('recruitment-campaign.auto_shortlist.'.$key) }}</dt>
+                                    <dd class="num mt-1 text-h3 font-semibold text-ink">{{ $auto[$key] ?? 0 }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                        <p class="mt-3 text-small text-ink-2">
+                            @if (($auto['outcome'] ?? null) === \App\Services\Recruitment\AutoShortlistService::NO_CRITERIA)
+                                {{ __('recruitment-campaign.auto_shortlist.no_criteria', ['limit' => $auto['limit'] ?? config('recruitment.cv.shortlist_limit')]) }}
+                            @else
+                                {{ __('recruitment-campaign.auto_shortlist.ran_help', ['limit' => $auto['limit'] ?? config('recruitment.cv.shortlist_limit')]) }}
+                            @endif
+                        </p>
+                        @if (! empty($auto['missing_cvs']))
+                            <p class="mt-2 text-small text-ink-2">{{ __('recruitment-campaign.auto_shortlist.missing', ['count' => count($auto['missing_cvs'])]) }}</p>
+                        @endif
+                        @if ($campaign->auto_shortlist_ran_at)
+                            <p class="mt-2 text-caption text-ink-3">
+                                <time datetime="{{ $campaign->auto_shortlist_ran_at->toIso8601String() }}" class="num">{{ $campaign->auto_shortlist_ran_at->translatedFormat('j M Y, H:i') }}</time>
+                            </p>
+                        @endif
+                    @endif
+                </section>
+            @endif
         </aside>
     </div>
 

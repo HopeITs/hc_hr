@@ -70,6 +70,17 @@ return [
     'position' => 'Position',
     'created_by' => 'Created by',
     'created_at' => 'Created at',
+    // M4: the automatic shortlist card on the campaign page.
+    'auto_shortlist' => [
+        'title' => 'Automatic shortlist',
+        'waiting' => 'Waiting for CVs',
+        'waiting_help' => 'Some CVs are still being checked or read. The shortlist is made as soon as they are, and by :date at the latest with what has been read.',
+        'shortlisted' => 'Shortlisted',
+        'archived' => 'Archived',
+        'ran_help' => 'When applications closed, the best-matching CVs filled the shortlist (at most :limit in all, counting anyone already on it). The rest, and any CV that matched nothing, were archived without a rejection email; you can bring any of them back from the applicant page.',
+        'missing' => ':count CV(s) could not be read in time and counted as no match.',
+        'no_criteria' => 'The recruitment request was approved before keywords were required and names no experience or qualification either, so the earliest applications took the shortlist (at most :limit). The rest were archived without a rejection email; you can bring any of them back from the applicant page.',
+    ],
     'closed_by' => 'Closed by',
     'publicly_visible' => 'Advert readable',
     'accepts_submissions' => 'Accepting applications',

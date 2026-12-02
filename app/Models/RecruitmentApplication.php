@@ -197,6 +197,8 @@ class RecruitmentApplication extends Model
             'consent_payload_json' => 'array',
             'privacy_accepted_at' => 'datetime',
             'submitted_at' => 'datetime',
+            'match_score' => 'integer',
+            'match_scored_at' => 'datetime',
         ];
     }
 }

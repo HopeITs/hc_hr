@@ -13,6 +13,7 @@ use App\Models\RecruitmentApplicationFlag;
 use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentTag;
 use App\Services\HiringCampaignStateMachine;
+use App\Services\Recruitment\Cv\MatchScore;
 use App\Services\RecruitmentApplicationFilters;
 use App\Services\RecruitmentInterviewSchedulingService;
 use App\Services\RecruitmentMatchingIndicators;
@@ -49,8 +50,7 @@ use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
  *
  * The AI match column is the one exception: HR asked for the list ranked
  * strongest first (2026-12-01), so its score may sort and its suggestion may
- * filter. It still decides nothing: a status changes only when a person
- * accepts the suggestion, through RecruitmentApplicationStatusService.
+ * filter. Its score is 60% of the match score (M4); the suggestion moves nothing.
  */
 class ApplicationTable extends LivewireTable
 {
@@ -59,8 +59,6 @@ class ApplicationTable extends LivewireTable
     public const BULK_REJECT = 'bulk_reject';
 
     public const BULK_REVIEW_ACCESS = 'bulk_review_access';
-
-    public const BULK_AI = 'bulk_ai_suggestions';
 
     /** Sort code of the AI match column. */
     public const SORT_AI = 'ai_score';
@@ -119,7 +117,6 @@ class ApplicationTable extends LivewireTable
         [$ability, $event, $panel] = match ($code) {
             self::BULK_TAG => ['bulkTag', 'recruitment-bulk-tag', BulkTags::class],
             self::BULK_REJECT => ['bulkReject', 'recruitment-bulk-reject', BulkReject::class],
-            self::BULK_AI => ['bulkReject', 'recruitment-bulk-ai-suggestions', BulkAiSuggestions::class],
             self::BULK_REVIEW_ACCESS => ['bulkManageReviewParticipants', 'recruitment-bulk-review-access', BulkReviewParticipants::class],
             default => abort(403),
         };
@@ -301,10 +298,6 @@ class ApplicationTable extends LivewireTable
             Action::make(__('recruitment-applicant.decisions.bulk_action'), fn () => null, self::BULK_REJECT)
                 ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
                 ->keepSelection(),
-            // Accepting a suggestion can reject, so it needs the bulk-reject permission.
-            Action::make(__('recruitment-applicant.ai_screening.bulk_action'), fn () => null, self::BULK_AI)
-                ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
-                ->keepSelection(),
             Action::make(__('recruitment-applicant.profile_reviews.bulk_action'), fn () => null, self::BULK_REVIEW_ACCESS)
                 ->canSee(Gate::allows('bulkManageReviewParticipants', RecruitmentApplication::class))
                 ->keepSelection(),
@@ -349,6 +342,25 @@ class ApplicationTable extends LivewireTable
                 ->displayUsing(fn ($value): string => $value
                     ? '<time datetime="'.e($value->toDateString()).'" class="whitespace-nowrap tabular-nums text-secondary-dark">'.e($value->translatedFormat('j M Y')).'</time>'
                     : '<span class="text-secondary-light">—</span>')
+                ->asHtml(),
+
+            // M4: the stored match score, the one that ranks (60% AI + 40% rules
+            // when the CV was screened, rules alone otherwise), so the list sorts
+            // on it across pages. The basis is said in words, not shown by colour.
+            Column::make(__('recruitment-applicant.match.column'), 'match_score')
+                ->sortable()
+                ->displayUsing(function ($value, Model $application): string {
+                    if ($value === null) {
+                        return '<span class="text-ink-3" title="'.e(__('recruitment-applicant.match.unscored')).'">—</span><span class="sr-only">'.e(__('recruitment-applicant.match.unscored')).'</span>';
+                    }
+
+                    $basis = __(str_ends_with((string) $application->getAttribute('match_score_version'), MatchScore::AI_SUFFIX)
+                        ? 'recruitment-applicant.match.basis_blend'
+                        : 'recruitment-applicant.match.basis_rules');
+
+                    return '<span title="'.e($basis).'"><span class="num font-semibold text-ink">'.e((string) $value).'</span><span class="text-caption text-ink-3">/100</span></span>'
+                        .'<span class="sr-only"> ('.e($basis).')</span>';
+                })
                 ->asHtml(),
 
             Column::make(__('recruitment-applicant.status'), 'status')
@@ -495,6 +507,9 @@ class ApplicationTable extends LivewireTable
 
             SelectFilter::make(__('recruitment-applicant.cv'), fn (Builder $query, $value) => $filters->cv($query, $value), 'cv')
                 ->options($filters->cvOptions()),
+
+            SelectFilter::make(__('recruitment-applicant.match.column'), fn (Builder $query, $value) => $filters->matchScore($query, $value), 'match')
+                ->options($filters->matchScoreOptions()),
 
             SelectFilter::make(__('recruitment-applicant.ai_screening.filter'), fn (Builder $query, $value) => $filters->aiSuggestion($query, $value), 'ai_suggestion')
                 ->options($filters->aiSuggestionOptions()),
