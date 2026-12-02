@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\RecruitmentApplicationStatus as Status;
-use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
@@ -45,11 +44,6 @@ class RecruitmentApplicationStatusService
      * decision taken on its own screen, not as one row of a batch.
      */
     public const BULK_REJECTABLE = [Status::Submitted, Status::UnderReview, Status::Shortlisted];
-
-    /** An AI suggestion is a first-screening aid: it applies to nothing a person already decided. */
-    public const AI_SUGGESTION_APPLICABLE = [Status::Submitted, Status::UnderReview];
-
-    public const AI_FALLBACK_REASON = 'stronger_candidates';
 
     /*
     |--------------------------------------------------------------------------
@@ -406,152 +400,6 @@ class RecruitmentApplicationStatusService
             'no_recipient' => count($outcome['no_recipient']),
             'queue_failed' => $queueFailed,
         ];
-    }
-
-    /**
-     * Accepts the AI screening's suggestion for every selected application
-     * still in screening: "shortlist" is shortlisted, "reject" is rejected with
-     * the suggested reason, "review" stays where it is for a person to read.
-     *
-     * The AI never moves anything by itself: this runs only when a user with
-     * the bulk rejection grant asks for it, and every decision is recorded
-     * under that user. Scope, limits, the single transaction and the emails
-     * follow bulkReject().
-     *
-     * @param  iterable<mixed>  $applicationIds
-     * @return array{shortlisted: int, rejected: int, left_for_review: int, no_suggestion: int, ineligible: int, out_of_scope: int, queued: int, already_notified: int, no_recipient: int, queue_failed: int}
-     */
-    public function applyAiSuggestions(User $actor, iterable $applicationIds, bool $notify): array
-    {
-        Gate::forUser($actor)->authorize('bulkReject', RecruitmentApplication::class);
-
-        $ids = $this->normalizeIds($applicationIds);
-
-        $outcome = [
-            'shortlisted' => [], 'rejected' => [], 'left_for_review' => [], 'no_suggestion' => [], 'ineligible' => [],
-            'queued' => [], 'already_notified' => [], 'no_recipient' => [],
-        ];
-        $notices = [];
-        $shortlisted = [];
-
-        DB::transaction(function () use ($actor, $ids, $notify, &$outcome, &$notices, &$shortlisted): void {
-            $applications = RecruitmentApplication::query()
-                ->visibleTo($actor)
-                ->whereKey($ids)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            $applications->load('aiScreening');
-
-            if ($notify) {
-                $this->preloadForNotices($applications);
-            }
-
-            foreach ($applications as $application) {
-                $id = $application->getKey();
-                $from = (string) $application->status;
-                $screening = $application->aiScreening;
-
-                if (! in_array($from, self::AI_SUGGESTION_APPLICABLE, true)) {
-                    $outcome['ineligible'][] = $id;
-
-                    continue;
-                }
-
-                $suggestion = $screening?->isCompleted() ? $screening->suggestion : null;
-                $note = __('recruitment-applicant.ai_screening.decision_note', ['score' => (int) $screening?->score]);
-
-                if ($suggestion === RecruitmentAiScreening::SUGGEST_REVIEW) {
-                    $outcome['left_for_review'][] = $id;
-
-                    continue;
-                }
-
-                if ($suggestion === RecruitmentAiScreening::SUGGEST_SHORTLIST) {
-                    $this->record($actor, $application, $from, Status::Shortlisted, null, $note, bulk: true);
-                    $outcome['shortlisted'][] = $id;
-                    $shortlisted[] = $application;
-                } elseif ($suggestion === RecruitmentAiScreening::SUGGEST_REJECT && ($reasonCode = $this->aiRejectionReason($screening)) !== null) {
-                    $decision = $this->record($actor, $application, $from, Status::Rejected, $reasonCode, $note, bulk: true);
-                    $outcome['rejected'][] = $id;
-
-                    if ($notify) {
-                        [$result, $notice] = $this->notices->prepare($actor, $application, $decision);
-                        $outcome[$result][] = $id;
-                        if ($notice !== null) {
-                            $notices[] = $notice;
-                        }
-                    }
-                } else {
-                    $outcome['no_suggestion'][] = $id;
-
-                    continue;
-                }
-
-                $screening->forceFill(['applied_at' => now(), 'applied_by_user_id' => $actor->getKey()])->save();
-            }
-
-            $outcome['out_of_scope'] = count($ids) - $applications->count();
-
-            $this->activity->log(
-                'recruitment_application.ai_suggestions_applied',
-                causer: $actor,
-                properties: [
-                    'notify' => $notify,
-                    'requested' => count($ids),
-                    'shortlisted_ids' => $outcome['shortlisted'],
-                    'rejected_ids' => $outcome['rejected'],
-                    'left_for_review_ids' => $outcome['left_for_review'],
-                    'no_suggestion_ids' => $outcome['no_suggestion'],
-                    'ineligible_ids' => $outcome['ineligible'],
-                    'notice_queued_ids' => $outcome['queued'],
-                    'out_of_scope_count' => $outcome['out_of_scope'],
-                    'role' => $actor->myRole(),
-                ],
-                logName: self::AUDIT_LOG,
-            );
-        });
-
-        $queueFailed = $this->notices->dispatch($notices);
-
-        // One notification per recruitment request, however many were shortlisted for it.
-        foreach (collect($shortlisted)->unique('vacancy_id') as $application) {
-            try {
-                $this->notifyPositionRequester($application, Status::Shortlisted);
-            } catch (Throwable $exception) {
-                report($exception);
-            }
-        }
-
-        return [
-            'shortlisted' => count($outcome['shortlisted']),
-            'rejected' => count($outcome['rejected']),
-            'left_for_review' => count($outcome['left_for_review']),
-            'no_suggestion' => count($outcome['no_suggestion']),
-            'ineligible' => count($outcome['ineligible']),
-            'out_of_scope' => $outcome['out_of_scope'],
-            'queued' => count($outcome['queued']) - $queueFailed,
-            'already_notified' => count($outcome['already_notified']),
-            'no_recipient' => count($outcome['no_recipient']),
-            'queue_failed' => $queueFailed,
-        ];
-    }
-
-    /**
-     * The suggested rejection reason, when it is one of ours. "other" needs a
-     * note written by a person, so it and anything unknown fall back to the
-     * neutral reason.
-     */
-    private function aiRejectionReason(RecruitmentAiScreening $screening): ?string
-    {
-        $allowed = array_diff($this->rejectionReasons(), [self::REASON_OTHER]);
-
-        return match (true) {
-            in_array($screening->reason_code, $allowed, true) => $screening->reason_code,
-            in_array(self::AI_FALLBACK_REASON, $allowed, true) => self::AI_FALLBACK_REASON,
-            default => null,
-        };
     }
 
     private function notifyPositionRequester(RecruitmentApplication $application, string $stage): void

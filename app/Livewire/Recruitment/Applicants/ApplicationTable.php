@@ -49,8 +49,7 @@ use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
  *
  * The AI match column is the one exception: HR asked for the list ranked
  * strongest first (2026-12-01), so its score may sort and its suggestion may
- * filter. It still decides nothing: a status changes only when a person
- * accepts the suggestion, through RecruitmentApplicationStatusService.
+ * filter. It moves nothing: the suggestion is information for the reviewer.
  */
 class ApplicationTable extends LivewireTable
 {
@@ -59,8 +58,6 @@ class ApplicationTable extends LivewireTable
     public const BULK_REJECT = 'bulk_reject';
 
     public const BULK_REVIEW_ACCESS = 'bulk_review_access';
-
-    public const BULK_AI = 'bulk_ai_suggestions';
 
     /** Sort code of the AI match column. */
     public const SORT_AI = 'ai_score';
@@ -119,7 +116,6 @@ class ApplicationTable extends LivewireTable
         [$ability, $event, $panel] = match ($code) {
             self::BULK_TAG => ['bulkTag', 'recruitment-bulk-tag', BulkTags::class],
             self::BULK_REJECT => ['bulkReject', 'recruitment-bulk-reject', BulkReject::class],
-            self::BULK_AI => ['bulkReject', 'recruitment-bulk-ai-suggestions', BulkAiSuggestions::class],
             self::BULK_REVIEW_ACCESS => ['bulkManageReviewParticipants', 'recruitment-bulk-review-access', BulkReviewParticipants::class],
             default => abort(403),
         };
@@ -299,10 +295,6 @@ class ApplicationTable extends LivewireTable
                 ->canSee(Gate::allows('bulkTag', RecruitmentApplication::class))
                 ->keepSelection(),
             Action::make(__('recruitment-applicant.decisions.bulk_action'), fn () => null, self::BULK_REJECT)
-                ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
-                ->keepSelection(),
-            // Accepting a suggestion can reject, so it needs the bulk-reject permission.
-            Action::make(__('recruitment-applicant.ai_screening.bulk_action'), fn () => null, self::BULK_AI)
                 ->canSee(Gate::allows('bulkReject', RecruitmentApplication::class))
                 ->keepSelection(),
             Action::make(__('recruitment-applicant.profile_reviews.bulk_action'), fn () => null, self::BULK_REVIEW_ACCESS)

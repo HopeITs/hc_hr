@@ -214,7 +214,7 @@ class Show extends Component
                 'decisions' => fn ($decisions) => $decisions->latest('decided_at')->latest('id'),
                 'decisions.decidedBy.profile',
                 'indicatorSnapshot',
-                'aiScreening.appliedBy.profile',
+                'aiScreening',
                 'rejectionNotice',
             ])
             ->latest('submitted_at')

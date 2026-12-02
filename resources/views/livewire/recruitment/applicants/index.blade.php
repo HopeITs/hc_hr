@@ -201,7 +201,6 @@
     <livewire:recruitment.applicants.bulk-review-participants />
 
     <livewire:recruitment.applicants.bulk-reject />
-    <livewire:recruitment.applicants.bulk-ai-suggestions />
 
     <div class="applicants-table">
         <livewire:recruitment.applicants.application-table

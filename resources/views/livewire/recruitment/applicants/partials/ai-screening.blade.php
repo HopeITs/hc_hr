@@ -1,13 +1,11 @@
-{{-- A suggestion, never a decision: nothing changes until HR accepts it. --}}
+{{-- A suggestion, never a decision: it changes no status by itself. --}}
 @php
     $shapes = [
         'shortlist' => 'border border-ink bg-ink text-on-ink',
         'review' => 'border border-ink text-ink',
         'reject' => 'border border-dashed border-ink-3 text-ink-2',
     ];
-    $score = $screening->score === null ? null : max(0, min(100, (int) $screening->score));
-    $appliedBy = $screening->appliedBy;
-@endphp
+    $score = $screening->score === null ? null : max(0, min(100, (int) $screening->score));@endphp
 
 @if ($screening->isCompleted() || $screening->status === \App\Models\RecruitmentAiScreening::FAILED)
     <details class="mt-4 rounded-control border border-line-soft p-4 text-sm" open>
@@ -68,15 +66,6 @@
                     @endif
                 @endforeach
             </div>
-
-            @if ($screening->isApplied())
-                <p class="mt-4 text-small text-ink-2">
-                    {{ __('recruitment-applicant.ai_screening.applied', [
-                        'name' => $appliedBy?->profile?->name ?? $appliedBy?->name ?? '—',
-                        'date' => $screening->applied_at->format('Y-m-d'),
-                    ]) }}
-                </p>
-            @endif
         @endif
     </details>
 @endif

@@ -9,10 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * What the AI made of one application's CV against the vacancy: a 0–100
  * match score, a short summary, and a suggested decision.
  *
- * A suggestion, never a decision: nothing here moves an application. HR
- * accepts suggestions through RecruitmentApplicationStatusService, which
- * records each one as an ordinary decision under the HR user's name and
- * stamps applied_at here.
+ * A suggestion, never a decision: nothing here moves an application.
+ * applied_at / applied_by_user_id are left from the retired bulk "accept AI
+ * suggestions" action (removed 2026-12-02: M4 screens automatically).
  *
  * The CV's text is not stored; the summary is written by the model from a
  * redacted copy (no name, phone, email or address).
