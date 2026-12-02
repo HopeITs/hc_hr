@@ -67,14 +67,16 @@
     </div>
 @else
     @if ($isCreateMode && $this->documentReaderEnabled())
-        <x-document-reader class="mb-6" :title="__('documents.reader.id-title')" :hint="__('documents.reader.id-hint')">
+        <x-document-reader class="mb-6" :title="__('documents.reader.id-title')" :hint="__('documents.reader.id-hint')"
+            :files="$documentScans" reading="readIdCard">
             <x-slot:action>
-                <x-button variant="outline" size="sm" wire:click="readIdCard">@lang('documents.reader.read')</x-button>
+                <x-button variant="outline" wire:click="readIdCard" :disabled="empty($documentScans)">@lang('documents.reader.read')</x-button>
             </x-slot:action>
 
             @if ($idCardReading)
-                <div role="status" class="mt-3 border-t border-line-soft pt-3 text-small text-ink">
-                    <p class="font-semibold">
+                <div role="status" class="mt-4 rounded-control bg-soft px-3 py-2.5 text-small text-ink">
+                    <p class="flex items-center gap-2 font-semibold">
+                        <x-ic name="check-circle" class="size-4 shrink-0" />
                         {{ trans_choice('documents.reader.filled', $idCardReading['filled'], ['count' => $idCardReading['filled'], 'doc' => $idCardReading['docType'] ?: __('documents.reader.document')]) }}
                     </p>
                     <p class="mt-1 text-ink-2">@lang('documents.reader.check-before-saving')</p>

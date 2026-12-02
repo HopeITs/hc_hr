@@ -49,6 +49,27 @@ class DocumentExtractorTest extends TestCase
         Http::fake(['post-gen.test/extract/id' => Http::response('  {"error":"daily limit reached"}')]);
 
         $this->expectException(DocumentExtractionException::class);
+        $this->expectExceptionMessage(__('documents.reader.daily-limit'));
+
+        app(DocumentExtractor::class)->identity([UploadedFile::fake()->image('front.jpg')]);
+    }
+
+    public function test_a_reader_that_is_not_deployed_is_not_blamed_on_the_photo(): void
+    {
+        // what the Worker answered before /extract/id was deployed
+        Http::fake(['post-gen.test/extract/id' => Http::response('{"error":"Not found"}', 404)]);
+
+        $this->expectException(DocumentExtractionException::class);
+        $this->expectExceptionMessage(__('documents.reader.not-ready'));
+
+        app(DocumentExtractor::class)->identity([UploadedFile::fake()->image('front.jpg')]);
+    }
+
+    public function test_a_card_gemini_could_not_read_says_so(): void
+    {
+        Http::fake(['post-gen.test/extract/id' => Http::response('  {"error":"no answer"}')]);
+
+        $this->expectException(DocumentExtractionException::class);
         $this->expectExceptionMessage('The document could not be read');
 
         app(DocumentExtractor::class)->identity([UploadedFile::fake()->image('front.jpg')]);

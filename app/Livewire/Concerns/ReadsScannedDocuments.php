@@ -26,6 +26,14 @@ trait ReadsScannedDocuments
         return app(DocumentExtractor::class)->isConfigured();
     }
 
+    public function removeDocumentScan(int $index): void
+    {
+        unset($this->documentScans[$index]);
+
+        $this->documentScans = array_values($this->documentScans);
+        $this->resetErrorBag(['documentScans', 'documentScans.*']);
+    }
+
     /** The attached ID card, read; null after an error it has already shown. */
     protected function readScannedIdCard(): ?ExtractedDocument
     {
@@ -49,13 +57,14 @@ trait ReadsScannedDocuments
         try {
             $document = app(DocumentExtractor::class)->identity($this->documentScans);
         } catch (DocumentExtractionException $e) {
+            // the files stay attached, so "try again" is one click and not a second upload
             $this->addError('documentScans', $e->getMessage());
 
             return null;
-        } finally {
-            // the scans are not kept: Livewire's temporary files are cleaned up on their own
-            $this->documentScans = [];
         }
+
+        // the scans are not kept: Livewire's temporary files are cleaned up on their own
+        $this->documentScans = [];
 
         return $document;
     }

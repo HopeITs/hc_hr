@@ -59,7 +59,7 @@ class DocumentExtractor
         if (! is_array($body) || ! ($body['ok'] ?? false)) {
             report(new DocumentExtractionException('Post Gen /extract/'.$kind.' '.$response->status().': '.($body['error'] ?? mb_substr($response->body(), 0, 200))));
 
-            throw new DocumentExtractionException(__('The document could not be read. Try again, or enter it by hand.'));
+            throw new DocumentExtractionException($this->reason($response->status(), (string) ($body['error'] ?? '')));
         }
 
         return new ExtractedDocument(
@@ -69,5 +69,26 @@ class DocumentExtractor
             text: (string) ($body['text'] ?? ''),
             lite: (bool) ($body['lite'] ?? false),
         );
+    }
+
+    /**
+     * What to tell HR. A reader that is not deployed, refuses the key or has
+     * spent its day is not a bad photo: "try again" would only waste their time.
+     */
+    private function reason(int $status, string $error): string
+    {
+        if ($status === 429 || str_contains($error, 'daily limit')) {
+            return __('documents.reader.daily-limit');
+        }
+
+        if (in_array($status, [401, 403, 404, 503], true) || str_contains($error, 'unauthorized') || str_contains($error, 'is not set')) {
+            return __('documents.reader.not-ready');
+        }
+
+        if ($status >= 500) {
+            return __('The document reader could not be reached. Try again in a minute.');
+        }
+
+        return __('The document could not be read. Try again, or enter it by hand.');
     }
 }

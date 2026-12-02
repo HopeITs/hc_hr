@@ -64,8 +64,27 @@ class ScannedDocumentReaderTest extends TestCase
             ->set('documentScans', [UploadedFile::fake()->image('front.jpg')])
             ->call('readIdCard')
             ->assertHasErrors('documentScans')
+            ->assertSee(__('documents.reader.daily-limit'))
             ->assertSet('infoForm.first_name_ar', null)
-            ->assertSet('idCardReading', null);
+            ->assertSet('idCardReading', null)
+            // still attached: trying again is one click
+            ->assertCount('documentScans', 1);
+    }
+
+    public function test_an_attached_file_can_be_taken_out(): void
+    {
+        Http::fake();
+        $city = $this->makeCity('ALP', '001');
+
+        Livewire::actingAs($this->hr($city, 'employees.create'))->test(EmployeeCreate::class)
+            ->set('documentScans', [UploadedFile::fake()->image('front.jpg'), UploadedFile::fake()->image('back.jpg')])
+            ->assertSee('front.jpg')
+            ->call('removeDocumentScan', 0)
+            ->assertCount('documentScans', 1)
+            ->assertDontSee('front.jpg')
+            ->assertSee('back.jpg');
+
+        Http::assertNothingSent();
     }
 
     public function test_only_images_and_pdfs_are_sent(): void
