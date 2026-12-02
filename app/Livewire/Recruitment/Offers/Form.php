@@ -55,7 +55,7 @@ class Form extends Component
 
     public int|string $weeklyHours = '';
 
-    /** Typed by HR as they see fit; not checked (see validateTerms()). */
+    /** Starts at the contract rule (trial months × 30); HR may change it. */
     public int|string $probationDays = '';
 
     public int|string $employmentType = '';
@@ -76,6 +76,10 @@ class Form extends Component
     #[Locked]
     public array $approved = [];
 
+    /** A new offer opened with values filled in (from the request, or the defaults of a direct opening): the hint says so. */
+    #[Locked]
+    public bool $prefilled = false;
+
     /**
      * The create route passes applicationId, the edit route offerId — and
      * nothing else. Keep it that way: when a route supplies fewer values than
@@ -93,9 +97,13 @@ class Form extends Component
             $this->applicationId = $application->getKey();
             // P5: a new offer starts from the approved request, not empty.
             $this->approved = ApprovedRequestTerms::forApplication($application);
-            foreach ($this->approved as $field => $value) {
+            // A direct opening has no request: the same fields start from the
+            // contract rules' defaults (not marked "differs": nothing was approved).
+            $prefill = $this->approved !== [] ? $this->approved : ApprovedRequestTerms::defaults();
+            foreach ($prefill as $field => $value) {
                 $this->{$field} = $value;
             }
+            $this->prefilled = $prefill !== [];
 
             return;
         }
@@ -158,6 +166,8 @@ class Form extends Component
 
         if (count($allowed) === 1) {
             $this->employmentType = $allowed[0];
+        } elseif ($this->employmentType === '' && $this->contractTypeId !== '') {
+            $this->employmentType = EmploymentType::FullTime;
         } elseif (! in_array((int) $this->employmentType, $allowed, true)) {
             $this->employmentType = '';
         }

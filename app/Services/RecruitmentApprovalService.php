@@ -362,13 +362,22 @@ class RecruitmentApprovalService
         return $request;
     }
 
-    /** The step order after this one, or null when this was the last. */
+    /**
+     * The step order after this one, or null when this was the last.
+     *
+     * A skipped step (`skip:<n>`, D57) also has no decision, so it is passed
+     * over explicitly — otherwise the request would stop on a step nobody is
+     * meant to act on, such as the retired financial approval.
+     */
     private function nextStepOrder(RecruitmentWorkflowInstance $instance, RecruitmentWorkflowInstanceStep $step): ?int
     {
         $next = $instance->steps()
             ->whereHas('workflowStep', fn ($query) => $query
                 ->where('step_order', '>', (int) $step->workflowStep?->step_order))
             ->whereNull('decision')
+            ->where(fn ($query) => $query
+                ->whereNull('decision_reason')
+                ->orWhere('decision_reason', 'not like', 'skip:%'))
             ->with('workflowStep')
             ->get()
             ->sortBy(fn (RecruitmentWorkflowInstanceStep $candidate) => (int) $candidate->workflowStep?->step_order)

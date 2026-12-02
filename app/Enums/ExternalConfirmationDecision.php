@@ -8,7 +8,8 @@ use BenSampo\Enum\Enum;
  * The outcome recorded for one external confirmation (D43).
 
  * NotApplicable means this kind of approval does not apply to this case at all
- * — an unpaid volunteer role has no financial approval to document — not that
+ * — a requester at the top of the structure has no manager decision to
+ * document — not that
  * it is still outstanding. It carries a reason and no confirmer.
  */
 final class ExternalConfirmationDecision extends Enum

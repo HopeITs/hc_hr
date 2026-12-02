@@ -84,9 +84,16 @@ class RecruitmentRequest extends Model
         return $this->hasOne(Vacancy::class, 'created_from_request_id');
     }
 
-    public function scopeVisibleTo(Builder $query, User $user): Builder
+    /** $withNotifiedParties: also the accountants of the request's city (M3), for the request page only. */
+    public function scopeVisibleTo(Builder $query, User $user, bool $withNotifiedParties = false): Builder
     {
-        return app(RecruitmentScopeResolver::class)->scopeRequests($query, $user);
+        return app(RecruitmentScopeResolver::class)->scopeRequests($query, $user, $withNotifiedParties);
+    }
+
+    /** @return HasMany<RecruitmentRequestNotifiedParty, $this> */
+    public function notifiedParties(): HasMany
+    {
+        return $this->hasMany(RecruitmentRequestNotifiedParty::class, 'request_id');
     }
 
     public function scopeBlockingFill(Builder $query): Builder

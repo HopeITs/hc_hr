@@ -5,6 +5,7 @@ namespace App\Livewire\Recruitment\Applicants;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationFlag;
 use App\Services\RecruitmentApplicationFlagService;
+use App\Services\RecruitmentEvaluationIndicators;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -17,9 +18,7 @@ class ApplicationFlags extends Component
 
     public string $type = RecruitmentApplicationFlag::TYPE_RED;
 
-    public string $category = 'technical';
-
-    public string $reason = 'below_requirement';
+    public string $indicatorKey = '';
 
     public string $note = '';
 
@@ -29,18 +28,13 @@ class ApplicationFlags extends Component
         $this->resolveApplication();
     }
 
-    public function updatedCategory(): void
-    {
-        $this->reason = array_key_first(RecruitmentApplicationFlag::reasons()[$this->category] ?? []) ?? '';
-    }
-
     public function create(RecruitmentApplicationFlagService $flags): void
     {
         $application = $this->resolveApplication();
         Gate::authorize('tag', $application);
 
         try {
-            $flags->create(auth()->user(), $application, $this->type, $this->category, $this->reason, $this->note);
+            $flags->create(auth()->user(), $application, $this->type, $this->indicatorKey, $this->note);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $field => $messages) {
                 $this->addError($field, $messages[0]);
@@ -63,14 +57,13 @@ class ApplicationFlags extends Component
         $this->dispatch('recruitment-flags-changed');
     }
 
-    public function render()
+    public function render(RecruitmentEvaluationIndicators $indicators)
     {
         $application = $this->resolveApplication();
 
         return view('livewire.recruitment.applicants.application-flags', [
             'flags' => $application->flags()->with('creator.profile')->latest('id')->get(),
-            'categories' => array_keys(RecruitmentApplicationFlag::reasons()),
-            'reasons' => RecruitmentApplicationFlag::reasons()[$this->category] ?? [],
+            'indicators' => Gate::allows('tag', $application) ? $indicators->forApplication($application) : collect(),
             'mayFlag' => Gate::allows('tag', $application),
         ]);
     }

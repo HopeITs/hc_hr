@@ -19,6 +19,8 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  * Only a file the antivirus has cleared is ever opened here. The file is
  * copied to a private temporary path for the extraction tools and deleted
  * straight after; the text itself is used in memory and never stored.
+ * When AI screening is on, the same text goes to RecruitmentAiScreeningService
+ * with the personal details removed.
  */
 class RecruitmentCvAnalysisService
 {
@@ -26,6 +28,7 @@ class RecruitmentCvAnalysisService
         private readonly CvTextExtractor $extractor,
         private readonly CvAnalyzer $analyzer,
         private readonly MatchScore $score,
+        private readonly RecruitmentAiScreeningService $aiScreening,
     ) {}
 
     public function analyze(RecruitmentApplicantFile $file): ?RecruitmentCvAnalysis
@@ -92,6 +95,12 @@ class RecruitmentCvAnalysisService
         // M4: the application's match score follows its latest reading.
         if ($file->application !== null) {
             $this->score->refresh($file->application);
+        }
+
+        // The AI's opinion is an extra: the text is still in memory here and
+        // nowhere else, and a failure there must not undo the reading above.
+        if ($status === RecruitmentCvAnalysis::COMPLETED && $file->application !== null) {
+            rescue(fn () => $this->aiScreening->screen($file->application, $file, $extracted['text'], $facts, $comparison));
         }
 
         return $analysis;

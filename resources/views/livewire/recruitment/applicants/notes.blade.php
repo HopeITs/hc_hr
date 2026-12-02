@@ -11,7 +11,7 @@
                 <x-forms.input-label for="noteApplication" :required="! $mayAddUnattached">{{ __('recruitment-applicant.notes.about') }}</x-forms.input-label>
                 <select id="noteApplication" wire:model="applicationId" @if (! $mayAddUnattached) aria-required="true" @endif
                     @error('applicationId') aria-invalid="true" aria-describedby="noteApplication-error" @enderror
-                    class="mt-1 w-full rounded-control border-secondary-light">
+                    class="mt-1 hc-field">
                     @if ($mayAddUnattached)
                         <option value="">{{ __('recruitment-applicant.notes.about_applicant') }}</option>
                     @else
@@ -30,7 +30,7 @@
                 <x-forms.input-label for="noteBody" required>{{ __('recruitment-applicant.notes.body') }}</x-forms.input-label>
                 <textarea id="noteBody" wire:model="body" rows="3" maxlength="{{ \App\Services\RecruitmentApplicantNoteService::MAX_BODY }}" aria-required="true"
                     @error('body') aria-invalid="true" aria-describedby="noteBody-error" @enderror
-                    class="mt-1 w-full rounded-control border-secondary-light"></textarea>
+                    class="mt-1 hc-field"></textarea>
                 <x-forms.input-error field="body" input-id="noteBody" />
             </div>
             <label class="flex items-center gap-2 text-sm">
@@ -76,7 +76,7 @@
                         {{-- Focus lands on the field; the hint is read with it. --}}
                         <textarea id="deletionReason" wire:model="deletionReason" rows="2" @if ($note->is_sensitive) aria-required="true" @endif
                             aria-describedby="deletionReason-hint @error('deletionReason') deletionReason-error @enderror" @error('deletionReason') aria-invalid="true" @enderror
-                            class="mt-1 w-full scroll-mt-24 rounded-control border-secondary-light"></textarea>
+                            class="mt-1 hc-field scroll-mt-24"></textarea>
                         <x-forms.input-error field="deletionReason" input-id="deletionReason" />
                         <div class="mt-3 flex flex-wrap gap-3">
                             <x-button type="button" wire:click="deleteNote" wire:target="deleteNote">

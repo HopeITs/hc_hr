@@ -99,6 +99,7 @@ class EvaluationSummary extends Component
 
     /** A reviewer saved on the same page: re-render through the same scoped query. */
     #[On('recruitment-evaluations-changed')]
+    #[On('recruitment-flags-changed')]
     public function refreshEvaluations(): void {}
 
     public function render(RecruitmentInterviewEvaluationService $evaluations)
@@ -108,6 +109,7 @@ class EvaluationSummary extends Component
         return view('livewire.recruitment.interviews.evaluation-summary', [
             'interview' => $interview,
             'summary' => $evaluations->summary($interview),
+            'indicatorSummary' => $interview->application ? $evaluations->indicatorSummary($interview->application, auth()->user()) : [],
             'evaluations' => $interview->evaluations()
                 ->with([
                     'reviewer.profile',

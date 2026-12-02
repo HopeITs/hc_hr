@@ -26,6 +26,7 @@ use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentCampaignInvite;
 use App\Models\RecruitmentRequest;
+use App\Models\RecruitmentRequestPositionDetail;
 use App\Models\RecruitmentRequestVersion;
 use App\Models\User;
 use App\Models\Vacancy;
@@ -158,7 +159,8 @@ class PublicRecruitmentLinkTest extends TestCase
         $form->forceFill(['current_version_id' => $newFormVersion->id])->save();
 
         $this->get(route('careers.show', ['token' => $result['token'], 'lang' => 'en']))
-            ->assertOk()->assertSee('lang="en" dir="ltr"', false)->assertSee("We're Hiring — IT Specialist");
+            ->assertOk()->assertSee('lang="en" dir="ltr"', false)
+            ->assertSee(__('careers.we_are_hiring', [], 'en'))->assertSee('IT Specialist')->assertDontSee('Changed');
 
         $response = $this->get(route('careers.show', $result['token']));
 
@@ -262,7 +264,7 @@ class PublicRecruitmentLinkTest extends TestCase
 
         $this->get(route('careers.show', $result['token']))
             ->assertOk()
-            ->assertSee(__('careers.age_requirement_value', ['minimum' => 18, 'maximum' => 35]))
+            ->assertSee(__('careers.age_help', ['minimum' => 18, 'maximum' => 35]))
             ->assertSee('data-minimum-age="18"', false)
             ->assertSee('data-maximum-age="35"', false);
 
@@ -1389,6 +1391,85 @@ class PublicRecruitmentLinkTest extends TestCase
             ->assertRedirect();
     }
 
+    public function test_the_careers_page_shows_the_city_and_job_title_only(): void
+    {
+        [$campaign, $hr] = $this->makePublishedCampaign();
+        $campaign->forceFill(['minimum_age' => 18, 'maximum_age' => 35])->save();
+        $vacancy = $campaign->vacancy;
+        $detail = $this->detailFor($vacancy);
+        $detail->forceFill([
+            'weekly_hours' => 37,
+            'main_duties' => 'Maintain the network racks.',
+            'required_qualifications' => 'A degree in networking.',
+            'volunteer_period_start_date' => '2027-02-01',
+            'volunteer_period_end_date' => '2027-02-28',
+        ])->save();
+
+        $token = app(PublicRecruitmentLinkService::class)->generate(
+            $campaign->fresh(), $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen,
+        )['token'];
+
+        $this->get(route('careers.show', ['token' => $token, 'lang' => 'en']))
+            ->assertOk()
+            ->assertSee(__('careers.we_are_hiring', [], 'en'))
+            ->assertSee('data-careers-job-title', false)
+            ->assertSee('IT Specialist')
+            ->assertSee('data-careers-city', false)
+            // Removed details: program, hours, contract, period, deadline,
+            // age, responsibilities, qualifications and the stored body.
+            ->assertDontSee('DISC')
+            ->assertDontSee('Join the DISC team.')
+            ->assertDontSee('Maintain the network racks.')
+            ->assertDontSee('A degree in networking.')
+            ->assertDontSee('2027-02-01')
+            ->assertDontSee($campaign->ends_at->toDateString())
+            ->assertDontSee('Responsibilities')
+            ->assertDontSee('Working hours')
+            // The form is unchanged.
+            ->assertSee('data-recruitment-wizard', false);
+
+        $this->get(route('careers.show', ['token' => $token, 'lang' => 'ar']))
+            ->assertOk()
+            ->assertSee(__('careers.we_are_hiring', [], 'ar'))
+            ->assertSee('اختصاصي تقنية معلومات')
+            ->assertDontSee('انضم إلى فريق DISC.');
+    }
+
+    public function test_an_older_published_version_with_program_body_and_full_context_still_renders(): void
+    {
+        [$campaign, $hr, , $jobPost] = $this->makePublishedCampaign();
+        $version = $jobPost->currentVersion;
+        // A version published before the ad was cut down: program, body and
+        // the old context keys are all stored.
+        $version->forceFill(['public_payload_json' => [
+            ...$version->public_payload_json,
+            'program_ar' => 'ديسك',
+            'context' => [
+                'title' => ['en' => 'IT Specialist', 'ar' => 'اختصاصي تقنية معلومات'],
+                'contract_type' => ['en' => 'Annual', 'ar' => 'سنوي'],
+                'weekly_hours' => 40,
+                'period_start' => '2027-01-01', 'period_end' => '2027-01-31', 'duration_days' => 31,
+                'deadline' => '2026-12-31',
+                'responsibilities' => ['en' => 'Old duties', 'ar' => 'مهام قديمة'],
+                'qualifications' => ['en' => 'Old degree', 'ar' => 'شهادة قديمة'],
+                'city_name' => ['en' => 'Homs', 'ar' => 'حمص'],
+                'program_name' => ['en' => 'DISC', 'ar' => 'ديسك'],
+            ],
+        ]])->save();
+
+        $token = app(PublicRecruitmentLinkService::class)->generate(
+            $campaign->fresh(), $hr, now()->addDays(10), RecruitmentCampaignLinkMode::PublicOpen,
+        )['token'];
+
+        $this->get(route('careers.show', ['token' => $token, 'lang' => 'ar']))
+            ->assertOk()
+            ->assertSee('حمص')
+            ->assertSee('اختصاصي تقنية معلومات')
+            ->assertDontSee('ديسك')
+            ->assertDontSee('مهام قديمة')
+            ->assertDontSee('سنوي');
+    }
+
     private function staffMember(): User
     {
         $city = $this->makeCity('ALP', '001');
@@ -1426,6 +1507,19 @@ class PublicRecruitmentLinkTest extends TestCase
             ->generate($campaign->fresh(), $hr, now()->addDays(10), RecruitmentCampaignLinkMode::InvitationOnly);
 
         return [$campaign->fresh(), $hr, $invite];
+    }
+
+    private function detailFor(Vacancy $vacancy): RecruitmentRequestPositionDetail
+    {
+        $request = $vacancy->createdFromRequest;
+
+        return RecruitmentRequestPositionDetail::query()->forceCreate([
+            'request_version_id' => $request->latestVersion->id,
+            'position_id' => $vacancy->position_id,
+            'role_title_en' => 'IT Specialist',
+            'role_title_ar' => 'اختصاصي تقنية معلومات',
+            'requested_headcount' => 1,
+        ]);
     }
 
     private function makePublishedCampaign(): array

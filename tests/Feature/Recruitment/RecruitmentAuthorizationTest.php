@@ -64,7 +64,7 @@ class RecruitmentAuthorizationTest extends TestCase
         $recruitment = collect(AccessPermissionCatalog::names())
             ->filter(fn (string $name): bool => str_starts_with($name, 'recruitment-'));
 
-        $this->assertCount(44, $recruitment);
+        $this->assertCount(43, $recruitment);
         $this->assertSame(
             $recruitment->sort()->values()->all(),
             Permission::query()
@@ -93,91 +93,64 @@ class RecruitmentAuthorizationTest extends TestCase
     }
 
     /**
-     * approve-finance and submit-without-manager identify a person, so a role
-     * must never carry either: every holder of that role would become the
-     * organization's financial approver, or skip manager approval (D27).
+     * submit-without-manager identifies a person, so a role must never carry
+     * it: every holder of that role would skip manager approval (D27).
      */
     public function test_person_level_permissions_are_attached_to_no_role(): void
     {
-        foreach (['recruitment-requests.approve-finance', 'recruitment-requests.submit-without-manager'] as $name) {
-            $this->assertSame(
-                0,
-                Permission::findByName($name)->roles()->count(),
-                "{$name} must not be granted through any role.",
-            );
-        }
+        $this->assertSame(
+            0,
+            Permission::findByName('recruitment-requests.submit-without-manager')->roles()->count(),
+            'recruitment-requests.submit-without-manager must not be granted through any role.',
+        );
+    }
+
+    /** The financial approval step was retired (D57), and its permission with it. */
+    public function test_the_retired_finance_approval_permission_is_gone(): void
+    {
+        $this->assertNotContains('recruitment-requests.approve-finance', AccessPermissionCatalog::names());
+        $this->assertFalse(Permission::query()->where('name', 'recruitment-requests.approve-finance')->exists());
     }
 
     /**
      * A role created after the catalog gained the recruitment permissions must
-     * not pick the person-level two up on the way in.
+     * not pick the person-level one up on the way in.
      *
      * App\Models\Role hands every catalog permission to a new administrator or
      * HR role automatically. Reading names() there instead of
-     * roleGrantableNames() silently made every governorate HR the
-     * organization's financial approver — and only on a *fresh* database,
-     * which is to say on deployment day and nowhere else.
+     * roleGrantableNames() would silently let every governorate HR skip
+     * manager approval — and only on a *fresh* database, which is to say on
+     * deployment day and nowhere else.
      */
     public function test_a_newly_created_hr_role_does_not_pick_up_person_level_permissions(): void
     {
         $role = Role::findOrCreate('HR-TAR', 'web');
 
         $this->assertSame(39, $role->permissions()->where('name', 'like', 'recruitment-%')->count());
-        $this->assertFalse($role->hasPermissionTo('recruitment-requests.approve-finance'));
         $this->assertFalse($role->hasPermissionTo('recruitment-requests.submit-without-manager'));
 
         $administrator = Role::findOrCreate('super-admin-clone', 'web');
-        $this->assertFalse($administrator->hasPermissionTo('recruitment-requests.approve-finance'));
+        $this->assertFalse($administrator->hasPermissionTo('recruitment-requests.submit-without-manager'));
     }
 
     /**
-     * ...and they are read from the direct grant, never from a role that
-     * happens to carry one. This is the failure the previous assertion guards
-     * against, verified from the other side.
+     * ...and it is read from the direct grant, never from a role that happens
+     * to carry it. This is the failure the previous assertion guards against,
+     * verified from the other side.
      */
     public function test_person_level_permissions_are_read_from_direct_grants_only(): void
     {
         $city = $this->makeCity('lat-'.uniqid(), (string) random_int(100, 999));
         $resolver = app(RecruitmentScopeResolver::class);
 
-        $throughRole = $this->makeUser($city, 'finance-lookalike-'.uniqid(), [
-            'recruitment-requests.approve-finance',
+        $throughRole = $this->makeUser($city, 'top-level-lookalike-'.uniqid(), [
+            'recruitment-requests.submit-without-manager',
         ]);
-        $this->assertNotContains($throughRole->id, $resolver->financeApproverUserIds());
+        $this->assertFalse($resolver->mayRequestWithoutManagerApproval($throughRole));
 
         $directly = $this->makeUser($city, 'manager');
-        $directly->givePermissionTo('recruitment-requests.approve-finance');
-        $this->assertContains($directly->id, $resolver->financeApproverUserIds());
-    }
-
-    /** The active Senior Financial Manager remains the finance confirmer. */
-    public function test_the_finance_approver_follows_the_active_senior_financial_position(): void
-    {
-        $city = $this->makeCity('SYR-'.uniqid(), (string) random_int(100, 999));
-        [$department, $jobLevel, $contractType] = $this->positionPrerequisites();
-        $program = $this->makeProgram('finance');
-        $seniorFinancial = $this->makeUser($city, 'manager');
-        $staleGrant = $this->makeUser($city, 'manager');
-        $staleGrant->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
-
-        $position = $this->makePosition($city, $program, $department, $jobLevel, 'senior-financial');
-        $position->update(['title_en' => 'Senior Financial Manager']);
-        Contract::query()->forceCreate([
-            'employee_id' => $seniorFinancial->employee_id,
-            'position_id' => $position->id,
-            'contract_type_id' => $contractType->id,
-            'start_date' => now()->subMonth(),
-            'end_date' => now()->addYear(),
-            'currency' => 2,
-            'salary_per' => 1,
-            'weekly_hours' => 40,
-            'is_active' => true,
-        ]);
-
-        $this->assertSame(
-            [$seniorFinancial->id],
-            app(RecruitmentScopeResolver::class)->financeApproverUserIds(),
-        );
+        $directly->givePermissionTo('recruitment-requests.submit-without-manager');
+        $this->assertTrue($resolver->mayRequestWithoutManagerApproval($directly));
     }
 
     /**

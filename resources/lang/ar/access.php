@@ -80,7 +80,7 @@ return [
         'submit' => 'إرسال للموافقة', 'cancel' => 'إلغاء',
         'approve' => 'موافقة', 'reject' => 'رفض',
         'request-changes' => 'طلب تعديل', 'direct-open' => 'فتح شاغر مباشرة',
-        'approve-finance' => 'الموافقة المالية', 'submit-without-manager' => 'إرسال بلا موافقة مدير',
+        'submit-without-manager' => 'إرسال بلا موافقة مدير',
         'download-cv' => 'تنزيل السير الذاتية',
         'add-notes' => 'إضافة ملاحظات داخلية',
         'delete-notes' => 'حذف الملاحظات الداخلية',

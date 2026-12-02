@@ -4,9 +4,11 @@
         data-job-post-editor
     x-data="{ format: 'story', downloading: false, downloadMessage: '' }"
     data-job-title="{{ $jobTitle }}"
-    data-font-regular="{{ asset('fonts/SomarSans/SomarSans-Regular.otf') }}"
-    data-font-bold="{{ asset('fonts/SomarSans/SOMARSANS-BOLD.OTF') }}"
-    data-font-black="{{ asset('fonts/SomarSans/SOMARSANS-BLACK.OTF') }}"
+    {{-- The web fonts (WOFF2 through Vite): the .otf files these once
+         pointed at were removed from public/fonts, which broke the export. --}}
+    data-font-regular="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Regular.woff2') }}"
+    data-font-bold="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Bold.woff2') }}"
+    data-font-black="{{ Vite::asset('resources/fonts/SomarSans/SomarSans-Black.woff2') }}"
     data-exporting="{{ __('recruitment.job_post.exporting') }}"
     data-downloaded="{{ __('recruitment.job_post.downloaded') }}"
     data-export-failed="{{ __('recruitment.job_post.export_failed') }}"
@@ -43,23 +45,6 @@
                 </div>
 
                 <div>
-                    <x-forms.input-label for="job-post-program" required>{{ __('recruitment.job_post.project') }}</x-forms.input-label>
-                    <select id="job-post-program" wire:model.live="program" class="w-full rounded-control border-secondary-light bg-card text-ink text-body focus:border-ink focus:ring-ink" required>
-                        @foreach ($programOptions as $option)
-                            <option value="{{ $option }}">{{ $option }}</option>
-                        @endforeach
-                    </select>
-                    <x-error-span>{{ $errors->first('program') }}</x-error-span>
-                </div>
-                <div>
-                    <x-forms.input-label for="job-post-program-ar">{{ __('careers.program_ar') }}</x-forms.input-label>
-                    <input id="job-post-program-ar" dir="rtl" lang="ar" wire:model="programAr" maxlength="100"
-                        placeholder="{{ $context['program_name']['ar'] }}"
-                        class="w-full rounded-control border-secondary-light bg-card text-body text-ink">
-                    <x-error-span>{{ $errors->first('programAr') }}</x-error-span>
-                </div>
-
-                <div>
                     <x-forms.input-label for="job-post-title" required>{{ __('recruitment.job_post.vacancy') }}</x-forms.input-label>
                     <x-forms.input
                         id="job-post-title"
@@ -73,19 +58,10 @@
 
             </div>
 
-            <dl class="my-4 space-y-2 text-body text-ink">
-                @foreach (['responsibilities', 'qualifications', 'contract_type', 'period_start', 'period_end', 'duration_days', 'deadline'] as $field)
-                    @php($value = is_array($context[$field]) ? $context[$field][app()->getLocale()] : $context[$field])
-                    @if ($value || $field === 'deadline')
-                        <dt class="font-bold">{{ __('careers.'.$field) }}</dt>
-                        <dd class="whitespace-pre-line">{{ $value ?? __('recruitment-campaign.no_end_date') }}</dd>
-                    @endif
-                @endforeach
-            </dl>
             <button
                 type="button"
                 wire:click="resetFromApprovedRequest"
-                class="mt-2 cursor-pointer text-small font-semibold text-primary underline-offset-4 hover:underline"
+                class="mt-4 cursor-pointer text-small font-semibold text-primary underline-offset-4 hover:underline"
             >
                 {{ __('recruitment.job_post.reset') }}
             </button>
@@ -190,7 +166,6 @@
                         id="hc-story-svg"
                         format="story"
                         :city="$city"
-                        :program="$program"
                         :job-title="$jobTitle"
                         class="block max-h-[72vh] w-auto max-w-full shadow-[0_10px_40px_rgba(88,89,91,.28)]"
                     />
@@ -201,7 +176,6 @@
                         id="hc-post-svg"
                         format="post"
                         :city="$city"
-                        :program="$program"
                         :job-title="$jobTitle"
                         class="block max-h-[72vh] w-auto max-w-full shadow-[0_10px_40px_rgba(88,89,91,.28)]"
                     />
@@ -262,9 +236,9 @@
             const definitions = document.createElementNS(namespace, 'defs');
             const style = document.createElementNS(namespace, 'style');
             style.textContent = [
-                `@font-face{font-family:'SomarSans';font-weight:400;font-style:normal;src:url("${regular}") format('opentype');}`,
-                `@font-face{font-family:'SomarSans';font-weight:700;font-style:normal;src:url("${bold}") format('opentype');}`,
-                `@font-face{font-family:'SomarSans';font-weight:900;font-style:normal;src:url("${black}") format('opentype');}`,
+                `@font-face{font-family:'SomarSans';font-weight:400;font-style:normal;src:url("${regular}") format('woff2');}`,
+                `@font-face{font-family:'SomarSans';font-weight:700;font-style:normal;src:url("${bold}") format('woff2');}`,
+                `@font-face{font-family:'SomarSans';font-weight:900;font-style:normal;src:url("${black}") format('woff2');}`,
             ].join('');
             definitions.appendChild(style);
             svg.prepend(definitions);

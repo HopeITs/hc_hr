@@ -41,12 +41,12 @@ class RecruitmentApprovalTest extends TestCase
 
     public function test_work_inbox_follows_the_current_assigned_approver(): void
     {
-        ['request' => $request, 'instance' => $instance, 'manager' => $manager, 'finance' => $finance]
+        ['request' => $request, 'instance' => $instance, 'manager' => $manager, 'hr' => $hr]
             = $this->workflow();
         $url = route('recruitment.requests.show', $request);
         $key = "recruitment:{$request->id}:recruitment";
 
-        Livewire::actingAs($finance)->test(WorkInbox::class)->assertDontSee($key);
+        Livewire::actingAs($hr)->test(WorkInbox::class)->assertDontSee($key);
         Livewire::actingAs($manager)->test(WorkInbox::class)
             ->call('setFilter', 'recruitment')
             ->assertSee($request->request_number)
@@ -56,7 +56,7 @@ class RecruitmentApprovalTest extends TestCase
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
 
         Livewire::actingAs($manager)->test(WorkInbox::class)->assertDontSee($key);
-        Livewire::actingAs($finance)->test(WorkInbox::class)->assertSee($key)->assertSee('Financial approval');
+        Livewire::actingAs($hr)->test(WorkInbox::class)->assertSee($key)->assertSee('Governorate HR approval');
     }
 
     public function test_the_assigned_approver_can_approve_and_the_workflow_advances(): void
@@ -91,11 +91,10 @@ class RecruitmentApprovalTest extends TestCase
      */
     public function test_the_final_approval_completes_the_workflow(): void
     {
-        ['instance' => $instance, 'manager' => $manager, 'finance' => $finance, 'hr' => $hr] = $this->workflow();
+        ['instance' => $instance, 'manager' => $manager, 'hr' => $hr] = $this->workflow();
 
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
-        $this->approvals->approve($finance, $this->stepAt($instance, 2), 1);
-        $request = $this->approvals->approve($hr, $this->stepAt($instance, 3), 1);
+        $request = $this->approvals->approve($hr, $this->stepAt($instance, 2), 1);
 
         $this->assertSame(Status::Applied, (int) $request->status);
         $this->assertNotNull($request->applied_at);
@@ -106,12 +105,12 @@ class RecruitmentApprovalTest extends TestCase
     /** Check 3: the step belongs to one person, whoever else holds the permission. */
     public function test_another_user_cannot_decide_someone_elses_step(): void
     {
-        ['instance' => $instance, 'finance' => $finance] = $this->workflow();
+        ['instance' => $instance, 'hr' => $hr] = $this->workflow();
         $step = $this->stepAt($instance, 1);
 
         try {
-            // Finance holds every approval permission, and this is not his step.
-            $this->approvals->approve($finance, $step, 1);
+            // HR holds every approval permission, and this is not their step.
+            $this->approvals->approve($hr, $step, 1);
             $this->fail('Only the assigned approver decides.');
         } catch (ValidationException|AuthorizationException) {
             $this->assertNull($step->fresh()->decision, 'A refused decision writes nothing.');
@@ -121,11 +120,11 @@ class RecruitmentApprovalTest extends TestCase
     /** Check 2: the workflow is waiting on step one, not step two. */
     public function test_a_step_that_is_not_the_active_one_cannot_be_decided(): void
     {
-        ['instance' => $instance, 'finance' => $finance] = $this->workflow();
+        ['instance' => $instance, 'hr' => $hr] = $this->workflow();
         $second = $this->stepAt($instance, 2);
 
         try {
-            $this->approvals->approve($finance, $second, 1);
+            $this->approvals->approve($hr, $second, 1);
             $this->fail('A step out of turn should be refused.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('step', $exception->errors());
@@ -240,15 +239,14 @@ class RecruitmentApprovalTest extends TestCase
     /** RV-6 at the last moment: the position went inactive while it waited. */
     public function test_a_final_approval_is_refused_when_the_subject_no_longer_holds(): void
     {
-        ['instance' => $instance, 'manager' => $manager, 'finance' => $finance, 'hr' => $hr, 'position' => $position]
+        ['instance' => $instance, 'manager' => $manager, 'hr' => $hr, 'position' => $position]
             = $this->workflow();
 
         $this->approvals->approve($manager, $this->stepAt($instance, 1), 1);
-        $this->approvals->approve($finance, $this->stepAt($instance, 2), 1);
 
         $position->forceFill(['is_active' => false])->save();
 
-        $request = $this->approvals->approve($hr, $this->stepAt($instance, 3), 1);
+        $request = $this->approvals->approve($hr, $this->stepAt($instance, 2), 1);
 
         // Handed back rather than approved: a normal request has a requester
         // who can fix it.

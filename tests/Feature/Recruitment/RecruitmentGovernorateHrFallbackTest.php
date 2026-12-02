@@ -184,14 +184,13 @@ class RecruitmentGovernorateHrFallbackTest extends TestCase
         $fixture = $this->workflow($slug, $role);
         $instance = $fixture['instance'];
 
-        $this->assertSame($fixture['hr']->id, (int) $this->stepAt($instance, 3)->assigned_user_id);
+        $this->assertSame($fixture['hr']->id, (int) $this->stepAt($instance, 2)->assigned_user_id);
 
         $approvals = app(RecruitmentApprovalService::class);
         $approvals->approve($fixture['manager'], $this->stepAt($instance, 1), 1);
-        $approvals->approve($fixture['finance'], $this->stepAt($instance, 2), 1);
-        $approvals->approve($fixture['hr'], $this->stepAt($instance, 3), 1);
+        $approvals->approve($fixture['hr'], $this->stepAt($instance, 2), 1);
 
-        $this->assertNotNull($this->stepAt($instance, 3)->decision, "{$role} could not approve {$slug}");
+        $this->assertNotNull($this->stepAt($instance, 2)->decision, "{$role} could not approve {$slug}");
     }
 
     public function test_the_governorates_own_hr_can_approve_and_the_fallback_cannot(): void
@@ -202,15 +201,14 @@ class RecruitmentGovernorateHrFallbackTest extends TestCase
 
         $approvals = app(RecruitmentApprovalService::class);
         $approvals->approve($fixture['manager'], $this->stepAt($instance, 1), 1);
-        $approvals->approve($fixture['finance'], $this->stepAt($instance, 2), 1);
 
-        $step = $this->stepAt($instance, 3);
+        $step = $this->stepAt($instance, 2);
         $this->assertSame($fixture['hr']->id, (int) $step->assigned_user_id);
 
         $this->assertFalse($this->scopes->canActOnStep($hrSyria, $step));
 
         $approvals->approve($fixture['hr'], $step, 1);
-        $this->assertNotNull($this->stepAt($instance, 3)->decision);
+        $this->assertNotNull($this->stepAt($instance, 2)->decision);
     }
 
     public function test_an_hr_who_is_not_the_resolved_reviewer_cannot_approve(): void
@@ -220,7 +218,6 @@ class RecruitmentGovernorateHrFallbackTest extends TestCase
 
         $approvals = app(RecruitmentApprovalService::class);
         $approvals->approve($fixture['manager'], $this->stepAt($instance, 1), 1);
-        $approvals->approve($fixture['finance'], $this->stepAt($instance, 2), 1);
 
         $city = City::query()->findOrFail($fixture['request']->scope_city_id);
         $others = [
@@ -229,7 +226,7 @@ class RecruitmentGovernorateHrFallbackTest extends TestCase
         ];
 
         foreach ($others as $other) {
-            $step = $this->stepAt($instance, 3);
+            $step = $this->stepAt($instance, 2);
 
             try {
                 $approvals->approve($other, $step, 1);

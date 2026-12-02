@@ -36,7 +36,7 @@
                     <x-status class="recruitment-badge" :tone="$interviewChip['tone']" :icon="$interviewChip['icon']" :label="$interviewChip['label']" />
                     @if (isset($tallies[$interview->id]) && $tallies[$interview->id]['total'] > 0)
                         <div class="flex w-full flex-wrap items-center gap-1 text-small">
-                            <span class="text-secondary-medium">{{ trans_choice('recruitment-applicant.evaluations.count', $tallies[$interview->id]['total'], ['count' => $tallies[$interview->id]['total']]) }}:</span>
+                            <span class="text-secondary-medium">{{ trans_choice('recruitment-applicant.evaluations.count', $tallies[$interview->id]['total'], ['count' => $tallies[$interview->id]['total']]) }}</span>
                             @foreach ($tallies[$interview->id]['counts'] as $value => $count)
                                 @if ($count > 0)
                                     <span class="recruitment-badge rounded-control px-1.5 py-0.5 font-semibold {{ \App\Enums\RecruitmentEvaluationRecommendation::classes($value) }}">{{ __('recruitment-applicant.evaluations.recommendations.'.$value) }} {{ $count }}</span>

@@ -395,22 +395,15 @@ class RecruitmentApplicationFormService
         $detail = $campaign->vacancy?->createdFromRequest?->latestVersion?->positionDetail;
         $position = $campaign->vacancy?->position;
 
-        $start = $detail?->volunteer_period_start_date ?? $detail?->expected_start_date;
-        $end = $detail?->volunteer_period_end_date;
-
+        // Only what the application-form preview still shows. The public
+        // careers page shows the city and job title alone (hiring meeting,
+        // stage 2), so contract type and period are no longer carried.
         return [
             'title' => [
                 'en' => $detail?->role_title_en ?: $position?->title_en ?: '',
                 'ar' => $detail?->role_title_ar ?: $position?->title_ar ?: '',
             ],
-            'contract_type' => [
-                'en' => $detail?->contractType?->name_en,
-                'ar' => $detail?->contractType?->name_ar ?: $detail?->contractType?->name_en,
-            ],
             'weekly_hours' => $detail?->weekly_hours,
-            'period_start' => $start?->toDateString(),
-            'period_end' => $end?->toDateString(),
-            'duration_days' => $start && $end ? (int) $start->diffInDays($end) + 1 : null,
             'deadline' => $campaign->ends_at?->toDateString(),
             'responsibilities' => filled($detail?->main_duties) ? $this->localizedDetailText($detail, 'main_duties') : $this->localizedDetailText($position, 'responsibilities'),
             'qualifications' => filled($detail?->required_qualifications) ? $this->localizedDetailText($detail, 'required_qualifications') : $this->localizedDetailText($position, 'qualifications'),

@@ -36,7 +36,7 @@ final class AccessPermissionCatalog
      * Permissions that identify a *person* and must never reach a role.
      *
      * A few permissions answer "is this specific human the one?" rather than
-     * "what may this job do" — the organization's financial approver, say.
+     * "what may this job do" — who may submit without a manager's approval, say.
      * Granting one to a role would turn every holder of that role into that
      * person, so they are created like any other permission, shown in Access
      * Management like any other permission, and handed out per user only.

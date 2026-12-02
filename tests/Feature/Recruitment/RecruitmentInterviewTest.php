@@ -3,7 +3,6 @@
 namespace Tests\Feature\Recruitment;
 
 use App\Enums\RecruitmentApplicationStatus as AppStatus;
-use App\Enums\RecruitmentEvaluationRecommendation as Recommendation;
 use App\Enums\RecruitmentInterviewStatus as Status;
 use App\Enums\RecruitmentInterviewType;
 use App\Jobs\SendRecruitmentInterviewNotice;
@@ -1313,7 +1312,7 @@ class RecruitmentInterviewTest extends TestCase
         // Every evaluation, read-only; no form of his own to fill in.
         $this->travelTo(Carbon::parse('2026-10-08 11:00:00'));
         $this->service()->recordOutcome($this->hr, $one->fresh(), $one->fresh()->status, $one->scheduled_at->toIso8601String(), Status::Completed, null);
-        $this->evaluations()->submit($this->interviewer, $one->fresh(), ['recommendation' => Recommendation::No, 'notes' => self::SECRET_EVALUATION], null);
+        $this->evaluations()->submit($this->interviewer, $one->fresh(), ['indicatorAnswers' => ['mission_alignment' => ['mark' => 'red', 'note' => 'Needs follow-up']], 'notes' => self::SECRET_EVALUATION], null);
         $evaluation = RecruitmentInterviewEvaluation::query()->sole();
         Livewire::test(EvaluationSummary::class, ['interviewId' => $one->id])
             ->assertSee(self::SECRET_EVALUATION)
@@ -1321,7 +1320,7 @@ class RecruitmentInterviewTest extends TestCase
             ->call('beginNote', $evaluation->id)->assertForbidden();
         $this->assertFalse($requester->can('correct', $evaluation));
         $this->assertFalse($requester->can('addNote', $evaluation));
-        $this->assertThrows(fn () => $this->evaluations()->submit($requester, $one->fresh(), ['recommendation' => Recommendation::Yes], null), AuthorizationException::class);
+        $this->assertThrows(fn () => $this->evaluations()->submit($requester, $one->fresh(), ['indicatorAnswers' => []], null), AuthorizationException::class);
 
         // Another position's interview stays out of reach.
         Livewire::test(Show::class, ['interviewId' => $elsewhere->id])->assertNotFound();
@@ -1357,12 +1356,12 @@ class RecruitmentInterviewTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-10-08 11:00:00'));
         $this->service()->recordOutcome($this->hr, $interview->fresh(), $interview->fresh()->status, $interview->scheduled_at->toIso8601String(), Status::Completed, null);
-        $theirs = $this->evaluations()->submit($this->interviewer, $interview->fresh(), ['recommendation' => Recommendation::Maybe], null);
+        $theirs = $this->evaluations()->submit($this->interviewer, $interview->fresh(), ['indicatorAnswers' => []], null);
 
         $this->actingAs($requester);
         Livewire::test(EvaluationForm::class, ['interviewId' => $interview->id])
-            ->set('recommendation', Recommendation::Yes)
-            ->set('pros', 'Strong on budgets')
+            ->set('indicatorAnswers.mission_alignment.mark', 'green')
+            ->set('notes', 'Strong on budgets')
             ->call('save')
             ->assertHasNoErrors();
         $own = RecruitmentInterviewEvaluation::query()->where('reviewer_user_id', $requester->id)->sole();
@@ -1376,7 +1375,7 @@ class RecruitmentInterviewTest extends TestCase
 
         // Closed: no more saving through the form, for him as for everyone.
         $this->evaluations()->close($this->hr, $interview->fresh(), Status::Completed);
-        $this->assertThrows(fn () => $this->evaluations()->submit($requester, $interview->fresh(), ['recommendation' => Recommendation::No], $own->version), ValidationException::class);
+        $this->assertThrows(fn () => $this->evaluations()->submit($requester, $interview->fresh(), ['indicatorAnswers' => []], $own->version), ValidationException::class);
     }
 
     /**

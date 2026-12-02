@@ -57,7 +57,8 @@
 
 @if ($isCreateMode || $isDraft || $isAwaiting)
     <section data-testid="onboarding-status" aria-labelledby="onboarding-status-title"
-        class="mb-4 rounded-control border border-line-soft border-s-4 border-s-primary bg-card p-4 text-body"
+        {{-- Create page: no visible bar. The section stays for screen readers because the autosave runs from its status line. --}}
+        class="{{ $isCreateMode ? 'sr-only' : 'mb-4 rounded-control border border-line-soft border-s-4 border-s-primary bg-card p-4 text-body' }}"
         x-data="{
             fields: @js(collect($draftNeeds)->merge($completeNeeds)->map(fn ($need) => ['key' => $need[0], 'tab' => $need[2], 'props' => $need[3]])->values()),
             filled(key) {
@@ -100,21 +101,13 @@
                     data-saved-line="{{ $savedLine }}"
                     data-draft-url="{{ $isCreateMode && $savedDraft ? route('employees.edit', $savedDraft->id) : '' }}">
                     <p class="text-ink-2" data-testid="draft-saved-at" role="status" aria-live="polite" x-text="message">{{ $savedLine }}</p>
-                    @if ($isCreateMode)
-                        {{-- After the first autosave the draft exists: its own page has every section. --}}
-                        <a x-cloak x-show="draftUrl" x-bind:href="draftUrl" wire:navigate
-                            class="hc-btn hc-btn--link hc-btn--sm mt-1" data-testid="open-saved-draft">
-                            @lang('employees.onboarding.autosave-open-draft')
-                        </a>
-                    @endif
                 </div>
             @endif
 
+            @if ($isDraft)
             <div class="mt-3 grid gap-4 md:grid-cols-2">
                 <div>
-                    <p class="font-medium text-ink">
-                        {{ $isDraft ? __('employees.onboarding.draft-has') : __('employees.onboarding.to-save-draft') }}
-                    </p>
+                    <p class="font-medium text-ink">@lang('employees.onboarding.draft-has')</p>
                     <ul class="mt-1 space-y-1">
                         @foreach ($draftNeeds as [$key, $label])
                             <li>
@@ -144,15 +137,10 @@
                             </li>
                         @endforeach
                     </ul>
-                    <p class="mt-2 text-small text-ink-2">{{ $isDraft ? __('employees.onboarding.complete-help-draft') : __('employees.onboarding.complete-help') }}</p>
+                    <p class="mt-2 text-small text-ink-2">@lang('employees.onboarding.complete-help-draft')</p>
                 </div>
             </div>
 
-            @if ($isCreateMode)
-                <p class="mt-3 text-small text-ink-2" data-testid="sections-locked-reason">@lang('employees.onboarding.sections-after-draft')</p>
-            @endif
-
-            @if ($isDraft)
                 <div class="mt-3">
                     <x-secondary-button type="button" wire:click="confirmDiscardDraftRecord" class="!w-auto" data-testid="discard-draft">
                         @lang('employees.onboarding.discard')

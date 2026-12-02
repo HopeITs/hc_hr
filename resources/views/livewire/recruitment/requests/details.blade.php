@@ -331,7 +331,7 @@
                         <article class="flex gap-3" wire:key="comment-{{ $comment->id }}">
                             <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-caption font-semibold text-secondary-dark">{{ $initials }}</span>
                             <div class="min-w-0 flex-1">
-                                <p class="text-small"><span class="font-semibold text-neutral-900">{{ $author }}</span> <span class="text-secondary-medium">· {!! $date($comment->created_at) !!}</span></p>
+                                <p class="text-small"><span class="font-semibold text-neutral-900">{{ $author }}</span>@if (filled($comment->author_role)) <span class="text-secondary-medium">· {{ role_label($comment->author_role) }}</span>@endif <span class="text-secondary-medium">· {!! $date($comment->created_at) !!}</span></p>
                                 <p class="mt-1 whitespace-pre-wrap break-words rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark" dir="auto">{{ $comment->body }}</p>
                             </div>
                         </article>
@@ -339,6 +339,20 @@
                         <p class="rounded-control border border-dashed border-neutral-300 px-4 py-5 text-center text-small text-secondary-medium">{{ __('recruitment.no_comments') }}</p>
                     @endforelse
                 </div>
+
+                {{-- M3: a note is added once and never edited or removed. --}}
+                @can('comment', $request)
+                    <form wire:submit="addComment" class="mt-5 border-t border-line-soft pt-5">
+                        <x-forms.input-label for="noteBody" required>{{ __('recruitment-notes.add_note') }}</x-forms.input-label>
+                        <p id="noteBody-hint" class="text-small text-ink-3">{{ __('recruitment-notes.note_hint') }}</p>
+                        <textarea id="noteBody" rows="3" maxlength="2000" wire:model="noteBody" class="{{ $field }}" dir="auto"
+                            aria-describedby="noteBody-hint"></textarea>
+                        <p class="mt-1 text-small text-primary">@error('noteBody'){{ $message }}@enderror</p>
+                        <div class="mt-3 flex justify-end">
+                            <x-button variant="primary" size="sm" type="submit" wire:loading.attr="disabled" wire:target="addComment">{{ __('recruitment-notes.note_submit') }}</x-button>
+                        </div>
+                    </form>
+                @endcan
             </section>
 
             @if ($request->mode === \App\Enums\RecruitmentRequestMode::DirectHr)

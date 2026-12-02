@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\RecruitmentFileScanStatus;
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentCvAnalysis;
 use App\Services\Recruitment\Cv\CvAnalyzer;
@@ -12,13 +13,15 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Reads cleared CVs that have no reading yet, or — with --stale — whose
- * reading predates the current analyzer rules or failed for want of a tool.
- * Writes analysis rows only; no status, decision or tag is touched.
+ * reading predates the current analyzer rules or failed for want of a tool;
+ * with --ai, also those whose application has no AI screening that worked.
+ * Writes analysis and screening rows only; no status, decision or tag is touched.
  */
 class AnalyzeRecruitmentCvs extends Command
 {
     protected $signature = 'recruitment:analyze-cvs
         {--stale : Also redo readings from older rules, or that failed for a missing tool}
+        {--ai : Also read again CVs that have no AI screening yet, or whose screening failed}
         {--chunk=50 : CVs per batch}';
 
     protected $description = 'Extract skills, education, languages and experience from cleared CVs';
@@ -32,7 +35,11 @@ class AnalyzeRecruitmentCvs extends Command
                 ->whereDoesntHave('cvAnalysis')
                 ->when($this->option('stale'), fn ($query) => $query->orWhereHas('cvAnalysis', fn ($analysis) => $analysis
                     ->where('analyzer_version', '!=', CvAnalyzer::VERSION)
-                    ->orWhere('status', RecruitmentCvAnalysis::TOOL_MISSING))));
+                    ->orWhere('status', RecruitmentCvAnalysis::TOOL_MISSING)))
+                // CVs read before AI screening was switched on, or whose screening failed.
+                ->when($this->option('ai'), fn ($query) => $query->orWhereHas('application', fn ($application) => $application
+                    ->whereDoesntHave('aiScreening', fn ($screening) => $screening
+                        ->where('status', '!=', RecruitmentAiScreening::FAILED)))));
 
         $counts = [];
         $query->with('application.campaign.vacancy.createdFromRequest.latestVersion.positionDetail')

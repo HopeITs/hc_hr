@@ -7,6 +7,7 @@ use App\Enums\RecruitmentEvaluationRecommendation;
 use App\Enums\RecruitmentFileScanStatus;
 use App\Models\City;
 use App\Models\HiringCampaign;
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplication;
@@ -44,6 +45,8 @@ class RecruitmentApplicationFilters
 
     public const CV_NONE = 'none';
 
+    public const AI_NONE = 'none';
+
     /** M4: match score bands. */
     public const MATCH_HIGH = 'high';
 
@@ -55,7 +58,7 @@ class RecruitmentApplicationFilters
 
     /**
      * @param  array<string, mixed>  $filters  campaign, status, city, tag, source, cv,
-     *                                         previous, endorsement_group, evaluation, match,
+     *                                         previous, ai_suggestion, endorsement_group, evaluation, match,
      *                                         submitted_from, submitted_to, search
      */
     public function query(User $user, array $filters = []): Builder
@@ -71,6 +74,7 @@ class RecruitmentApplicationFilters
         $this->source($query, $filters['source'] ?? null);
         $this->cv($query, $filters['cv'] ?? null);
         $this->previousApplicant($query, $filters['previous'] ?? null);
+        $this->aiSuggestion($query, $filters['ai_suggestion'] ?? null);
         $this->endorsementGroup($query, $filters['endorsement_group'] ?? null);
         $this->evaluationRecommendation($query, $filters['evaluation'] ?? null);
         $this->matchScore($query, $filters['match'] ?? null);
@@ -219,6 +223,27 @@ class RecruitmentApplicationFilters
     }
 
     /**
+     * What the AI screening suggested, or 'none' for an application with no
+     * completed screening. It narrows a list; the suggestion itself changes
+     * nothing until a person accepts it.
+     */
+    public function aiSuggestion(Builder $query, mixed $value): Builder
+    {
+        if (! is_string($value) || ! in_array($value, [...RecruitmentAiScreening::SUGGESTIONS, self::AI_NONE], true)) {
+            return $query;
+        }
+
+        $screenings = DB::table('recruitment_ai_screenings')
+            ->selectRaw('1')
+            ->whereColumn('recruitment_ai_screenings.application_id', $query->qualifyColumn('id'))
+            ->where('recruitment_ai_screenings.status', RecruitmentAiScreening::COMPLETED);
+
+        return $value === self::AI_NONE
+            ? $query->whereNotExists($screenings)
+            : $query->whereExists($screenings->where('recruitment_ai_screenings.suggestion', $value));
+    }
+
+    /**
      * Applications with at least one active reviewer recommendation of the
      * selected value, or with no active evaluation at all. Conflicting
      * reviewers remain visible under each recommendation they submitted.
@@ -358,6 +383,17 @@ class RecruitmentApplicationFilters
             self::CV_AVAILABLE => __('recruitment-applicant.filters.cv_available'),
             self::CV_NONE => __('recruitment-applicant.filters.cv_none'),
         ];
+    }
+
+    /** @return array<string, string> */
+    public function aiSuggestionOptions(): array
+    {
+        return collect(RecruitmentAiScreening::SUGGESTIONS)
+            ->mapWithKeys(fn (string $suggestion): array => [
+                $suggestion => __('recruitment-applicant.ai_screening.suggestions.'.$suggestion),
+            ])
+            ->put(self::AI_NONE, __('recruitment-applicant.ai_screening.filter_none'))
+            ->all();
     }
 
     /** @return array<string, string> */
