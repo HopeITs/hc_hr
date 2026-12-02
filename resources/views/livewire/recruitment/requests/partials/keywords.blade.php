@@ -16,12 +16,15 @@
     $hasError = $errors->has('data.skills') || $itemError !== null;
 @endphp
 <div wire:key="field-{{ $field }}"
+    {{-- Read and written through $wire rather than $entangle: a form whose
+         data has no `skills` key yet (a new request, a draft saved before
+         keywords existed) cannot be entangled with. --}}
     x-data="{
-        items: $wire.$entangle('data.skills'),
         draft: '',
         max: {{ $max }},
         maxLength: {{ $maxLength }},
-        get list() { return Array.isArray(this.items) ? this.items : []; },
+        get list() { const value = this.$wire.data?.skills; return Array.isArray(value) ? value : []; },
+        save(next) { this.$wire.$set('data.skills', next.length ? next : null, false); },
         add() {
             const parts = this.draft.split(/[,،\n]/).map(p => p.trim().replace(/\s+/g, ' ')).filter(Boolean);
             const next = [...this.list];
@@ -29,10 +32,10 @@
                 if (next.length >= this.max) break;
                 if (! next.some(k => k.toLowerCase() === part.toLowerCase())) next.push(part.slice(0, this.maxLength));
             }
-            this.items = next;
+            if (next.length !== this.list.length) this.save(next);
             this.draft = '';
         },
-        remove(i) { const next = [...this.list]; next.splice(i, 1); this.items = next.length ? next : null; },
+        remove(i) { const next = [...this.list]; next.splice(i, 1); this.save(next); },
     }"
     @class([
         'min-w-0 rounded-control transition',

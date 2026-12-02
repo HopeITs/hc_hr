@@ -20,6 +20,8 @@ return [
         'system' => 'تلقائي (النظام)',
         // :figures is "score/100 · rank/of", e.g. "82/100 · 4/57".
         'auto_reason' => 'ترشيح تلقائي حسب مطابقة السيرة الذاتية: الدرجة والترتيب :figures',
+        // The request named no criteria: ranked by submission order, :figures is "rank/of".
+        'auto_reason_order' => 'ترشيح تلقائي حسب أسبقية التقديم (لم يذكر الطلب معايير): الترتيب :figures',
         'screened_automatically' => 'يُفرز تلقائيًا: عند انتهاء استقبال الطلبات تذهب السير الذاتية الأكثر مطابقة إلى القائمة المختصرة ويُؤرشف الباقون. لا قرار مطلوب هنا قبل ذلك.',
         'bands' => [
             'high' => '75 فما فوق',

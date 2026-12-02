@@ -451,7 +451,7 @@
                                                             <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.decisions.reason_code') }}: {{ Lang::has($reasonKey) ? __($reasonKey) : $decision->reason_code }}</p>
                                                         @endif
                                                         @if ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTO_SHORTLIST)
-                                                            <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.match.auto_reason', ['figures' => $decision->reason_text]) }}</p>
+                                                            <p class="mt-1 text-secondary-dark">{{ __(str_contains((string) $decision->reason_text, '/100') ? 'recruitment-applicant.match.auto_reason' : 'recruitment-applicant.match.auto_reason_order', ['figures' => $decision->reason_text]) }}</p>
                                                         @elseif ($decision->reason_text)
                                                             <p class="mt-1.5 whitespace-pre-line rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark wrap-break-word">{{ $decision->reason_text }}</p>
                                                         @endif
