@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Opening a request that was already agreed outside the system.
  *
- * Sometimes the manager, the financial approver and HR have settled a hire in
+ * Sometimes the manager and HR have settled a hire in
  * a meeting or over the phone before anybody opened a screen. Making them
  * repeat those decisions as electronic approvals would be theatre; leaving the
  * action undocumented would be worse. This is the third way: the request is
@@ -34,7 +34,7 @@ use Illuminate\Validation\ValidationException;
  *
  *   The confirmations are recorded as external, never as approvals. The
  *   timeline must never show that somebody pressed a button they did not
- *   press. The applicable manager and finance steps say who confirmed them,
+ *   press. The applicable manager step says who confirmed it,
  *   by what means and when — or that they did not apply. The HR step is the
  *   direct-opening action and is never entered a second time.
  *
@@ -48,7 +48,6 @@ class RecruitmentDirectOpenService
     /** The decisions made outside the system before HR records the opening. */
     private const CONFIRMABLE = [
         WorkflowStepKey::ManagerApproval,
-        WorkflowStepKey::FinanceApproval,
     ];
 
     /** Requests that still reserve their position for a fill-vacancy decision. */
@@ -182,19 +181,15 @@ class RecruitmentDirectOpenService
     /**
      * The generated lines an opener is asked to fill in.
      *
-     * Manager and, for requests that spend money, finance, reflecting the
-     * decisions made before HR records the opening. Closing a position or an
-     * empty approved seat has no finance line because finance is not part of
-     * either flow.
+     * The manager's decision, made before HR records the opening. The
+     * financial approval was retired (2026-12-06), so there is no finance line
+     * for any request type; the type is still taken so a later step that
+     * applies to some types only has one place to say so.
      *
      * @return array<int, int> step keys
      */
     public function confirmableSteps(?int $requestType = null): array
     {
-        if (in_array($requestType, [Type::ClosePosition, Type::CloseVacancy], true)) {
-            return [WorkflowStepKey::ManagerApproval];
-        }
-
         return self::CONFIRMABLE;
     }
 
@@ -202,7 +197,7 @@ class RecruitmentDirectOpenService
      * The external decisions that apply to this requester.
      *
      * A manager decision cannot exist when the requester's position has no
-     * direct manager. Finance remains applicable for request types that use it.
+     * direct manager, so such a requester has no confirmation lines at all.
      *
      * @return array<int, int> step keys
      */

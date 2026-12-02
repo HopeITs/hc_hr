@@ -47,6 +47,7 @@
         <env name="RECRUITMENT_SCANNER" value="disabled"/>
         <env name="SECURITY_LOG_CHANNEL" value="null"/>
         <env name="RECRUITMENT_CV_ANALYSIS" value="false"/>
+        <env name="RECRUITMENT_AI_SCREENING" value="false" force="true"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <!-- A developer's AI provider keys must not put the assistant into every menu the suite checks. -->

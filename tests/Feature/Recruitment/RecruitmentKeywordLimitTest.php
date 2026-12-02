@@ -112,16 +112,16 @@ class RecruitmentKeywordLimitTest extends TestCase
 
     public function test_more_keywords_than_the_limit_are_refused(): void
     {
-        $skills = array_map(fn (int $i): string => 'skill '.$i, range(1, 11));
+        $skills = array_map(fn (int $i): string => 'skill '.$i, range(1, 16));
 
         try {
             $this->draft(['skills' => $skills] + $this->complete());
-            $this->fail('Eleven keywords should be refused.');
+            $this->fail('Sixteen keywords should be refused.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('data.skills', $exception->errors());
         }
 
-        $this->draft(['skills' => array_slice($skills, 0, 10)] + $this->complete());
+        $this->draft(['skills' => array_slice($skills, 0, 15)] + $this->complete());
         $this->assertSame(1, RecruitmentRequest::query()->where('status', Status::Draft)->count());
     }
 
@@ -169,14 +169,14 @@ class RecruitmentKeywordLimitTest extends TestCase
 
     public function test_the_analyzer_reads_no_more_terms_than_the_limit(): void
     {
-        $required = implode("\n", array_map(fn (int $i): string => 'tool'.$i, range(1, 14)));
-        $cv = implode(' ', array_map(fn (int $i): string => 'tool'.$i, range(1, 14)));
+        $required = implode("\n", array_map(fn (int $i): string => 'tool'.$i, range(1, 18)));
+        $cv = implode(' ', array_map(fn (int $i): string => 'tool'.$i, range(1, 18)));
 
         $skills = (new CvAnalyzer)->compare($cv, ['experience' => ['years' => null]], null, null, $required)['skills'];
 
-        $this->assertSame(10, $skills['total']);
-        $this->assertSame(10, $skills['matched']);
-        $this->assertSame('tool10', $skills['items'][9]['term']);
+        $this->assertSame(15, $skills['total']);
+        $this->assertSame(15, $skills['matched']);
+        $this->assertSame('tool15', $skills['items'][14]['term']);
     }
 
     /** @return array<string, mixed> */

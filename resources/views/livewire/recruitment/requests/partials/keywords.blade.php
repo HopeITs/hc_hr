@@ -5,7 +5,7 @@
      ranks by them. --}}
 @php
     $field = 'skills';
-    $max = (int) config('recruitment.cv.max_keywords', 10);
+    $max = (int) config('recruitment.cv.max_keywords', 15);
     $maxLength = (int) config('recruitment.cv.keyword_max_length', 60);
     $isLocked = in_array($field, $lockedFields ?? [], true);
     $isChangeRequested = ! $isLocked && in_array($field, $requestedFields ?? [], true);

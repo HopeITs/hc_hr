@@ -17,6 +17,8 @@ return [
     'match' => [
         'column' => 'Match',
         'unscored' => 'Not scored yet',
+        'basis_blend' => 'Combines the AI screening (60%) with the keyword, experience and education match (40%)',
+        'basis_rules' => 'Keyword, experience and education match only (no AI screening for this CV)',
         'system' => 'Automatic (system)',
         // :figures is "score/100 · rank/of", e.g. "82/100 · 4/57".
         'auto_reason' => 'Automatic shortlist by CV match: score and rank :figures',
@@ -246,6 +248,27 @@ return [
         'signature' => 'Human Resources, Christian Hope Center',
         'no_reply' => 'Please do not reply to this email.',
         'org' => 'Christian Hope Center',
+    ],
+
+    'ai_screening' => [
+        'column' => 'AI match',
+        'title' => 'AI screening',
+        'disclaimer' => 'Written by an AI model from the CV with the name and contact details removed. A suggestion only: it changes no status by itself.',
+        'score' => ':score / 100',
+        'score_label' => 'Match score',
+        'not_screened' => 'Not screened',
+        'failed' => 'The AI screening could not be completed for this CV. Read it directly.',
+        'strengths' => 'Strengths',
+        'gaps' => 'Gaps',
+        'suggested_reason' => 'Suggested rejection reason',
+        'suggestions' => [
+            'shortlist' => 'Shortlist',
+            'review' => 'Needs a look',
+            'reject' => 'Reject',
+        ],
+        'suggestion_label' => 'AI suggests: :suggestion',
+        'filter' => 'AI suggestion',
+        'filter_none' => 'Not screened',
     ],
 
     'cv_analysis' => [
@@ -941,8 +964,8 @@ return [
      * internal; nothing here is sent to the candidate by the system.
      */
     'offers' => [
-        'from_request_hint' => 'Filled in from the approved recruitment request. A term you change is marked; it is allowed and recorded.',
-        'approved_value' => 'Approved request: :value',
+        'from_request_hint' => 'Filled in from the approved recruitment request, or from the position and contract type. Every value can be changed; a term you change from the request is marked and recorded.',
+        'approved_value' => 'Starting value: :value',
         'letter' => 'Offer letter (PDF)',
         'letter_hint' => 'The sent terms, to print and hand to the candidate. Nothing is emailed.',
         'letter_failed' => 'The offer letter could not be made. Try again in a minute.',

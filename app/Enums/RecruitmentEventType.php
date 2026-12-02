@@ -63,6 +63,12 @@ final class RecruitmentEventType extends Enum
 
     const ExternalConfirmationRecorded = 23;
 
+    /** M3: the city's accountants and HR Syria were told of a submitted version. */
+    const NotifiedPartiesInformed = 24;
+
+    /** M3: somebody with a say added a note to the request. */
+    const CommentAdded = 25;
+
     public static function getLocalizedName(int $value): array
     {
         $val = match ($value) {
@@ -89,6 +95,8 @@ final class RecruitmentEventType extends Enum
             self::StepSkipped => ['text' => ['en' => 'Step skipped', 'ar' => 'تُجووزت الخطوة'], 'color' => 'secondary-light'],
             self::DirectHrOpened => ['text' => ['en' => 'Opened directly by HR', 'ar' => 'فُتح مباشرة من HR'], 'color' => 'primary'],
             self::ExternalConfirmationRecorded => ['text' => ['en' => 'External confirmation recorded', 'ar' => 'سُجّل تأكيد خارجي'], 'color' => 'secondary-light'],
+            self::NotifiedPartiesInformed => ['text' => ['en' => 'Accounts and HR Syria informed', 'ar' => 'أُعلم المحاسبون وHR سوريا'], 'color' => 'secondary-light'],
+            self::CommentAdded => ['text' => ['en' => 'Note added', 'ar' => 'أُضيفت ملاحظة'], 'color' => 'secondary-light'],
             default => ['text' => ['en' => 'Unknown', 'ar' => 'غير معروف'], 'color' => 'secondary-light'],
         };
 

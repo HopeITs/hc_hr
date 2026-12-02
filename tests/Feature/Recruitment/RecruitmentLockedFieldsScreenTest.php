@@ -90,30 +90,11 @@ class RecruitmentLockedFieldsScreenTest extends TestCase
     /**
      * Each approver may send back the part they were asked about.
      *
-     * Finance is asked whether the organisation can afford this, so money is
-     * what they may query. Putting the duties in front of them would be asking
-     * them to adjudicate a question nobody put to them.
+     * Since the financial approval was retired (D57), governorate HR reviews
+     * the money as well as the establishment and the paperwork, so they may
+     * query all of it.
      */
-    public function test_finance_may_only_send_back_the_money(): void
-    {
-        ['request' => $request] = $this->workflow();
-
-        $request->forceFill([
-            'draft_payload_json' => ['request_type' => $request->request_type, 'position_id' => $request->target_position_id]
-                + $this->recruitmentFormDefaults(),
-        ])->save();
-
-        $fields = app(RecruitmentEditableFields::class)
-            ->selectable($request->fresh(), WorkflowStepKey::FinanceApproval);
-
-        // The contract type is HR's, not theirs: what a post costs is a
-        // financial question; which contract somebody is on is not.
-        $this->assertEqualsCanonicalizing(['salary_amount', 'currency', 'salary_per'], $fields);
-        $this->assertNotContains('contract_type_id', $fields);
-    }
-
-    /** HR reviews everything except the money. */
-    public function test_hr_may_send_back_everything_but_the_money(): void
+    public function test_hr_may_send_back_everything_including_the_money(): void
     {
         ['request' => $request] = $this->workflow();
 
@@ -127,13 +108,11 @@ class RecruitmentLockedFieldsScreenTest extends TestCase
 
         $this->assertContains('weekly_hours', $fields);
         $this->assertContains('position_id', $fields);
+        $this->assertContains('contract_type_id', $fields);
 
         foreach (['salary_amount', 'currency', 'salary_per'] as $money) {
-            $this->assertNotContains($money, $fields, "HR should not be querying {$money}.");
+            $this->assertContains($money, $fields, "HR should be able to query {$money}.");
         }
-
-        // The contract type is theirs.
-        $this->assertContains('contract_type_id', $fields);
     }
 
     /** The manager approves the request as a whole and may query any of it. */

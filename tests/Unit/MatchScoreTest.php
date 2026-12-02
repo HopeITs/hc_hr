@@ -81,6 +81,24 @@ class MatchScoreTest extends TestCase
         $this->assertSame(25, $this->score->fromComparison($this->comparison(1, 4, 'met', 'met')));
     }
 
+    public function test_the_ranking_score_is_sixty_percent_ai_and_forty_percent_rules(): void
+    {
+        config(['recruitment.cv.score_blend' => ['ai' => 60, 'rules' => 40]]);
+
+        // 0.6 × 90 + 0.4 × 50 = 74
+        $this->assertSame(74, $this->score->blend(50, 90));
+        // The AI alone cannot lift a CV the rules found nothing in past 60.
+        $this->assertSame(60, $this->score->blend(0, 100));
+        $this->assertSame(40, $this->score->blend(100, 0));
+    }
+
+    public function test_without_an_ai_score_the_rules_score_stands_alone(): void
+    {
+        config(['recruitment.cv.score_blend' => ['ai' => 60, 'rules' => 40]]);
+
+        $this->assertSame(50, $this->score->blend(50, null));
+    }
+
     /** @return array<string, array<string, mixed>> */
     private function comparison(int $matched, int $total, string $experience, string $education): array
     {

@@ -17,7 +17,7 @@ class RecruitmentInterviewEvaluationRevision extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['pros', 'cons', 'notes', 'recommendation', 'reason'];
+    protected $hidden = ['pros', 'cons', 'notes', 'recommendation', 'indicator_answers', 'reason'];
 
     public function evaluation(): BelongsTo
     {
@@ -38,6 +38,7 @@ class RecruitmentInterviewEvaluationRevision extends Model
     protected function casts(): array
     {
         return [
+            'indicator_answers' => 'array',
             'changed_at' => 'datetime',
             'version' => 'integer',
         ];

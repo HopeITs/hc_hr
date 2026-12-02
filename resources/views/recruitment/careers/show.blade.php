@@ -1,14 +1,18 @@
 @extends('layouts.public-recruitment')
 
 @section('title', $job_post['title'][$locale] ?: __('careers.title'))
-@section('meta_description', $job_post['body'][$locale] ?: __('careers.meta_description'))
+@section('meta_description', __('careers.meta_description'))
 @section('robots', $link_mode === 'public_open' ? 'index, follow' : 'noindex, nofollow')
 
 @section('content')
 @php
     $direction = $locale === 'ar' ? 'rtl' : 'ltr';
-    $title = $job_post['title'][$locale] ?: $job_post['title']['en'];
-    $body = $job_post['body'][$locale] ?: $job_post['body']['en'];
+    // The ad is "We Are Hiring", the city and the job title, nothing else
+    // (hiring meeting, stage 2). The Arabic title is the stored Arabic
+    // heading without its fixed prefix.
+    $arabicTitle = trim(preg_replace('/^مطلوب\s+متطوع\s+[—-]\s*/u', '', (string) $job_post['title']['ar']) ?? '');
+    $jobTitle = ($locale === 'ar' && $arabicTitle !== '') ? $arabicTitle : $job_post['job_title'];
+    $cityName = $context['city_name'][$locale] ?? $context['city_name']['en'] ?? $job_post['city'];
     $sections = collect($form['sections'])->keyBy('key');
     $fieldsBySection = collect($form['fields'])->groupBy('section');
     $stepCount = $fieldsBySection->count();
@@ -38,8 +42,17 @@
         <div class="border-t-[7px] border-primary px-6 py-6 sm:px-9 sm:py-8">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <p class="text-small font-semibold uppercase tracking-wide text-primary">{{ __('careers.vacancy_announcement') }}</p>
-                    <h1 class="mt-2 text-title font-bold leading-tight text-neutral-900">{{ $title }}</h1>
+                    <p class="text-small font-semibold uppercase tracking-wide text-primary" data-careers-heading>{{ __('careers.we_are_hiring') }}</p>
+                    <h1 class="mt-2 text-title font-bold leading-tight text-neutral-900" data-careers-job-title><bdi>{{ $jobTitle }}</bdi></h1>
+                    @if ($cityName)
+                        <p class="mt-3 flex items-center gap-2 text-body font-semibold text-neutral-600" data-careers-city>
+                            <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" />
+                                <circle cx="12" cy="9.5" r="2.5" />
+                            </svg>
+                            <bdi>{{ $cityName }}</bdi>
+                        </p>
+                    @endif
                 </div>
                 @if ($link_mode === 'invitation_only')
                     <span class="rounded-full border border-primary bg-card px-3 py-1 text-small font-semibold text-primary">{{ __('careers.invitation_only') }}</span>
@@ -47,41 +60,8 @@
                     <span class="rounded-full border border-primary bg-card px-3 py-1 text-small font-semibold text-primary">{{ __('careers.internal.badge') }}</span>
                 @endif
             </div>
-
-            <div class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-body text-neutral-600">
-                @if ($job_post['city']) <p><strong>{{ __('careers.city') }}:</strong> {{ $context['city_name'][$locale] }}</p> @endif
-                @if ($job_post['program']) <p><strong>{{ __('careers.program') }}:</strong> {{ $context['program_name'][$locale] }}</p> @endif
-                @if ($context['weekly_hours']) <p><strong>{{ __('careers.working_hours') }}:</strong> {{ $context['weekly_hours'] }} {{ __('careers.weekly') }}</p> @endif
-                @if ($contractType = $context['contract_type'][$locale])
-                    <p><strong>{{ __('careers.contract_type') }}:</strong> {{ $contractType }}</p>
-                @endif
-                @foreach (['period_start', 'period_end', 'duration_days'] as $key)
-                    @if ($context[$key]) <p><strong>{{ __('careers.'.$key) }}:</strong> {{ $context[$key] }}</p> @endif
-                @endforeach
-                <p><strong>{{ __('careers.deadline') }}:</strong> {{ $context['deadline'] ?? __('recruitment-campaign.no_end_date') }}</p>
-                @if ($age_range['minimum'] !== null && $age_range['maximum'] !== null)
-                    <p><strong>{{ __('careers.age_requirement') }}:</strong> {{ __('careers.age_requirement_value', ['minimum' => $age_range['minimum'], 'maximum' => $age_range['maximum']]) }}</p>
-                @endif
-            </div>
-
-            @if ($body)
-                <div class="mt-6 whitespace-pre-line border-t border-neutral-200 pt-5 text-body leading-7 text-neutral-700">{{ $body }}</div>
-            @endif
         </div>
     </section>
-
-    @if (($context['responsibilities'][$locale] ?? $context['responsibilities']['en'] ?? '') || ($context['qualifications'][$locale] ?? $context['qualifications']['en'] ?? ''))
-        <section class="mt-4 rounded-[16px] border border-neutral-200 bg-card px-6 py-6 shadow-e1 sm:px-9">
-            @if ($responsibilities = ($context['responsibilities'][$locale] ?? $context['responsibilities']['en'] ?? ''))
-                <h2 class="font-bold text-neutral-900">{{ __('careers.responsibilities') }}</h2>
-                <p class="mt-2 whitespace-pre-line text-body leading-7 text-neutral-700">{{ $responsibilities }}</p>
-            @endif
-            @if ($qualifications = ($context['qualifications'][$locale] ?? $context['qualifications']['en'] ?? ''))
-                <h2 class="mt-5 font-bold text-neutral-900">{{ __('careers.qualifications') }}</h2>
-                <p class="mt-2 whitespace-pre-line text-body leading-7 text-neutral-700">{{ $qualifications }}</p>
-            @endif
-        </section>
-    @endif
 
     @if ($internal)
         <x-recruitment.internal-applicant-card :internal="$internal" />

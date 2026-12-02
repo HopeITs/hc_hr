@@ -6,12 +6,14 @@ use App\Enums\HiringCampaignStatus;
 use App\Enums\RecruitmentApplicationStatus;
 use App\Enums\RecruitmentCvAvailability;
 use App\Enums\RecruitmentEvaluationRecommendation;
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationFlag;
 use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentTag;
 use App\Services\HiringCampaignStateMachine;
+use App\Services\Recruitment\Cv\MatchScore;
 use App\Services\RecruitmentApplicationFilters;
 use App\Services\RecruitmentInterviewSchedulingService;
 use App\Services\RecruitmentMatchingIndicators;
@@ -27,6 +29,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Reactive;
 use RamonRietdijk\LivewireTables\Actions\Action;
 use RamonRietdijk\LivewireTables\Columns\Column;
+use RamonRietdijk\LivewireTables\Enums\Direction;
 use RamonRietdijk\LivewireTables\Filters\DateFilter;
 use RamonRietdijk\LivewireTables\Filters\SelectFilter;
 use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
@@ -44,6 +47,10 @@ use RamonRietdijk\LivewireTables\Livewire\LivewireTable;
  * The indicator column is a summary for the reviewer, computed for the rows
  * on the page only. It is not sortable or filterable on purpose: a list
  * ranked by it would be a decision made by the tool.
+ *
+ * The AI match column is the one exception: HR asked for the list ranked
+ * strongest first (2026-12-01), so its score may sort and its suggestion may
+ * filter. It moves nothing: the suggestion is information for the reviewer.
  */
 class ApplicationTable extends LivewireTable
 {
@@ -52,6 +59,9 @@ class ApplicationTable extends LivewireTable
     public const BULK_REJECT = 'bulk_reject';
 
     public const BULK_REVIEW_ACCESS = 'bulk_review_access';
+
+    /** Sort code of the AI match column. */
+    public const SORT_AI = 'ai_score';
 
     /** Opening of the page's one neutral pill; callers close the class attribute. */
     private const PILL = '<span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control bg-neutral-100 px-2 py-0.5 text-caption font-semibold text-secondary-dark';
@@ -81,6 +91,15 @@ class ApplicationTable extends LivewireTable
 
     /** @var array<int, \App\Support\Recruitment\MatchingIndicatorSet> for the current page */
     protected array $indicatorSets = [];
+
+    /**
+     * The AI's score and suggestion. The suggestion is told apart by shape
+     * and words, never colour: solid ink to shortlist, an ink outline for a
+     * second look, a dashed outline to reject. The summary is a tooltip for
+     * the mouse and the same text for a screen reader.
+     */
+    /** Not a Livewire property: worked out once per render. */
+    private ?bool $mayReadCvs = null;
 
     public function boot(): void
     {
@@ -200,7 +219,7 @@ class ApplicationTable extends LivewireTable
         $query = RecruitmentApplication::query()
             ->profileVisibleTo(auth()->user())
             ->addSelect(['has_previous_application' => $filters->earlierApplication(RecruitmentApplication::query())])
-            ->with(['applicant', 'campaign.vacancy.position', 'cvFiles', 'endorsements', 'tags', 'flags'])
+            ->with(['applicant', 'campaign.vacancy.position', 'cvFiles', 'endorsements', 'tags', 'flags', 'aiScreening'])
             ->when(
                 $this->canViewEvaluationDashboard(),
                 fn (Builder $applications): Builder => $applications->with([
@@ -325,17 +344,44 @@ class ApplicationTable extends LivewireTable
                     : '<span class="text-secondary-light">—</span>')
                 ->asHtml(),
 
-            // M4: the stored match score, so the list sorts on it across pages.
+            // M4: the stored match score, the one that ranks (60% AI + 40% rules
+            // when the CV was screened, rules alone otherwise), so the list sorts
+            // on it across pages. The basis is said in words, not shown by colour.
             Column::make(__('recruitment-applicant.match.column'), 'match_score')
                 ->sortable()
-                ->displayUsing(fn ($value): string => $value === null
-                    ? '<span class="text-ink-3" title="'.e(__('recruitment-applicant.match.unscored')).'">—</span><span class="sr-only">'.e(__('recruitment-applicant.match.unscored')).'</span>'
-                    : '<span class="num font-semibold text-ink">'.e((string) $value).'</span><span class="text-caption text-ink-3">/100</span>')
+                ->displayUsing(function ($value, Model $application): string {
+                    if ($value === null) {
+                        return '<span class="text-ink-3" title="'.e(__('recruitment-applicant.match.unscored')).'">—</span><span class="sr-only">'.e(__('recruitment-applicant.match.unscored')).'</span>';
+                    }
+
+                    $basis = __(str_ends_with((string) $application->getAttribute('match_score_version'), MatchScore::AI_SUFFIX)
+                        ? 'recruitment-applicant.match.basis_blend'
+                        : 'recruitment-applicant.match.basis_rules');
+
+                    return '<span title="'.e($basis).'"><span class="num font-semibold text-ink">'.e((string) $value).'</span><span class="text-caption text-ink-3">/100</span></span>'
+                        .'<span class="sr-only"> ('.e($basis).')</span>';
+                })
                 ->asHtml(),
 
             Column::make(__('recruitment-applicant.status'), 'status')
                 ->sortable()
                 ->displayUsing(fn ($value): string => $this->statusPill((string) $value))
+                ->asHtml(),
+
+            // Unscreened rows sort last in both directions: "no score" is not a low score.
+            Column::make(__('recruitment-applicant.ai_screening.column'), fn (RecruitmentApplication $application): string => $this->aiCell($application), self::SORT_AI)
+                ->sortable(function (Builder $builder, Direction $direction): void {
+                    $score = RecruitmentAiScreening::query()
+                        ->select('score')
+                        ->whereColumn('application_id', $builder->qualifyColumn('id'))
+                        ->where('status', RecruitmentAiScreening::COMPLETED)
+                        ->limit(1);
+
+                    $builder
+                        ->orderByRaw('('.$score->toSql().') is null', $score->getBindings())
+                        ->orderByRaw('('.$score->toSql().') '.($direction === Direction::Descending ? 'desc' : 'asc'), $score->getBindings())
+                        ->orderByDesc($builder->qualifyColumn('id'));
+                })
                 ->asHtml(),
 
             Column::make(__('recruitment-applicant.endorsement.column'), function (RecruitmentApplication $application): string {
@@ -465,6 +511,9 @@ class ApplicationTable extends LivewireTable
             SelectFilter::make(__('recruitment-applicant.match.column'), fn (Builder $query, $value) => $filters->matchScore($query, $value), 'match')
                 ->options($filters->matchScoreOptions()),
 
+            SelectFilter::make(__('recruitment-applicant.ai_screening.filter'), fn (Builder $query, $value) => $filters->aiSuggestion($query, $value), 'ai_suggestion')
+                ->options($filters->aiSuggestionOptions()),
+
             SelectFilter::make(__('recruitment-applicant.previous_applicant'), fn (Builder $query, $value) => $filters->previousApplicant($query, $value), 'previous')
                 ->options($filters->previousOptions()),
 
@@ -513,6 +562,40 @@ class ApplicationTable extends LivewireTable
         return '<span title="'.e($lines->implode("\n")).'" class="inline-flex cursor-help flex-col whitespace-nowrap text-small font-semibold text-secondary-dark">'
             .e($summary).$meter.'</span>'
             .($lines->isEmpty() ? '' : '<span class="sr-only"> ('.e($lines->implode(__('recruitment-applicant.list_separator'))).')</span>');
+    }
+
+    private function aiCell(RecruitmentApplication $application): string
+    {
+        $screening = $application->aiScreening;
+
+        if ($screening === null || ! $screening->isCompleted() || $screening->score === null) {
+            return '<span class="whitespace-nowrap text-small text-ink-3">'.e(__('recruitment-applicant.ai_screening.not_screened')).'</span>';
+        }
+
+        $score = max(0, min(100, (int) $screening->score));
+        // The summary is written from the CV, so it follows the CV's own grant
+        // (the profile asks the same); score and suggestion are for every reviewer.
+        $this->mayReadCvs ??= (bool) auth()->user()?->hasActivePermission('recruitment-applicants.download-cv');
+        $summary = $this->mayReadCvs ? trim((string) $screening->summary) : '';
+
+        [$shape, $glyph] = match ($screening->suggestion) {
+            RecruitmentAiScreening::SUGGEST_SHORTLIST => ['border border-ink bg-ink text-on-ink', '✓'],
+            RecruitmentAiScreening::SUGGEST_REJECT => ['border border-dashed border-ink-3 text-ink-2', '✕'],
+            default => ['border border-ink text-ink', '?'],
+        };
+
+        $pill = in_array($screening->suggestion, RecruitmentAiScreening::SUGGESTIONS, true)
+            ? '<span class="mt-1 inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-control px-2 py-0.5 text-caption font-semibold '.$shape.'">'
+                .'<span aria-hidden="true">'.$glyph.'</span>'
+                .e(__('recruitment-applicant.ai_screening.suggestions.'.$screening->suggestion)).'</span>'
+            : '';
+
+        return '<span'.($summary === '' ? '' : ' title="'.e($summary).'"').' class="inline-flex min-w-24 flex-col'.($summary === '' ? '' : ' cursor-help').'">'
+            .'<span class="num whitespace-nowrap text-small font-semibold text-ink"><span class="sr-only">'.e(__('recruitment-applicant.ai_screening.score_label')).': </span>'
+            .e(__('recruitment-applicant.ai_screening.score', ['score' => $score])).'</span>'
+            .'<span aria-hidden="true" class="mt-1 block h-1 w-16 overflow-hidden rounded-full bg-surface"><span class="block h-1 rounded-full bg-ink" style="width: '.$score.'%"></span></span>'
+            .$pill.'</span>'
+            .($summary === '' ? '' : '<span class="sr-only"> ('.e($summary).')</span>');
     }
 
     /** Monogram + name: the row's anchor, so the eye finds the person before the data. */

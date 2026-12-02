@@ -66,13 +66,13 @@ class RecruitmentChangeClassifierTest extends TestCase
         $this->assertNull($this->classifier->restartsFrom(Classifier::DESCRIPTIVE));
     }
 
-    public function test_changing_the_money_sends_it_back_to_finance(): void
+    public function test_changing_the_money_sends_it_back_to_governorate_hr(): void
     {
         $one = $this->version(1, ['salary_amount' => 500]);
         $two = $this->version(2, ['salary_amount' => 900]);
 
         $this->assertSame(Classifier::FINANCIAL, $this->classifier->classify($one, $two));
-        $this->assertSame(WorkflowStepKey::FinanceApproval, $this->classifier->restartsFrom(Classifier::FINANCIAL));
+        $this->assertSame(WorkflowStepKey::GovernorateHrApproval, $this->classifier->restartsFrom(Classifier::FINANCIAL));
     }
 
     public function test_moving_the_position_starts_the_workflow_over(): void

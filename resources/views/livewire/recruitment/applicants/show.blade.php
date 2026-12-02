@@ -303,26 +303,30 @@
                                         @if ($statusApplicationId === $application->id)
                                             <dialog wire:key="decision-panel-{{ $application->id }}" wire:ignore.self x-data x-init="$el.showModal()"
                                                 x-on:cancel.prevent="$wire.cancelStatusChange()" aria-labelledby="decision-panel-{{ $application->id }}"
-                                                class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl rounded-surface border border-line bg-card p-5 text-ink shadow-e1 backdrop:bg-black/50">
-                                                <h4 id="decision-panel-{{ $application->id }}" tabindex="-1" class="scroll-mt-24 font-semibold text-neutral-900">
-                                                    {{ __('recruitment-applicant.decisions.titles.'.$statusTarget) }}
-                                                    <span class="font-normal text-secondary-medium">
-                                                        &middot; {{ __('recruitment-applicant.statuses.'.$statusFrom) }} <x-recruitment.transition-arrow /> {{ __('recruitment-applicant.statuses.'.$statusTarget) }}
-                                                    </span>
-                                                </h4>
+                                                class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-surface border border-line bg-card p-5 text-ink shadow-e3 backdrop:bg-backdrop backdrop:backdrop-blur-[2px] sm:p-6">
+                                                <header class="space-y-1">
+                                                    <h4 id="decision-panel-{{ $application->id }}" class="text-xl font-semibold leading-tight text-ink">
+                                                        {{ __('recruitment-applicant.decisions.titles.'.$statusTarget) }}
+                                                    </h4>
+                                                    <p class="flex flex-wrap items-center gap-2 text-small text-ink-2">
+                                                        <span>{{ __('recruitment-applicant.statuses.'.$statusFrom) }}</span>
+                                                        <x-recruitment.transition-arrow />
+                                                        <x-tag variant="soft">{{ __('recruitment-applicant.statuses.'.$statusTarget) }}</x-tag>
+                                                    </p>
+                                                </header>
                                                 <x-forms.input-error field="statusTarget" :input-id="'decision-'.$application->id" />
                                                 @if (in_array($statusTarget, [ApplicationStatus::Shortlisted, ApplicationStatus::Selected], true)
                                                     && ($cvScans->isEmpty() || $cvScans->contains(fn ($scan) => $scan !== \App\Enums\RecruitmentFileScanStatus::Clean)))
                                                     <p role="status" class="mt-3 rounded-control bg-soft p-3 text-small text-ink">{{ __('recruitment-applicant.decisions.cv_warning') }}</p>
                                                 @endif
 
-                                                <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                                                <div class="mt-5 grid gap-4 sm:grid-cols-2">
                                                     @if ($statusTarget === ApplicationStatus::Rejected)
                                                         <div>
                                                             <x-forms.input-label for="statusReasonCode" required>{{ __('recruitment-applicant.decisions.reason_code') }}</x-forms.input-label>
                                                             <select id="statusReasonCode" wire:model.live="statusReasonCode" aria-required="true"
                                                                 @error('statusReasonCode') aria-invalid="true" aria-describedby="statusReasonCode-error" @enderror
-                                                                class="mt-1 min-h-11 w-full rounded-control border-neutral-300 bg-card shadow-e1 sm:min-h-10">
+                                                                class="mt-1 hc-field">
                                                                 <option value="">—</option>
                                                                 @foreach ($rejectionReasons as $code)
                                                                     <option value="{{ $code }}">{{ __('recruitment-applicant.decisions.rejection_reasons.'.$code) }}</option>
@@ -333,9 +337,9 @@
                                                     @endif
                                                     <div class="sm:col-span-2">
                                                         <x-forms.input-label for="statusReason" required>{{ __('recruitment-applicant.decisions.internal_note') }}</x-forms.input-label>
-                                                        <textarea id="statusReason" wire:model="statusReason" rows="3" aria-required="true"
+                                                        <textarea id="statusReason" wire:model="statusReason" rows="3" autofocus aria-required="true"
                                                             aria-describedby="statusReason-hint @error('statusReason') statusReason-error @enderror" @error('statusReason') aria-invalid="true" @enderror
-                                                            class="mt-1 w-full rounded-control border-neutral-300 bg-card shadow-e1"></textarea>
+                                                            class="mt-1 hc-field"></textarea>
                                                         <p id="statusReason-hint" class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.decisions.internal_note_hint') }}</p>
                                                         <x-forms.input-error field="statusReason" input-id="statusReason" />
                                                     </div>
@@ -355,11 +359,11 @@
                                                         </div>
                                                     @endif
                                                 </div>
-                                                <div class="mt-4 flex flex-wrap gap-2">
+                                                <div class="mt-5 flex flex-wrap justify-end gap-2 border-t border-line-soft pt-4">
                                                     <x-button type="button" wire:click="changeStatus" wire:target="changeStatus">
                                                         {{ __('recruitment-applicant.decisions.confirm.'.$statusTarget) }}
                                                     </x-button>
-                                                    <x-button variant="quiet" wire:click="cancelStatusChange">
+                                                    <x-button type="button" variant="outline" wire:click="cancelStatusChange">
                                                         {{ __('recruitment-applicant.cancel') }}
                                                     </x-button>
                                                 </div>
@@ -478,6 +482,11 @@
                                             'set' => $indicatorSets[$application->id],
                                             'snapshot' => $application->indicatorSnapshot,
                                         ])
+                                    @endif
+
+                                    {{-- AI screening: written from the CV, so only for those who may open one of them. --}}
+                                    @if ($application->aiScreening && $application->files->where('file_type', \App\Models\RecruitmentApplicantFile::TYPE_CV)->contains(fn ($cvFile) => Gate::allows('download', $cvFile)))
+                                        @include('livewire.recruitment.applicants.partials.ai-screening', ['screening' => $application->aiScreening])
                                     @endif
 
                                     {{-- Automatic CV reading: only for a cleared CV this user may download. --}}

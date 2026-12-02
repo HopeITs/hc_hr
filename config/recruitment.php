@@ -89,27 +89,28 @@ return [
     | Permissions that belong to a person, never to a role
     |--------------------------------------------------------------------------
     |
-    | The fallback finance grant and the top-level grant answer "is this
-    | specific human the one?", so attaching either to a role would be a
-    | security hole rather than a convenience. When position data is present,
-    | the active Senior Financial Manager is the source of truth for finance.
-    |
-    | The fallback grant is resolved from direct grants only
+    | The top-level grant answers "is this specific human the one?", so
+    | attaching it to a role would be a security hole rather than a
+    | convenience. It is resolved from direct grants only
     | (model_has_permissions), so a role that somehow carries it still grants
     | nobody anything. Access Management is where it is handed out.
     |
+    | The financial approval step was retired on 2026-12-06, and with it the
+    | finance approver's grant and position title.
+    |
     */
 
-    'finance_approver_position_title' => 'Senior Financial Manager',
+    /*
+    | The finance department, by its `departments.code`. Finance is no longer
+    | a step in the workflow; it is consulted on the request instead (the
+    | `finance_consulted` field), and this is how that department is found.
+    */
+    'finance_department_code' => 'Fin',
 
     'user_level_permissions' => [
-        // The organization's single financial approver — today the holder of
-        // the Senior Financial Manager position.
-        'finance_approver' => 'recruitment-requests.approve-finance',
-
         // The top of the org chart: people with no manager above them, whose
-        // requests therefore skip the manager approval step. Finance and HR
-        // approval still apply to them.
+        // requests therefore skip the manager approval step. Governorate HR's
+        // approval still applies to them.
         'top_level_requester' => 'recruitment-requests.submit-without-manager',
     ],
 
@@ -376,7 +377,46 @@ return [
     | below) is read from it afterwards. Only the extracted facts are stored,
     | never the CV's text.
     |
+    | The one exception to "nothing leaves the server" is AI screening below,
+    | and only when it is switched on.
+    |
     */
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI screening (decided 2026-12-01)
+    |--------------------------------------------------------------------------
+    |
+    | After the reading above, the CV's text is sent to Gemini (the key in
+    | config/assistant.php) with the vacancy's requirements, and comes back
+    | as a 0–100 match score, a short summary and a suggested decision:
+    | shortlist, review or reject.
+    |
+    | Before it is sent the text goes through CvRedactor: the applicant's
+    | name, phone, email, links, address and ID/birth lines are removed. Only
+    | education, experience and skills travel.
+    |
+    | The AI never decides. HR accepts suggestions in one go from the
+    | applicants list, and each becomes an ordinary recorded decision under
+    | that HR user's name. Off by default: with it off, or with no Gemini
+    | key, nothing is sent anywhere.
+    |
+    */
+
+    'ai_screening' => [
+        'enabled' => env('RECRUITMENT_AI_SCREENING', false),
+        // Characters of redacted CV text sent to the model.
+        'max_chars' => 12000,
+        'timeout' => 45,
+        'temperature' => 0.1,
+        // Bump when the prompt changes, so old results can be told apart.
+        'prompt_version' => 'v1',
+        // The model proposes a decision; these keep it consistent with its score.
+        'thresholds' => [
+            'shortlist' => 75,
+            'reject' => 40,
+        ],
+    ],
 
     'cv_analysis' => [
         'enabled' => env('RECRUITMENT_CV_ANALYSIS', true),
@@ -457,16 +497,28 @@ return [
     | Bump `score_version` whenever the weights or the formula change, so a
     | stored score can be told apart from one computed under other rules.
     |
+    | Decided 2026-12-02, after AI screening landed: 15 keywords, and the
+    | score that ranks blends the AI screening's score (60) with the rules
+    | score above (40). Without a completed AI screening (off, failed,
+    | skipped) the rules score counts alone, so an AI outage never archives
+    | anyone; such a score is stored as version `2`, a blended one as `2+ai`.
+    |
     */
 
     'cv' => [
-        'max_keywords' => 10,
+        'max_keywords' => 15,
         'keyword_max_length' => 60,
-        'score_version' => '1',
+        'score_version' => '2',
+        // The rules score: how the CV reading's facets weigh inside it.
         'score_weights' => [
             'keywords' => 70,
             'experience' => 15,
             'education' => 15,
+        ],
+        // The score that ranks: AI screening score and rules score.
+        'score_blend' => [
+            'ai' => 60,
+            'rules' => 40,
         ],
         // Counts every application already on the shortlist or past it,
         // whoever put it there: the shortlist holds at most this many.

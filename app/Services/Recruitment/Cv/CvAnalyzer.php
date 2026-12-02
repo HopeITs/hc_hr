@@ -389,7 +389,7 @@ class CvAnalyzer
             ->filter(fn (string $part): bool => mb_strlen($part) >= 2 && mb_strlen($part) <= 120)
             ->unique()
             // M4: a request saved before the limit may hold more; the first N count.
-            ->take(max(1, (int) config('recruitment.cv.max_keywords', 10)))
+            ->take(max(1, (int) config('recruitment.cv.max_keywords', 15)))
             ->values()
             ->all();
     }

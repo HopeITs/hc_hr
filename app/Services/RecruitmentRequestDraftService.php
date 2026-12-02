@@ -286,7 +286,7 @@ class RecruitmentRequestDraftService
     /** M4: how many keywords a vacancy may name (`recruitment.cv.max_keywords`). */
     public function maxKeywords(): int
     {
-        return max(1, (int) config('recruitment.cv.max_keywords', 10));
+        return max(1, (int) config('recruitment.cv.max_keywords', 15));
     }
 
     /**

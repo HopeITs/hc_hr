@@ -35,7 +35,7 @@ class RecruitmentInterviewEvaluation extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['pros', 'cons', 'notes', 'recommendation', 'withdrawal_reason'];
+    protected $hidden = ['pros', 'cons', 'notes', 'recommendation', 'indicator_answers', 'withdrawal_reason'];
 
     public function interview(): BelongsTo
     {
@@ -109,6 +109,7 @@ class RecruitmentInterviewEvaluation extends Model
     protected function casts(): array
     {
         return [
+            'indicator_answers' => 'array',
             'submitted_at' => 'datetime',
             'withdrawn_at' => 'datetime',
             'version' => 'integer',

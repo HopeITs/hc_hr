@@ -36,7 +36,7 @@ class RecruitmentWorkflowSeeder extends Seeder
                 $version = $definition->versions()->create([
                     'version_no' => 1,
                     'rules_json' => [
-                        'normal_path' => ['manager', 'finance', 'governorate_hr'],
+                        'normal_path' => ['manager', 'governorate_hr'],
                         'direct_hr_path' => ['hr_syria'],
                     ],
                     'is_active' => true,
@@ -46,14 +46,10 @@ class RecruitmentWorkflowSeeder extends Seeder
                 $normal = ['modes' => [RecruitmentRequestMode::Normal]];
                 $direct = ['modes' => [RecruitmentRequestMode::DirectHr]];
 
-                // D56: closing a vacancy or a position spends nothing — it
-                // saves — so neither waits on the organization's single
-                // financial approver. Those two run on two steps, not three.
-                $financial = $normal + ['except_types' => [
-                    RecruitmentRequestType::ClosePosition,
-                    RecruitmentRequestType::CloseVacancy,
-                ]];
-
+                // The financial approval was retired (2026-12-06): governorate
+                // HR reviews the money now, so every request type runs on the
+                // manager and governorate HR. Databases seeded earlier are
+                // moved to this shape by 2026_12_06_000001.
                 $version->steps()->createMany([
                     [
                         'step_order' => 1,
@@ -64,20 +60,13 @@ class RecruitmentWorkflowSeeder extends Seeder
                     ],
                     [
                         'step_order' => 2,
-                        'step_key' => WorkflowStepKey::FinanceApproval,
-                        'role_key' => 'finance-approver',
-                        'scope_rule' => RecruitmentScopeType::Organization,
-                        'required_condition_json' => $financial,
-                    ],
-                    [
-                        'step_order' => 3,
                         'step_key' => WorkflowStepKey::GovernorateHrApproval,
                         'role_key' => 'governorate-hr',
                         'scope_rule' => RecruitmentScopeType::City,
                         'required_condition_json' => $normal,
                     ],
                     [
-                        'step_order' => 4,
+                        'step_order' => 3,
                         'step_key' => WorkflowStepKey::HrSyriaDirectOpenApproval,
                         'role_key' => 'HR-SYR',
                         'scope_rule' => RecruitmentScopeType::Organization,

@@ -2,6 +2,7 @@
 
 namespace App\Services\Recruitment\Cv;
 
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentCvAnalysis;
 
@@ -23,9 +24,21 @@ use App\Models\RecruitmentCvAnalysis;
  * automatic shortlist leaves such a campaign to HR.
  *
  * No CV, or a CV that could not be read, scores 0.
+ *
+ * That is the rules score. The stored score, the one that ranks, blends it
+ * with the AI screening's score when there is a completed one
+ * (recruitment.cv.score_blend, 60 AI / 40 rules, decided 2026-12-02):
+ *
+ *     final = round( (ai_w × ai + rules_w × rules) / (ai_w + rules_w) )
+ *
+ * With no completed AI screening the rules score stands alone, so an AI
+ * outage never sends anyone to the archive. The version says which it was:
+ * `{score_version}` alone, or `{score_version}+ai` for a blended score.
  */
 class MatchScore
 {
+    public const AI_SUFFIX = '+ai';
+
     /** The score of one comparison, or null when the request asked for nothing. */
     public function fromComparison(?array $comparison): ?int
     {
@@ -65,15 +78,39 @@ class MatchScore
             ->first();
 
         // No readable CV: nothing in it can match.
-        $score = $analysis === null ? 0 : $this->fromComparison($analysis->comparison_json);
+        $rules = $analysis === null ? 0 : $this->fromComparison($analysis->comparison_json);
+        $version = (string) config('recruitment.cv.score_version', '2');
+
+        // Fresh: the screening may have been written a moment ago.
+        $screening = RecruitmentAiScreening::query()->where('application_id', $application->getKey())->first();
+        $ai = $analysis !== null && $screening?->isCompleted() && $screening->score !== null
+            ? max(0, min(100, (int) $screening->score))
+            : null;
+
+        $score = $rules === null ? null : $this->blend($rules, $ai);
 
         $application->forceFill([
             'match_score' => $score,
-            'match_score_version' => (string) config('recruitment.cv.score_version', '1'),
+            'match_score_version' => $score !== null && $ai !== null ? $version.self::AI_SUFFIX : $version,
             'match_scored_at' => now(),
         ])->save();
 
         return $score;
+    }
+
+    /** The score that ranks: the rules score, blended with the AI's when there is one. */
+    public function blend(int $rules, ?int $ai): int
+    {
+        if ($ai === null) {
+            return $rules;
+        }
+
+        $weights = (array) config('recruitment.cv.score_blend', []);
+        $aiWeight = max(0, (float) ($weights['ai'] ?? 0));
+        $rulesWeight = max(0, (float) ($weights['rules'] ?? 0));
+        $total = $aiWeight + $rulesWeight;
+
+        return $total > 0 ? (int) round(($aiWeight * $ai + $rulesWeight * $rules) / $total) : $rules;
     }
 
     private function keywords(mixed $skills): ?float

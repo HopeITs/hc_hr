@@ -1,4 +1,3 @@
-@php use App\Enums\RecruitmentEvaluationRecommendation as Recommendation; @endphp
 <div>
     @if ($canEvaluate)
         {{--
@@ -41,30 +40,34 @@
                 @if ($own)
                     @include('livewire.recruitment.interviews.partials.evaluation-content', ['evaluation' => $own])
                 @endif
+            @elseif ($own && $own->indicator_answers === null)
+                <p class="mt-4 text-sm text-ink-2">{{ __('recruitment-evaluation-indicators.legacy') }}</p>
+                @include('livewire.recruitment.interviews.partials.evaluation-content', ['evaluation' => $own])
             @else
                 <form wire:submit="save" class="mt-4 space-y-4" x-on:input="dirty = true" x-on:change="dirty = true">
-                    @php $recommendationInvalid = $errors->has('recommendation'); @endphp
-                    <fieldset role="radiogroup" aria-required="true"
-                              @if ($recommendationInvalid) aria-invalid="true" aria-describedby="recommendation-error" @endif>
-                        <legend class="text-body font-medium text-secondary-dark">
-                            {{ __('recruitment-applicant.evaluations.recommendation') }}
-                            <span class="ms-1 text-primary" aria-hidden="true">*</span>
-                            <span class="sr-only">({{ __('general.a11y.required-field') }})</span>
-                        </legend>
-                        {{-- Selection is drawn by CSS from the checked input, so a tap needs no round trip. --}}
-                        <div class="mt-2 flex flex-wrap gap-2">
-                            @foreach (Recommendation::values() as $value)
-                                <label wire:key="recommendation-{{ $value }}" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-secondary-light px-3 text-sm transition hover:bg-secondary-soft/30 sm:min-h-9 has-[:checked]:border-secondary-dark has-[:checked]:bg-selection has-[:checked]:font-semibold has-[:checked]:text-secondary-dark has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
-                                    <input type="radio" wire:model="recommendation" value="{{ $value }}" class="text-primary focus:ring-0">
-                                    {{ __('recruitment-applicant.evaluations.recommendations.'.$value) }}
-                                </label>
-                            @endforeach
-                        </div>
-                        <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.evaluations.advisory') }}</p>
-                        <x-forms.input-error field="recommendation" input-id="recommendation" />
-                    </fieldset>
+                    <x-forms.input-error field="indicatorAnswers" />
+                    @foreach ($indicators as $indicator)
+                        @php $field = 'indicatorAnswers.'.$indicator->key; @endphp
+                        <fieldset wire:key="indicator-{{ $indicator->key }}" class="rounded-control border border-line-soft p-3">
+                            <legend class="px-1 font-medium">{{ $indicator->label() }}</legend>
+                            <div class="flex flex-wrap gap-3">
+                                @foreach (['green', 'red', 'not_observed'] as $mark)
+                                    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border-2 border-line-soft bg-card px-3 py-1.5 transition hover:border-line has-[:checked]:border-ink has-[:checked]:bg-selection has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
+                                        <input type="radio" name="{{ $field }}.mark" wire:model="{{ $field }}.mark" value="{{ $mark }}" class="peer sr-only forced-colors:not-sr-only">
+                                        <span aria-hidden="true" class="size-4 shrink-0 rounded-full border border-ink-3 peer-checked:bg-[radial-gradient(circle,#fff_0_2px,#252629_2.5px)] forced-colors:hidden"></span>
+                                        <x-status :tone="match ($mark) { 'green' => 'done', 'red' => 'attn', default => 'wait' }"
+                                            :label="__('recruitment-evaluation-indicators.'.$mark)" />
+                                    </label>
+                                @endforeach
+                            </div>
+                            <x-forms.input-error :field="$field.'.mark'" />
+                            <x-forms.input-label :for="$field.'.note'" :value="__('recruitment-evaluation-indicators.note')" />
+                            <x-forms.textarea :id="$field.'.note'" wire:model="{{ $field }}.note" rows="2" maxlength="{{ $maxLength }}" />
+                            <x-forms.input-error :field="$field.'.note'" :input-id="$field.'.note'" />
+                        </fieldset>
+                    @endforeach
 
-                    @foreach (['pros', 'cons', 'notes'] as $field)
+                    @php $field = 'notes'; @endphp
                         {{-- The count appears only near the limit, where it helps. Not a live region: it would speak every keystroke. maxlength stops the overrun. --}}
                         <div wire:key="evaluation-field-{{ $field }}" x-data="{ length: {{ mb_strlen($this->{$field}) }} }" x-on:input="length = $event.target.value.length"
                              x-on:recruitment-evaluation-reloaded.window="$nextTick(() => length = $el.querySelector('textarea').value.length)">
@@ -74,8 +77,6 @@
                                x-text="@js(__('recruitment-applicant.evaluations.length', ['count' => '__count__', 'max' => $maxLength])).replace('__count__', length)"></p>
                             <x-forms.input-error :field="$field" :input-id="'evaluation-'.$field" />
                         </div>
-                    @endforeach
-
                     <div class="flex justify-end">
                         <x-button type="submit" wire:target="save">
                             {{ $own ? __('recruitment-applicant.evaluations.update') : __('recruitment-applicant.evaluations.submit') }}

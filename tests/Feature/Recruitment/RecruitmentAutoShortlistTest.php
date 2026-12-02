@@ -10,6 +10,7 @@ use App\Jobs\SendRecruitmentRejectionNotice;
 use App\Livewire\Recruitment\Applicants\Show;
 use App\Models\City;
 use App\Models\HiringCampaign;
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
@@ -108,6 +109,27 @@ class RecruitmentAutoShortlistTest extends TestCase
         $summary = $this->campaign->fresh()->auto_shortlist_summary_json;
         $this->assertSame([3, 2], [$summary['shortlisted'], $summary['archived']]);
         $this->assertNotNull($this->campaign->fresh()->auto_shortlist_ran_at);
+    }
+
+    public function test_the_ai_score_weighs_sixty_percent_and_a_cv_without_one_keeps_its_rules_score(): void
+    {
+        config(['recruitment.cv.shortlist_limit' => 2, 'recruitment.cv.score_blend' => ['ai' => 60, 'rules' => 40]]);
+        // Rules alone would keep the first two; the AI disagrees on the second.
+        [$strong, $padded, $plain, $failed] = $this->scored([90, 80, 50, 70]);
+        $this->aiScore($strong, 80);   // 0.6 × 80 + 0.4 × 90 = 84
+        $this->aiScore($padded, 20);   // 0.6 × 20 + 0.4 × 80 = 44
+        $this->aiScore($plain, 90);    // 0.6 × 90 + 0.4 × 50 = 74
+        RecruitmentAiScreening::query()->create(['application_id' => $failed->id, 'status' => RecruitmentAiScreening::FAILED]); // 70, rules alone
+
+        $this->close();
+
+        $this->assertSame(
+            [Status::Shortlisted, Status::Archived, Status::Shortlisted, Status::Archived],
+            [$strong->fresh()->status, $padded->fresh()->status, $plain->fresh()->status, $failed->fresh()->status],
+        );
+        $this->assertSame([84, '2+ai'], [$strong->fresh()->match_score, $strong->fresh()->match_score_version]);
+        $this->assertSame([70, '2'], [$failed->fresh()->match_score, $failed->fresh()->match_score_version]);
+        $this->assertSame('84/100 · 1/4', RecruitmentApplicationDecision::query()->where('application_id', $strong->id)->sole()->reason_text);
     }
 
     public function test_applications_already_on_the_shortlist_take_seats(): void
@@ -424,6 +446,17 @@ class RecruitmentAutoShortlistTest extends TestCase
 
             return $application;
         }, $scores, array_keys($scores));
+    }
+
+    private function aiScore(RecruitmentApplication $application, int $score): void
+    {
+        RecruitmentAiScreening::query()->create([
+            'application_id' => $application->id,
+            'status' => RecruitmentAiScreening::COMPLETED,
+            'score' => $score,
+            'suggestion' => RecruitmentAiScreening::SUGGEST_REVIEW,
+            'screened_at' => now(),
+        ]);
     }
 
     private function cvFile(RecruitmentApplication $application, string $scanStatus): RecruitmentApplicantFile

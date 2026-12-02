@@ -25,7 +25,6 @@ use App\Models\RecruitmentWorkflowDefinition;
 use App\Models\RecruitmentWorkflowDefinitionVersion;
 use App\Models\RecruitmentWorkflowInstance;
 use App\Models\User;
-use App\Notifications\MissingRecruitmentApprover;
 use App\Policies\RecruitmentWorkflowInstanceStepPolicy;
 use App\Services\RecruitmentApproverEligibility;
 use App\Services\RecruitmentPendingApprovalQuery;
@@ -34,7 +33,6 @@ use App\Services\RecruitmentWorkflowInstanceService;
 use Database\Seeders\RecruitmentWorkflowSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Concerns\CreatesHrFixtures;
@@ -54,10 +52,10 @@ class RecruitmentWorkflowInstanceTest extends TestCase
 
         $this->assertSame(6, RecruitmentWorkflowDefinition::query()->count());
         $this->assertSame(6, RecruitmentWorkflowDefinitionVersion::query()->count());
-        $this->assertDatabaseCount('recruitment_workflow_steps', 24);
+        $this->assertDatabaseCount('recruitment_workflow_steps', 18);
     }
 
-    public function test_normal_request_creates_the_frozen_three_step_workflow_and_only_current_step_is_pending(): void
+    public function test_normal_request_creates_the_frozen_two_step_workflow_and_only_current_step_is_pending(): void
     {
         $fixtures = $this->normalWorkflowFixtures();
 
@@ -68,48 +66,47 @@ class RecruitmentWorkflowInstanceTest extends TestCase
 
         $this->assertNotNull($instance);
         $this->assertSame(1, $instance->current_step_order);
-        $this->assertCount(3, $instance->steps);
+        $this->assertCount(2, $instance->steps);
         $this->assertSame(
-            [$fixtures['manager']->id, $fixtures['finance']->id, $fixtures['hr']->id],
+            [$fixtures['manager']->id, $fixtures['hr']->id],
             $instance->steps->sortBy(fn ($step) => $step->workflowStep->step_order)
                 ->pluck('assigned_user_id')
                 ->all(),
         );
         $this->assertSame(RecruitmentRequestStatus::UnderReview, (int) $fixtures['request']->fresh()->status);
         $this->assertTrue(app(RecruitmentScopeResolver::class)
-            ->canAccessRequest($fixtures['finance'], $fixtures['request']));
+            ->canAccessRequest($fixtures['hr'], $fixtures['request']));
 
         $managerPending = app(RecruitmentPendingApprovalQuery::class)
             ->forUser($fixtures['manager'])
             ->get();
-        $financePending = app(RecruitmentPendingApprovalQuery::class)
-            ->forUser($fixtures['finance'])
+        $hrPending = app(RecruitmentPendingApprovalQuery::class)
+            ->forUser($fixtures['hr'])
             ->get();
 
         $this->assertCount(1, $managerPending);
         $this->assertSame(WorkflowStepKey::ManagerApproval, (int) $managerPending->first()->workflowStep->step_key);
-        $this->assertCount(0, $financePending, 'A future step must not appear as pending yet.');
+        $this->assertCount(0, $hrPending, 'A future step must not appear as pending yet.');
 
-        $financeStep = $instance->steps
-            ->first(fn ($step) => (int) $step->workflowStep->step_key === WorkflowStepKey::FinanceApproval);
+        $hrStep = $instance->steps
+            ->first(fn ($step) => (int) $step->workflowStep->step_key === WorkflowStepKey::GovernorateHrApproval);
         $policy = app(RecruitmentWorkflowInstanceStepPolicy::class);
-        $this->assertFalse($policy->approve($fixtures['finance'], $financeStep));
+        $this->assertFalse($policy->approve($fixtures['hr'], $hrStep));
 
         $instance->update(['current_step_order' => 2]);
-        $financeStep->unsetRelation('workflowInstance');
-        $this->assertTrue($policy->approve($fixtures['finance'], $financeStep));
+        $hrStep->unsetRelation('workflowInstance');
+        $this->assertTrue($policy->approve($fixtures['hr'], $hrStep));
         $this->assertDatabaseHas('recruitment_request_events', [
             'recruitment_request_id' => $fixtures['request']->id,
             'event_type' => RecruitmentEventType::WorkflowStarted,
         ]);
     }
 
-    public function test_program_manager_request_uses_direct_manager_finance_and_governorate_hr_steps(): void
+    public function test_program_manager_request_uses_direct_manager_and_governorate_hr_steps(): void
     {
         $city = $this->makeCity('ALP', '904');
         $requester = $this->makeUser($city, 'manager');
         $manager = $this->makeUser($city, 'manager');
-        $finance = $this->makeUser($city, 'manager');
         $hr = $this->makeUser($city, 'HR-SYR');
         [$department, $managerLevel, $contractType, $program] = $this->positionPrerequisites();
         $programLevel = JobLevel::query()->forceCreate([
@@ -122,7 +119,6 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $requesterPosition = $this->assignPosition(
             $requester, $city, $program, $department, $programLevel, $contractType, $managerPosition, 'program-manager',
         );
-        $finance->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
         $this->makeDefinition($requester);
         [$request, $version] = $this->makeRequest(
             $requester->fresh(), $city, RecruitmentRequestMode::Normal, $requesterPosition,
@@ -131,7 +127,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $instance = app(RecruitmentWorkflowInstanceService::class)->start($request, $version);
 
         $this->assertSame(
-            [$manager->id, $finance->id, $hr->id],
+            [$manager->id, $hr->id],
             $instance->steps()->with('workflowStep')->orderBy('id')->pluck('assigned_user_id')->all(),
         );
         $this->assertSame(RecruitmentRequestStatus::UnderReview, (int) $request->fresh()->status);
@@ -149,10 +145,10 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $this->assertSame(1, RecruitmentWorkflowInstance::query()
             ->where('request_version_id', $fixtures['version']->id)
             ->count());
-        $this->assertSame(3, $first?->steps()->count());
+        $this->assertSame(2, $first?->steps()->count());
     }
 
-    public function test_authorized_top_level_requester_skips_only_manager_and_starts_at_finance(): void
+    public function test_authorized_top_level_requester_skips_only_manager_and_starts_at_governorate_hr(): void
     {
         $fixtures = $this->normalWorkflowFixtures(topLevel: true);
 
@@ -170,7 +166,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $this->assertNotNull($managerStep->acted_at);
         $this->assertStringStartsWith('skip:', (string) $managerStep->decision_reason);
         $this->assertCount(1, app(RecruitmentPendingApprovalQuery::class)
-            ->forUser($fixtures['finance'])
+            ->forUser($fixtures['hr'])
             ->get());
         $this->assertDatabaseHas('recruitment_request_events', [
             'recruitment_request_id' => $fixtures['request']->id,
@@ -178,57 +174,11 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         ]);
     }
 
-    public function test_missing_finance_approver_keeps_the_mandatory_step_unassigned_without_blocked_state(): void
-    {
-        Notification::fake();
-        $fixtures = $this->normalWorkflowFixtures(withFinance: false);
-
-        $instance = app(RecruitmentWorkflowInstanceService::class)->start(
-            $fixtures['request'],
-            $fixtures['version'],
-        );
-
-        $financeStep = $instance?->steps()
-            ->whereHas('workflowStep', fn ($query) => $query->where('step_key', WorkflowStepKey::FinanceApproval))
-            ->firstOrFail();
-
-        $this->assertNull($financeStep->assigned_user_id);
-        $this->assertSame(RecruitmentRequestStatus::UnderReview, (int) $fixtures['request']->fresh()->status);
-        $this->assertSame(\App\Enums\WorkflowInstanceStatus::Running, (int) $instance?->status);
-        Notification::assertSentTo($fixtures['hr'], MissingRecruitmentApprover::class);
-        Notification::assertNotSentTo($fixtures['requester'], MissingRecruitmentApprover::class);
-    }
-
-    public function test_multiple_finance_candidates_are_not_resolved_arbitrarily(): void
-    {
-        $fixtures = $this->normalWorkflowFixtures();
-        $secondFinance = $this->makeUser($fixtures['request']->scopeCity, 'manager');
-        $secondFinance->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
-
-        $instance = app(RecruitmentWorkflowInstanceService::class)->start(
-            $fixtures['request'],
-            $fixtures['version'],
-        );
-        $financeStep = $instance?->steps()
-            ->whereHas('workflowStep', fn ($query) => $query->where('step_key', WorkflowStepKey::FinanceApproval))
-            ->firstOrFail();
-
-        $this->assertNull($financeStep->assigned_user_id);
-        $event = $fixtures['request']->events()
-            ->where('event_type', RecruitmentEventType::WorkflowStarted)
-            ->firstOrFail();
-        $this->assertSame(
-            'multiple_active_holders',
-            $event->meta['approver_resolution'][(string) WorkflowStepKey::FinanceApproval]['reason'],
-        );
-    }
-
     public function test_self_approval_is_escalated_to_the_next_manager(): void
     {
         $city = $this->makeCity('ALP', '903');
         $requester = $this->makeUser($city, 'manager');
         $upperManager = $this->makeUser($city, 'manager');
-        $finance = $this->makeUser($city, 'manager');
         $this->makeUser($city, 'HR-SYR');
         [$department, $level, $contractType, $program] = $this->positionPrerequisites();
 
@@ -238,7 +188,6 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         Contract::query()
             ->where('position_id', $requesterPosition->id)
             ->update(['created_at' => now()->addSecond()]);
-        $finance->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
         $this->makeDefinition($requester);
         [$request, $version] = $this->makeRequest($requester->fresh(), $city, RecruitmentRequestMode::Normal, $requesterPosition);
 
@@ -287,7 +236,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $instance = app(RecruitmentWorkflowInstanceService::class)->start($request, $version);
 
         $this->assertNotNull($instance);
-        $this->assertSame(4, $instance->current_step_order);
+        $this->assertSame(3, $instance->current_step_order);
         $this->assertCount(1, $instance->steps);
         $this->assertSame($hrSyria->id, $instance->steps->first()->assigned_user_id);
         $this->assertSame(WorkflowStepKey::HrSyriaDirectOpenApproval, (int) $instance->steps->first()->workflowStep->step_key);
@@ -327,7 +276,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->assertOk()
             ->assertSee($fixtures['request']->request_number);
 
-        Livewire::actingAs($fixtures['finance'])
+        Livewire::actingAs($fixtures['hr'])
             ->test(PendingApprovalTable::class)
             ->assertOk()
             ->assertDontSee($fixtures['request']->request_number);
@@ -338,11 +287,9 @@ class RecruitmentWorkflowInstanceTest extends TestCase
         $fixtures = $this->normalWorkflowFixtures();
         $eligibility = app(RecruitmentApproverEligibility::class);
 
-        // The requester's manager, the Senior Financial Manager and HR can
-        // all be handed a step; the requester, who manages nobody who can
-        // raise a request, never can.
+        // The requester's manager and HR can both be handed a step; the
+        // requester, who manages nobody who can raise a request, never can.
         $this->assertTrue($eligibility->mayReceiveApprovals($fixtures['manager']));
-        $this->assertTrue($eligibility->mayReceiveApprovals($fixtures['finance']));
         $this->assertTrue($eligibility->mayReceiveApprovals($fixtures['hr']));
         $this->assertFalse($eligibility->mayReceiveApprovals($fixtures['requester']));
 
@@ -374,8 +321,8 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->assertSee(__('recruitment-workflow.summary_waiting'))
             ->assertDontSee('data-pending-empty', false);
 
-        // The finance approver is eligible but nothing has reached him yet.
-        Livewire::actingAs($fixtures['finance'])
+        // Governorate HR is eligible but nothing has reached them yet.
+        Livewire::actingAs($fixtures['hr'])
             ->test(Pending::class)
             ->assertOk()
             ->assertViewHas('waiting', 0)
@@ -407,7 +354,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->assertViewHas('overdue', 1)
             ->assertViewHas('arrivedToday', 1);
 
-        Livewire::actingAs($fixtures['finance'])
+        Livewire::actingAs($fixtures['hr'])
             ->test(Pending::class)
             ->assertViewHas('waiting', 0)
             ->assertViewHas('longest', null)
@@ -425,13 +372,13 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->test(PendingApprovalTable::class)
             ->assertSee(trans_choice('recruitment-workflow.waiting_days', 10, ['count' => 10]));
 
-        // The manager signs two days ago: finance has waited two days, not ten.
+        // The manager signs two days ago: governorate HR has waited two days, not ten.
         $instance->steps()
             ->whereHas('workflowStep', fn ($steps) => $steps->where('step_order', 1))
             ->update(['decision' => 1, 'acted_at' => now()->subDays(2), 'acted_by_user_id' => $fixtures['manager']->id]);
         $instance->forceFill(['current_step_order' => 2])->save();
 
-        Livewire::actingAs($fixtures['finance'])
+        Livewire::actingAs($fixtures['hr'])
             ->test(PendingApprovalTable::class)
             ->assertSee($fixtures['request']->request_number)
             ->assertSee(trans_choice('recruitment-workflow.waiting_days', 2, ['count' => 2]))
@@ -481,20 +428,6 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->assertDontSee(__('recruitment.navigation_pending_approvals'));
     }
 
-    public function test_finance_approval_belongs_to_the_person_not_to_a_role(): void
-    {
-        $fixtures = $this->normalWorkflowFixtures();
-        $city = $this->makeCity('LAT', (string) random_int(900, 989));
-        $colleague = $this->makeUser($city, 'manager');
-
-        // Put the permission on the role the Senior Financial Manager holds:
-        // it still makes nobody else an approver.
-        $colleague->roles()->firstOrFail()->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
-
-        $this->assertFalse(app(RecruitmentApproverEligibility::class)->mayReceiveApprovals($colleague->fresh()));
-        $this->assertTrue(app(RecruitmentApproverEligibility::class)->mayReceiveApprovals($fixtures['finance']));
-    }
-
     public function test_anything_already_waiting_keeps_the_page_visible(): void
     {
         $fixtures = $this->normalWorkflowFixtures();
@@ -513,27 +446,26 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             ->assertSee($fixtures['request']->request_number);
     }
 
-    /** @return array{request: RecruitmentRequest, version: RecruitmentRequestVersion, requester: User, manager: ?User, finance: ?User, hr: User} */
     /**
-     * Closing a vacancy or a position skips financial review (D56).
+     * Every request type walks the manager and governorate HR (D57).
      *
-     * Neither spends money — both save it — so neither waits on the single
-     * financial approver for the whole organization. They run on two steps.
+     * The financial step was retired: governorate HR reviews the money, so no
+     * request type waits on a financial approver any more.
      */
-    public function test_closing_a_vacancy_or_a_position_skips_financial_review(): void
+    public function test_every_request_type_walks_the_manager_and_governorate_hr_only(): void
     {
         $city = $this->makeCity('HMS', (string) random_int(900, 989));
         $this->makeUser($city, 'super-admin');
         $this->seed(RecruitmentWorkflowSeeder::class);
 
         foreach ([
-            RecruitmentRequestType::ClosePosition => 2,
-            RecruitmentRequestType::CloseVacancy => 2,
-            RecruitmentRequestType::FillVacancy => 3,
-            RecruitmentRequestType::IncreaseHeadcount => 3,
-            RecruitmentRequestType::DecreaseHeadcount => 3,
-            RecruitmentRequestType::CreatePosition => 3,
-        ] as $requestType => $expected) {
+            RecruitmentRequestType::ClosePosition,
+            RecruitmentRequestType::CloseVacancy,
+            RecruitmentRequestType::FillVacancy,
+            RecruitmentRequestType::IncreaseHeadcount,
+            RecruitmentRequestType::DecreaseHeadcount,
+            RecruitmentRequestType::CreatePosition,
+        ] as $requestType) {
             $version = RecruitmentWorkflowDefinition::query()
                 ->where('request_type', $requestType)
                 ->firstOrFail()
@@ -554,26 +486,20 @@ class RecruitmentWorkflowInstanceTest extends TestCase
                     true,
                 ));
 
-            $this->assertCount(
-                $expected,
-                $steps,
-                "Request type {$requestType} should walk {$expected} steps.",
-            );
-
             $this->assertSame(
-                $expected === 3,
-                $steps->contains(fn ($step) => (int) $step->step_key === WorkflowStepKey::FinanceApproval),
-                "Financial review on request type {$requestType} is wrong.",
+                [WorkflowStepKey::ManagerApproval, WorkflowStepKey::GovernorateHrApproval],
+                $steps->sortBy('step_order')->map(fn ($step) => (int) $step->step_key)->values()->all(),
+                "Request type {$requestType} should walk the manager and governorate HR only.",
             );
         }
     }
 
-    private function normalWorkflowFixtures(bool $topLevel = false, bool $withFinance = true): array
+    /** @return array{request: RecruitmentRequest, version: RecruitmentRequestVersion, requester: User, manager: ?User, hr: User} */
+    private function normalWorkflowFixtures(bool $topLevel = false): array
     {
         $city = $this->makeCity('ALP', (string) random_int(100, 899));
         $requester = $this->makeUser($city, 'manager');
         $manager = $topLevel ? null : $this->makeUser($city, 'manager');
-        $finance = $withFinance ? $this->makeUser($city, 'manager') : null;
         $hr = $this->makeUser($city, 'HR-SYR');
         [$department, $level, $contractType, $program] = $this->positionPrerequisites();
 
@@ -598,10 +524,6 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             'requester',
         );
 
-        if ($finance !== null) {
-            $finance->givePermissionTo(Permission::findByName('recruitment-requests.approve-finance'));
-        }
-
         if ($topLevel) {
             $requester->givePermissionTo(Permission::findByName('recruitment-requests.submit-without-manager'));
         }
@@ -614,7 +536,7 @@ class RecruitmentWorkflowInstanceTest extends TestCase
             $requesterPosition,
         );
 
-        return compact('request', 'version', 'requester', 'manager', 'finance', 'hr');
+        return compact('request', 'version', 'requester', 'manager', 'hr');
     }
 
     private function makeDefinition(User $creator): RecruitmentWorkflowDefinitionVersion
@@ -636,9 +558,8 @@ class RecruitmentWorkflowInstanceTest extends TestCase
 
         $version->steps()->createMany([
             ['step_order' => 1, 'step_key' => WorkflowStepKey::ManagerApproval, 'role_key' => 'manager', 'scope_rule' => RecruitmentScopeType::DirectReports, 'required_condition_json' => $normal],
-            ['step_order' => 2, 'step_key' => WorkflowStepKey::FinanceApproval, 'role_key' => 'finance-approver', 'scope_rule' => RecruitmentScopeType::Organization, 'required_condition_json' => $normal],
-            ['step_order' => 3, 'step_key' => WorkflowStepKey::GovernorateHrApproval, 'role_key' => 'governorate-hr', 'scope_rule' => RecruitmentScopeType::City, 'required_condition_json' => $normal],
-            ['step_order' => 4, 'step_key' => WorkflowStepKey::HrSyriaDirectOpenApproval, 'role_key' => 'HR-SYR', 'scope_rule' => RecruitmentScopeType::Organization, 'required_condition_json' => $direct],
+            ['step_order' => 2, 'step_key' => WorkflowStepKey::GovernorateHrApproval, 'role_key' => 'governorate-hr', 'scope_rule' => RecruitmentScopeType::City, 'required_condition_json' => $normal],
+            ['step_order' => 3, 'step_key' => WorkflowStepKey::HrSyriaDirectOpenApproval, 'role_key' => 'HR-SYR', 'scope_rule' => RecruitmentScopeType::Organization, 'required_condition_json' => $direct],
         ]);
 
         return $version;

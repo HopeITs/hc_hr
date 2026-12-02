@@ -39,6 +39,43 @@
     </div>
     <p class="mt-2 text-small text-secondary-medium">{{ __('recruitment-applicant.evaluations.advisory') }}</p>
 
+    @if ($indicatorSummary !== [])
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-start text-sm">
+                <thead class="bg-surface">
+                    <tr>
+                        <th scope="col" class="p-2 text-start">{{ __('recruitment-evaluation-indicators.title') }}</th>
+                        <th scope="col" class="p-2 text-start"><x-status tone="done" :label="__('recruitment-evaluation-indicators.green')" /></th>
+                        <th scope="col" class="p-2 text-start"><x-status tone="attn" :label="__('recruitment-evaluation-indicators.red')" /></th>
+                        <th scope="col" class="p-2 text-start">{{ __('recruitment-applicant.evaluations.notes') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($indicatorSummary as $key => $row)
+                        <tr wire:key="indicator-summary-{{ $key }}" class="border-b border-line-soft">
+                            <th scope="row" class="p-2 text-start">{{ $row[app()->getLocale() === 'ar' ? 'label_ar' : 'label_en'] }}</th>
+                            <td class="p-2">{{ $row['green'] }}</td>
+                            <td class="p-2">{{ $row['red'] }}</td>
+                            <td class="p-2">
+                                @foreach ($row['notes'] as $note)
+                                    <p class="whitespace-pre-line">{{ $note }}</p>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+                <tfoot class="bg-surface font-semibold">
+                    <tr>
+                        <th scope="row" class="p-2 text-start">{{ __('recruitment-evaluation-indicators.total') }}</th>
+                        <td class="p-2">{{ array_sum(array_column($indicatorSummary, 'green')) }}</td>
+                        <td class="p-2">{{ array_sum(array_column($indicatorSummary, 'red')) }}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    @endif
+
     @if ($evaluations->isEmpty())
         <p class="mt-4 text-sm text-secondary-medium">
             {{ $closedReason ? __('recruitment-applicant.evaluations.errors.'.$closedReason) : __('recruitment-applicant.evaluations.none_yet') }}
