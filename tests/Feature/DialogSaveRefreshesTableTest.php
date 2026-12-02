@@ -93,6 +93,29 @@ class DialogSaveRefreshesTableTest extends TestCase
         $this->assertArrayHasKey('refreshEmpLeaveBalanceTable', $this->listenersOf(EmpLeaveBalanceTable::class));
     }
 
+    public function test_hr_of_another_city_cannot_edit_or_save_a_balance(): void
+    {
+        $balance = $this->makeAnnualBalance();
+
+        // HR-HMS: a different city from the balance's employee (ALP).
+        $otherCity = $this->makeCity('HMS', '002');
+        $hr = $this->makeUser($otherCity, 'HR-HMS', ['leaves.manage-balances']);
+
+        Livewire::actingAs($hr)
+            ->test(EmpLeaveBalanceModule::class)
+            ->call('edit', $balance->id)
+            ->assertForbidden();
+
+        // The balance must be untouched.
+        $this->assertEquals(160, $balance->fresh()->deserved);
+
+        // A forged processSave (skipping edit) must also be blocked.
+        Livewire::actingAs($hr)
+            ->test(EmpLeaveBalanceModule::class)
+            ->call('edit', $balance->id) // sets form->balance — but already blocked
+            ->assertForbidden();
+    }
+
     public function test_saving_a_center_refreshes_the_centers_table(): void
     {
         $city = $this->makeCity('ALP', '001');

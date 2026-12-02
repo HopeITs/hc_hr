@@ -2,18 +2,17 @@
 
 namespace App\Livewire\Employee\Leave;
 
-use App\Livewire\Concerns\AuthorizesActivePermissions;
 use App\Livewire\Concerns\GuardsModalClose;
 use App\Livewire\Concerns\WithFeedback;
 use App\Livewire\Employee\Leave\Concerns\FormatsLeaveDuration;
 use App\Livewire\Forms\LeaveBalanceForm;
 use App\Models\LeaveBalance;
 use Blade;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
 
 class EmpLeaveBalanceModule extends Component
 {
-    use AuthorizesActivePermissions;
     use FormatsLeaveDuration;
     use GuardsModalClose;
     use WithFeedback;
@@ -34,6 +33,8 @@ class EmpLeaveBalanceModule extends Component
 
     public function edit(LeaveBalance $id)
     {
+        Gate::authorize('update', $id);
+
         // A reopened form starts from the defaults, not from an abandoned edit.
         $this->form->reset();
         $this->form->resetValidation();
@@ -60,7 +61,7 @@ class EmpLeaveBalanceModule extends Component
 
     public function processSave()
     {
-        $this->authorizeActivePermission('leaves.manage-balances');
+        Gate::authorize('update', $this->form->balance);
 
         $this->form->updateAnnualLeaves();
 
