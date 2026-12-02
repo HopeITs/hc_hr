@@ -12,6 +12,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\News;
 use App\Models\Program;
+use App\Models\User;
 use App\Services\News\NewsApproval;
 use App\Support\News\NewsAccess;
 use Carbon\Carbon;
@@ -244,25 +245,41 @@ class NewsForm extends Form
     /** What the audience list offers for $audience (default: the chosen one). */
     public function audienceOptions(?AudienceType $audience = null): Collection
     {
-        return self::optionsFor(($audience ?? $this->audienceEnum())->modelClass());
+        return self::optionsFor(($audience ?? $this->audienceEnum())->modelClass(), auth()->user());
     }
 
     /**
-     * The selectable records of a kind, the same lists the old target
-     * dropdown offered: active cities, centers and employees, every
-     * program and department.
+     * The selectable records of a kind. City, Center and Employee rows are
+     * filtered to the given user's accessible cities when the user holds a
+     * non-empty city restriction (HR with specific cities). Programs and
+     * departments are org-wide and are never filtered.
      *
      * @param  class-string|null  $class
      */
-    public static function optionsFor(?string $class): Collection
+    public static function optionsFor(?string $class, ?User $user = null): Collection
     {
+        $cityIds = $user?->activeCityIds();
+        // null = no restriction (super-admin, GM, HR-SYR)
+        // []   = manager/employee — no city filter (team-based restriction handled elsewhere)
+        // [..] = city-scoped HR — restrict to their cities
+        $restrict = is_array($cityIds) && count($cityIds) > 0;
+
         return match ($class) {
-            City::class => City::select('id', 'name_en', 'name_ar')->where('is_active', true)->orderBy('name_en')->get(),
-            Center::class => Center::select('id', 'name_en', 'name_ar')->where('is_active', true)->orderBy(transColumn('name'))->get(),
+            City::class => City::select('id', 'name_en', 'name_ar')
+                ->where('is_active', true)
+                ->when($restrict, fn ($q) => $q->whereIn('id', $cityIds))
+                ->orderBy('name_en')
+                ->get(),
+            Center::class => Center::select('id', 'name_en', 'name_ar')
+                ->where('is_active', true)
+                ->when($restrict, fn ($q) => $q->whereIn('city_id', $cityIds))
+                ->orderBy(transColumn('name'))
+                ->get(),
             Program::class => Program::select('id', 'name')->orderBy('name')->get(),
             Department::class => Department::select('id', 'name')->orderBy('name')->get(),
             Employee::class => Employee::select('id', 'first_name_en', 'first_name_ar', 'last_name_en', 'last_name_ar')
                 ->where('is_active', true)
+                ->when($restrict, fn ($q) => $q->whereIn('city_id', $cityIds))
                 ->orderBy('first_name_en')
                 ->get(),
             default => collect(),

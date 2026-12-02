@@ -4,11 +4,14 @@ namespace Tests\Feature\News;
 
 use App\Enums\News\AudienceType;
 use App\Enums\News\NewsStatus;
+use App\Livewire\Forms\NewsForm;
+use App\Livewire\News\NewsCreate;
 use App\Models\City;
 use App\Models\News;
 use App\Support\News\NewsAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\CreatesContractFixtures;
@@ -54,13 +57,76 @@ class NewsAccessTest extends TestCase
         $news = $this->makeNews(['created_by' => $author->id, 'status' => NewsStatus::Draft]);
 
         foreach (['HR-SYR', 'HR-DMS', 'super-admin', 'general-manager'] as $role) {
-            $user = $this->makeUser($this->dms, $role);
+            $user = $this->makeUser($this->dms, $role, ['news.create']);
 
             $this->assertTrue(NewsAccess::canManageAll($user), "{$role} should manage all");
             $this->assertTrue(NewsAccess::canCreate($user), "{$role} should create");
             $this->assertTrue(NewsAccess::canManage($user, $news), "{$role} should manage another author's item");
             $this->assertTrue(NewsAccess::canView($user, $news), "{$role} should view a draft it manages");
         }
+    }
+
+    public function test_hr_without_news_create_permission_cannot_manage(): void
+    {
+        $author = $this->makeUser($this->dms, 'manager');
+        $news = $this->makeNews(['created_by' => $author->id, 'status' => NewsStatus::Draft]);
+
+        // HR-DMS without news.create: role present but no permission.
+        $hr = $this->makeUser($this->dms, 'HR-DMS');
+
+        $this->assertFalse(NewsAccess::canManageAll($hr));
+        $this->assertFalse(NewsAccess::canManage($hr, $news));
+    }
+
+    public function test_hr_of_another_city_cannot_manage_news_created_in_a_different_city(): void
+    {
+        // A manager in DMS creates a news item.
+        $dmsManager = $this->makeUser($this->dms, 'manager');
+        $news = $this->makeNews(['created_by' => $dmsManager->id, 'status' => NewsStatus::Draft]);
+
+        // HR-ALP has the permission but belongs to a different city.
+        $hrAlp = $this->makeUser($this->alp, 'HR-ALP', ['news.create']);
+
+        $this->assertTrue(NewsAccess::canManageAll($hrAlp), 'HR-ALP should be a wide-enough manager (canManageAll)');
+        $this->assertFalse(NewsAccess::canManage($hrAlp, $news), 'HR-ALP must not manage news whose creator is in DMS');
+    }
+
+    public function test_hr_of_the_same_city_can_manage_news_created_there(): void
+    {
+        $dmsManager = $this->makeUser($this->dms, 'manager');
+        $news = $this->makeNews(['created_by' => $dmsManager->id, 'status' => NewsStatus::Draft]);
+
+        $hrDms = $this->makeUser($this->dms, 'HR-DMS', ['news.create']);
+
+        $this->assertTrue(NewsAccess::canManage($hrDms, $news));
+    }
+
+    public function test_audience_city_options_are_scoped_to_hr_city(): void
+    {
+        $hrAlp = $this->makeUser($this->alp, 'HR-ALP', ['news.create']);
+
+        $options = Livewire::actingAs($hrAlp)
+            ->test(NewsCreate::class)
+            ->instance()
+            ->form
+            ->audienceOptions(AudienceType::Cities);
+
+        $ids = $options->pluck('id')->all();
+        $this->assertContains($this->alp->id, $ids, 'HR-ALP should see ALP city');
+        $this->assertNotContains($this->dms->id, $ids, 'HR-ALP must not see DMS city');
+    }
+
+    public function test_audience_city_ids_outside_scope_are_rejected_in_validation(): void
+    {
+        $hrAlp = $this->makeUser($this->alp, 'HR-ALP', ['news.create']);
+
+        // Trying to target DMS city — which is outside HR-ALP's scope.
+        Livewire::actingAs($hrAlp)
+            ->test(NewsCreate::class)
+            ->set('form.audience_type', AudienceType::Cities->value)
+            ->set('form.audience_ids', [(string) $this->dms->id])
+            ->call('saveDraft')
+            ->assertHasErrors(['form.audience_ids.*']);
     }
 
     public function test_a_manager_creates_and_manages_only_their_own_items(): void

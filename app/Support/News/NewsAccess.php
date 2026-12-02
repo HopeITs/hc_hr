@@ -19,7 +19,9 @@ final class NewsAccess
 {
     public static function canManageAll(?User $user): bool
     {
-        return (bool) $user?->activeRoleIs('HR', 'super-admin', 'general-manager');
+        return $user !== null
+            && $user->hasActivePermission('news.create')
+            && (bool) $user->activeRoleIs('HR', 'super-admin', 'general-manager');
     }
 
     public static function canCreate(?User $user): bool
@@ -29,8 +31,30 @@ final class NewsAccess
 
     public static function canManage(?User $user, News $news): bool
     {
-        return self::canManageAll($user)
-            || ((bool) $user?->activeRoleIs('manager') && (int) $news->created_by === (int) $user->getAuthIdentifier());
+        if ($user === null) {
+            return false;
+        }
+
+        // A manager manages their own items only; no news.create permission needed.
+        if ($user->activeRoleIs('manager')) {
+            return (int) $news->created_by === (int) $user->getAuthIdentifier();
+        }
+
+        // HR / super-admin / GM: permission required.
+        if (! self::canManageAll($user)) {
+            return false;
+        }
+
+        // Wide-access roles (super-admin, GM, HR-SYR) see every item.
+        $cityIds = $user->activeCityIds();
+        if ($cityIds === null) {
+            return true;
+        }
+
+        // City-scoped HR: the item's creator must belong to an accessible city.
+        $creatorCityId = $news->creator?->profile?->city_id;
+
+        return $creatorCityId !== null && $user->canAccessCity($creatorCityId);
     }
 
     /**
