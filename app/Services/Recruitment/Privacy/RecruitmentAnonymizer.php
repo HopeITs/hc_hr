@@ -90,6 +90,8 @@ class RecruitmentAnonymizer
             $this->stripApplications($applicationIds, $now);
             $this->stripNotices($applicationIds, $interviewIds, $now);
             $this->stripInvites($applicationIds, (string) $locked->email_normalized, $now);
+            DB::table('recruitment_application_flags')->whereIn('application_id', $applicationIds)
+                ->whereNotNull('indicator_snapshot')->update(['note' => null, 'updated_at' => $now]);
             $this->stripInterviews($interviewIds, $now);
             $this->stripOffers($applicationIds, $now);
             $this->stripNotesAndDecisions($id, $applicationIds);
@@ -255,6 +257,26 @@ class RecruitmentAnonymizer
             'notes' => null,
             'reason' => null,
         ]);
+
+        foreach ([
+            'recruitment_interview_evaluations' => 'id',
+            'recruitment_interview_evaluation_revisions' => 'evaluation_id',
+        ] as $table => $key) {
+            DB::table($table)->whereIn($key, $evaluationIds)->whereNotNull('indicator_answers')
+                ->select('id', 'indicator_answers')->chunkById(100, function ($records) use ($table): void {
+                    foreach ($records as $record) {
+                        $answers = json_decode($record->indicator_answers, true, flags: JSON_THROW_ON_ERROR);
+                        foreach ($answers as &$answer) {
+                            $answer['note'] = '';
+                        }
+                        unset($answer);
+
+                        DB::table($table)->where('id', $record->id)->update([
+                            'indicator_answers' => json_encode($answers, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                        ]);
+                    }
+                });
+        }
 
         DB::table('recruitment_interview_evaluation_notes')->whereIn('evaluation_id', $evaluationIds)->update([
             'body' => config('recruitment-privacy.anonymized.text'),

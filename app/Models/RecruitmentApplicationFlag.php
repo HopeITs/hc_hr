@@ -13,6 +13,13 @@ class RecruitmentApplicationFlag extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['indicator_snapshot'];
+
+    protected function casts(): array
+    {
+        return ['indicator_snapshot' => 'array'];
+    }
+
     public function application(): BelongsTo
     {
         return $this->belongsTo(RecruitmentApplication::class);

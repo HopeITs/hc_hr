@@ -122,6 +122,7 @@ final class Navigation
             $user->can('viewAny', RecruitmentApplicant::class) ? self::item('nav.recruitment.applicants', __('recruitment.navigation_applicants'), 'recruitment.applicants.index', ['recruitment.applicants.*'], 'recruitment-applicant') : null,
             $user->can('viewAny', RecruitmentInterview::class) ? self::item('nav.recruitment.interviews', __('recruitment-applicant.interviews.title'), 'recruitment.interviews.index', ['recruitment.interviews.*'], 'recruitment-interview') : null,
             $user->can('viewAny', RecruitmentJobOffer::class) ? self::item('nav.recruitment.offers', __('recruitment-applicant.offers.title'), 'recruitment.offers.index', ['recruitment.offers.*'], 'recruitment-offer') : null,
+            $can('recruitment-indicators.manage') ? self::item('nav.recruitment.evaluation-indicators', __('recruitment-evaluation-indicators.catalogue'), 'recruitment.evaluation-indicators', ['recruitment.evaluation-indicators'], 'recruitment-rules') : null,
             $can('recruitment-indicators.manage') ? self::item('nav.recruitment.indicator-rules', __('recruitment-indicator-rules.navigation'), 'recruitment.indicator-rules', ['recruitment.indicator-rules'], 'recruitment-rules') : null,
         ]));
 

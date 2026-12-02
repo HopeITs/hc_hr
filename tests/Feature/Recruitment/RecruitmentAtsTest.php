@@ -248,19 +248,23 @@ class RecruitmentAtsTest extends TestCase
         $hr = $this->hr($this->homs);
         $flags = app(RecruitmentApplicationFlagService::class);
 
-        $red = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_RED, 'ethics', 'concern', 'Needs an HR follow-up before progressing.');
-        $green = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_GREEN, 'experience', 'relevant', null);
+        $red = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_RED, 'mission_alignment', 'Needs an HR follow-up before progressing.');
+        $green = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_GREEN, 'technical_skills', '');
 
-        $this->assertSame(['ethics', 'concern', 'Needs an HR follow-up before progressing.'], [$red->category, $red->reason, $red->note]);
+        $this->assertSame(
+            ['green_count' => 1, 'red_count' => 1, 'red_in_general' => true],
+            app(\App\Services\RecruitmentInterviewEvaluationService::class)->indicatorTotals($application),
+        );
+        $this->assertSame(['mission_alignment', 'Needs an HR follow-up before progressing.'], [$red->indicator_snapshot['key'], $red->note]);
         $this->assertSame(__('recruitment-applicant.flags.types.red'), $red->typeLabel());
         $this->assertSame(__('recruitment-applicant.flags.types.green'), $green->typeLabel());
         $this->assertSame([$application->id], app(RecruitmentApplicationFilters::class)->query($hr, ['flag_type' => 'red'])->pluck('id')->all());
-        $this->assertSame([$application->id], app(RecruitmentApplicationFilters::class)->query($hr, ['flag_category' => 'ethics'])->pluck('id')->all());
+        $this->assertSame([$application->id], app(RecruitmentApplicationFilters::class)->query($hr, ['flag_category' => 'evaluation_indicator'])->pluck('id')->all());
 
         $this->actingAs($hr);
         Livewire::test(ApplicationFlags::class, ['applicationId' => $application->id])
             ->assertSee(__('recruitment-applicant.flags.types.red'))
-            ->assertSee(__('recruitment-applicant.flags.categories.ethics'))
+            ->assertSee('Mission alignment')
             ->assertSee('Needs an HR follow-up before progressing.')
             ->call('discardFlag', $red->id)
             ->assertHasNoErrors();

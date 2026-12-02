@@ -163,3 +163,7 @@ Route::get('recruitment/campaigns/{campaignId}/invites', Invites::class)
 Route::get('recruitment/indicator-rules', IndicatorRules::class)
     ->middleware('active_permission:recruitment-indicators.manage')
     ->name('recruitment.indicator-rules');
+
+Route::get('recruitment/evaluation-indicators', \App\Livewire\Recruitment\Indicators\EvaluationCatalogue::class)
+    ->middleware('active_permission:recruitment-indicators.manage')
+    ->name('recruitment.evaluation-indicators');

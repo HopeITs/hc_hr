@@ -31,11 +31,7 @@ class EvaluationForm extends Component
     #[Locked]
     public ?int $expectedVersion = null;
 
-    public string $recommendation = '';
-
-    public string $pros = '';
-
-    public string $cons = '';
+    public array $indicatorAnswers = [];
 
     public string $notes = '';
 
@@ -53,9 +49,7 @@ class EvaluationForm extends Component
 
         try {
             $evaluation = $evaluations->submit(auth()->user(), $interview, [
-                'recommendation' => $this->recommendation,
-                'pros' => $this->pros,
-                'cons' => $this->cons,
+                'indicatorAnswers' => $this->indicatorAnswers,
                 'notes' => $this->notes,
             ], $this->expectedVersion);
         } catch (ValidationException $exception) {
@@ -86,6 +80,7 @@ class EvaluationForm extends Component
 
         return view('livewire.recruitment.interviews.evaluation-form', [
             'canEvaluate' => $canEvaluate,
+            'indicators' => $canEvaluate ? $evaluations->applicableIndicators($interview) : collect(),
             'closedReason' => $canEvaluate ? $evaluations->closedReason($interview) : null,
             'timezone' => \App\Services\RecruitmentInterviewSchedulingService::TIMEZONE,
             'maxLength' => (int) config('recruitment.evaluations.max_text_length', 5000),
@@ -99,9 +94,18 @@ class EvaluationForm extends Component
         $own = Gate::allows('evaluate', $interview) ? $this->own() : null;
 
         $this->expectedVersion = $own?->version;
-        $this->recommendation = (string) $own?->recommendation;
-        $this->pros = (string) $own?->pros;
-        $this->cons = (string) $own?->cons;
+        $this->indicatorAnswers = [];
+
+        if (Gate::allows('evaluate', $interview) && ($own === null || $own->indicator_answers !== null)) {
+            foreach (app(RecruitmentInterviewEvaluationService::class)->applicableIndicators($interview) as $indicator) {
+                $answer = $own?->indicator_answers[$indicator->key] ?? [];
+                $this->indicatorAnswers[$indicator->key] = [
+                    'mark' => $answer['mark'] ?? 'not_observed',
+                    'note' => $answer['note'] ?? '',
+                ];
+            }
+        }
+
         $this->notes = (string) $own?->notes;
     }
 

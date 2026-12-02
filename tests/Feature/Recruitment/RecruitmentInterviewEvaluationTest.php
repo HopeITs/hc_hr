@@ -3,7 +3,6 @@
 namespace Tests\Feature\Recruitment;
 
 use App\Enums\RecruitmentApplicationStatus as AppStatus;
-use App\Enums\RecruitmentEvaluationRecommendation as Recommendation;
 use App\Enums\RecruitmentInterviewStatus as Status;
 use App\Livewire\Recruitment\Applicants\Show as ApplicantShow;
 use App\Livewire\Recruitment\Interviews\EvaluationForm;
@@ -104,7 +103,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     // Acceptance / scope
     // ------------------------------------------------------------------
 
-    /** acceptance: participant adds an evaluation; pros/cons/notes/recommendation are saved. scope: form, fields. */
+    /** acceptance: participant adds an indicator evaluation with notes. scope: form, fields. */
     public function test_a_participant_adds_an_evaluation_through_the_form(): void
     {
         $this->atInterviewTime();
@@ -112,9 +111,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
             ->assertSee(__('recruitment-applicant.evaluations.my_title'))
-            ->set('recommendation', Recommendation::Yes)
-            ->set('pros', self::PROS_A)
-            ->set('cons', self::CONS_A)
+            ->set('indicatorAnswers.mission_alignment.mark', 'green')
             ->set('notes', '  trimmed note  ')
             ->call('save')
             ->assertHasNoErrors()
@@ -123,9 +120,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $evaluation = Evaluation::query()->sole();
         $this->assertSame($this->interview->id, $evaluation->interview_id);
         $this->assertSame($this->reviewerA->id, $evaluation->reviewer_user_id);
-        $this->assertSame(Recommendation::Yes, $evaluation->recommendation);
-        $this->assertSame(self::PROS_A, $evaluation->pros);
-        $this->assertSame(self::CONS_A, $evaluation->cons);
+        $this->assertSame('green', $evaluation->indicator_answers['mission_alignment']['mark']);
+        $this->assertSame($evaluation->indicator_answers, $evaluation->revisions()->sole()->indicator_answers);
         $this->assertSame('trimmed note', $evaluation->notes);
         $this->assertSame(1, $evaluation->version);
         $this->assertSame($this->reviewerA->id, $evaluation->updated_by_user_id);
@@ -133,50 +129,105 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->assertSame(Evaluation::ACTION_CREATED, $evaluation->revisions()->sole()->action);
     }
 
-    /** scope: the three recommendation values; anything else, or none, is refused. */
-    public function test_the_recommendation_is_one_of_three_values_and_required(): void
+    public function test_a_red_indicator_requires_a_note_and_keeps_its_label_after_a_rename(): void
     {
-        $this->assertSame(['yes', 'maybe', 'no'], Recommendation::values());
         $this->atInterviewTime();
+        $this->actingAs($this->reviewerA);
 
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => 'hire']), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => 'strong_yes']), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['recommendation' => null]), 'recommendation');
-        $this->assertValidationError(fn () => $this->evaluate($this->reviewerA, ['pros' => str_repeat('x', 5001)]), 'pros');
-        $this->assertSame(0, Evaluation::query()->count());
+        $form = Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->set('indicatorAnswers.mission_alignment.mark', 'red')
+            ->call('save')
+            ->assertHasErrors(['indicatorAnswers.mission_alignment.note']);
+
+        $form->set('indicatorAnswers.mission_alignment.note', 'Needs clarification')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        \App\Models\RecruitmentEvaluationIndicator::query()->where('key', 'mission_alignment')
+            ->update(['label_en' => 'Renamed mission alignment']);
+
+        $form->set('notes', 'Second revision')->call('save')->assertHasNoErrors();
+
+        $evaluation = Evaluation::query()->sole();
+        $this->assertSame('Mission alignment', $evaluation->indicator_answers['mission_alignment']['label_en']);
+        $this->assertSame('Mission alignment', $evaluation->revisions()->latest('version')->firstOrFail()->indicator_answers['mission_alignment']['label_en']);
+    }
+
+    public function test_a_legacy_recommendation_remains_visible_and_read_only(): void
+    {
+        $this->atInterviewTime();
+        Evaluation::query()->forceCreate([
+            'interview_id' => $this->interview->id,
+            'reviewer_user_id' => $this->reviewerA->id,
+            'recommendation' => 'yes',
+            'pros' => 'Legacy assessment content',
+            'version' => 1,
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($this->reviewerA);
+        Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->assertSee(__('recruitment-applicant.evaluations.recommendations.yes'))
+            ->assertSee('Legacy assessment content')
+            ->assertDontSee(__('recruitment-applicant.evaluations.update'))
+            ->call('save')
+            ->assertHasErrors('evaluation');
+
+        $this->actingAs($this->hr);
+        Livewire::test(EvaluationSummary::class, ['interviewId' => $this->interview->id])
+            ->assertSee(__('recruitment-applicant.evaluations.recommendations.yes').': 1')
+            ->assertSee('Legacy assessment content');
+
+        $this->assertSame(
+            ['green_count' => 0, 'red_count' => 0, 'red_in_general' => false],
+            $this->service()->indicatorTotals($this->application),
+        );
     }
 
     /** scope: multiple reviewer inputs. rules: each reviewer has their own opinion. acceptance: HR sees them all, aggregated. */
     public function test_several_reviewers_each_keep_their_own_evaluation_and_hr_sees_the_aggregate(): void
     {
         $this->atInterviewTime();
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::Yes, 'pros' => self::PROS_A]);
-        $this->evaluate($this->reviewerB, ['recommendation' => Recommendation::No, 'notes' => self::NOTES_B]);
+        $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => self::PROS_A]);
+        $this->evaluate($this->reviewerB, ['mark' => 'red', 'notes' => self::NOTES_B]);
+
+        app(\App\Services\RecruitmentApplicationFlagService::class)
+            ->create($this->hr, $this->application, 'green', 'mission_alignment', 'HR reference check');
 
         $this->assertSame(2, $this->interview->evaluations()->count());
         $this->assertSame(
-            ['total' => 2, 'counts' => ['yes' => 1, 'maybe' => 0, 'no' => 1]],
-            app(RecruitmentInterviewEvaluationService::class)->summary($this->interview),
+            ['green_count' => 2, 'red_count' => 1, 'red_in_general' => true],
+            app(RecruitmentInterviewEvaluationService::class)->indicatorTotals($this->application),
         );
 
         $this->actingAs($this->hr);
         Livewire::test(EvaluationSummary::class, ['interviewId' => $this->interview->id])
             ->assertSee(self::PROS_A)
             ->assertSee(self::NOTES_B)
-            ->assertSee(__('recruitment-applicant.evaluations.recommendations.yes').': 1')
+            ->assertSee('Mission alignment')
+            ->assertSee('HR reference check')
             ->assertSee(__('recruitment-applicant.evaluations.advisory'));
 
-        // The applicant profile shows HR the tally per interview.
-        Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
-            ->assertSee(__('recruitment-applicant.evaluations.recommendations.no').' 1');
+        app()->setLocale('ar');
+        $arabicLabel = \App\Models\RecruitmentEvaluationIndicator::query()
+            ->where('key', 'mission_alignment')->value('label_ar');
+
+        Livewire::test(EvaluationSummary::class, ['interviewId' => $this->interview->id])
+            ->assertSee($arabicLabel)
+            ->assertSee(__('recruitment-evaluation-indicators.red'));
+
+        $this->actingAs($this->reviewerA);
+        Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->assertSee($arabicLabel)
+            ->assertSee(__('recruitment-evaluation-indicators.not_observed'));
     }
 
     /** acceptance: HR's aggregated view is on the interview page; the reviewer's form is not (HR is not a participant). */
     public function test_the_interview_page_shows_the_right_panel_to_each_user(): void
     {
         $this->atInterviewTime();
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::Yes, 'pros' => self::PROS_A]);
-        $this->evaluate($this->reviewerB, ['recommendation' => Recommendation::Maybe, 'notes' => self::NOTES_B]);
+        $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => self::PROS_A]);
+        $this->evaluate($this->reviewerB, ['mark' => 'not_observed', 'notes' => self::NOTES_B]);
 
         $this->actingAs($this->hr);
         Livewire::test(Show::class, ['interviewId' => $this->interview->id])
@@ -191,7 +242,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             ->assertDontSeeLivewire(EvaluationSummary::class)
             ->assertDontSee(self::NOTES_B);
         Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
-            ->assertSet('pros', self::PROS_A)
+            ->assertSet('notes', self::PROS_A)
             ->assertDontSee(self::NOTES_B);
     }
 
@@ -215,7 +266,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         Livewire::test(Show::class, ['interviewId' => $this->interview->id])->assertSee($due);
 
         Livewire::test(EvaluationForm::class, ['interviewId' => $this->interview->id])
-            ->set('recommendation', Recommendation::Yes)
+            ->set('indicatorAnswers.mission_alignment.mark', 'green')
             ->call('save')
             ->assertHasNoErrors()
             ->assertSee(__('recruitment-applicant.evaluations.saved_on', ['date' => '2026-10-06 11:00']));
@@ -232,7 +283,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_evaluation_panels_move_focus(): void
     {
         $this->atInterviewTime();
-        $evaluation = $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No]);
+        $evaluation = $this->evaluate($this->reviewerA, ['mark' => 'red']);
         $this->actingAs($this->hr);
 
         Livewire::test(EvaluationSummary::class, ['interviewId' => $this->interview->id])
@@ -259,8 +310,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->atInterviewTime();
         $decisionsBefore = RecruitmentApplicationDecision::query()->count();
 
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No]);
-        $this->evaluate($this->reviewerB, ['recommendation' => Recommendation::No]);
+        $this->evaluate($this->reviewerA, ['mark' => 'red']);
+        $this->evaluate($this->reviewerB, ['mark' => 'red']);
         $statusAfterInterview = $this->application->fresh()->status;
         $this->assertSame(AppStatus::Interviewed, $statusAfterInterview, 'Interviewed comes from the interview outcome (Task 7), not from the recommendations.');
 
@@ -270,7 +321,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         // Nothing the evaluations did created a decision or moved the application.
         $this->assertSame($decisionsBefore, RecruitmentApplicationDecision::query()->count(), 'The evaluations recorded no decision.');
         $this->assertSame($statusAfterInterview, $this->application->fresh()->status);
-        $this->assertSame(Recommendation::No, $evaluation->fresh()->recommendation);
+        $this->assertSame('red', $evaluation->fresh()->indicator_answers['mission_alignment']['mark']);
         $this->assertSame(1, $evaluation->fresh()->version);
 
         // Unanimous "no" still leaves the decision entirely to HR.
@@ -279,7 +330,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $statuses->change($this->hr, $this->application->fresh(), AppStatus::Interviewed, AppStatus::Finalist, null);
         $statuses->change($this->hr, $this->application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
         $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
-        $this->assertSame(Recommendation::No, Evaluation::query()->where('reviewer_user_id', $this->reviewerB->id)->value('recommendation'));
+        $this->assertSame('red', Evaluation::query()->where('reviewer_user_id', $this->reviewerB->id)->firstOrFail()->indicator_answers['mission_alignment']['mark']);
     }
 
     // ------------------------------------------------------------------
@@ -319,11 +370,11 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_no_one_edits_another_reviewers_evaluation_without_permission(): void
     {
         $this->atInterviewTime();
-        $evaluationA = $this->evaluate($this->reviewerA, ['pros' => self::PROS_A]);
+        $evaluationA = $this->evaluate($this->reviewerA, ['notes' => self::PROS_A]);
 
         // Reviewer B saving writes B's own row; A's is untouched.
-        $this->evaluate($this->reviewerB, ['pros' => 'B overwrites?']);
-        $this->assertSame(self::PROS_A, $evaluationA->fresh()->pros);
+        $this->evaluate($this->reviewerB, ['notes' => 'B overwrites?']);
+        $this->assertSame(self::PROS_A, $evaluationA->fresh()->notes);
         $this->assertTrue($this->reviewerB->cannot('update', $evaluationA));
         $this->assertTrue($this->reviewerB->cannot('correct', $evaluationA));
 
@@ -339,7 +390,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             ->assertDontSee(__('recruitment-applicant.evaluations.add_note'))
             ->call('beginNote', $evaluationA->id)->assertForbidden();
 
-        $this->assertSame(self::PROS_A, $evaluationA->fresh()->pros);
+        $this->assertSame(self::PROS_A, $evaluationA->fresh()->notes);
         $this->assertSame(1, $evaluationA->fresh()->version);
     }
 
@@ -347,7 +398,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_evaluations_are_visible_only_to_their_author_and_hr_in_scope(): void
     {
         $this->atInterviewTime();
-        $this->evaluate($this->reviewerA, ['pros' => self::PROS_A]);
+        $this->evaluate($this->reviewerA, ['notes' => self::PROS_A]);
         $evaluationB = $this->evaluate($this->reviewerB, ['notes' => self::NOTES_B]);
 
         $this->assertTrue($this->reviewerA->cannot('view', $evaluationB));
@@ -385,7 +436,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->hr = $this->hr->fresh();
         $note = $this->service()->addNote($this->hr, $evaluationB, 'HR-OPINION secret');
         $serialized = json_encode($evaluationB->fresh()->toArray()).json_encode($evaluationB->revisions()->get()->toArray()).json_encode($note->toArray());
-        foreach (['pros', 'cons', 'notes', 'recommendation', 'withdrawal_reason', 'reason'] as $field) {
+        foreach (['pros', 'cons', 'notes', 'recommendation', 'indicator_answers', 'withdrawal_reason', 'reason'] as $field) {
             $this->assertArrayNotHasKey($field, $evaluationB->fresh()->toArray());
             $this->assertArrayNotHasKey($field, $evaluationB->revisions()->first()->toArray());
         }
@@ -400,7 +451,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     {
         Mail::fake();
         $this->atInterviewTime(); // 2026-10-06 11:00
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No, 'pros' => self::PROS_A, 'cons' => self::CONS_A]);
+        $this->evaluate($this->reviewerA, ['mark' => 'red', 'notes' => self::PROS_A]);
 
         // The candidate hears about a further interview; nothing of the evaluation travels with it.
         $second = $this->scheduleInterview($this->application->fresh(), '2026-10-09T10:00');
@@ -510,7 +561,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_hr_adds_an_opinion_note_without_changing_the_evaluation(): void
     {
         $this->atInterviewTime();
-        $evaluation = $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No, 'pros' => self::PROS_A]);
+        $evaluation = $this->evaluate($this->reviewerA, ['mark' => 'red', 'notes' => self::PROS_A]);
 
         $this->assertValidationError(fn () => $this->service()->addNote($this->hr, $evaluation, '  '), 'opinionNote');
 
@@ -523,7 +574,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             ->assertSee('HR recommends a second interview before deciding.');
 
         $evaluation->refresh();
-        $this->assertSame(Recommendation::No, $evaluation->recommendation);
+        $this->assertSame('red', $evaluation->indicator_answers['mission_alignment']['mark']);
         $this->assertSame(1, $evaluation->version);
         $this->assertSame($this->reviewerA->id, $evaluation->updated_by_user_id);
         $this->assertSame(1, $evaluation->revisions()->count());
@@ -565,7 +616,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         // HR's later opinion is separate and does not reopen or alter evaluation.
         $this->service()->addNote($this->hr, $evaluation, 'HR would like another reference check.');
         $evaluation->refresh();
-        $this->assertSame(Recommendation::Yes, $evaluation->recommendation);
+        $this->assertSame('green', $evaluation->indicator_answers['mission_alignment']['mark']);
         $this->assertSame(1, $evaluation->version);
         $this->assertSame(1, $evaluation->opinionNotes()->count());
         $this->assertTrue($this->interview->fresh()->evaluationsClosed(), 'Adding a note does not reopen evaluation.');
@@ -588,20 +639,20 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_edits_never_lose_history_and_are_audited(): void
     {
         $this->atInterviewTime();
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::Maybe, 'pros' => 'first']);
-        $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::Yes, 'pros' => 'second'], 1);
-        $evaluation = $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::Yes, 'pros' => 'second'], 2);
+        $this->evaluate($this->reviewerA, ['mark' => 'not_observed', 'notes' => 'first']);
+        $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => 'second'], 1);
+        $evaluation = $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => 'second'], 2);
         $this->assertSame(2, $evaluation->version, 'Saving the same content again is not a change.');
-        $evaluation = $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No, 'pros' => 'third'], 2);
+        $evaluation = $this->evaluate($this->reviewerA, ['mark' => 'red', 'notes' => 'third'], 2);
 
         $this->assertSame(
-            [[1, 'created', 'first', 'maybe'], [2, 'updated', 'second', 'yes'], [3, 'updated', 'third', 'no']],
-            $evaluation->revisions()->orderBy('version')->get()->map(fn ($r) => [$r->version, $r->action, $r->pros, $r->recommendation])->all(),
+            [[1, 'created', 'first', 'not_observed'], [2, 'updated', 'second', 'green'], [3, 'updated', 'third', 'red']],
+            $evaluation->revisions()->orderBy('version')->get()->map(fn ($r) => [$r->version, $r->action, $r->notes, $r->indicator_answers['mission_alignment']['mark']])->all(),
         );
 
         $audit = Activity::query()->where('log_name', RecruitmentInterviewEvaluationService::AUDIT_LOG)->orderBy('id')->get();
         $this->assertSame(['recruitment_interview_evaluation.created', 'recruitment_interview_evaluation.updated', 'recruitment_interview_evaluation.updated'], $audit->pluck('description')->all());
-        $this->assertSame(['pros', 'recommendation'], $audit->last()->properties['changed_fields']);
+        $this->assertSame(['notes', 'indicator_answers'], $audit->last()->properties['changed_fields']);
         foreach ($audit as $entry) {
             $this->assertStringNotContainsString('third', json_encode($entry->properties));
             $this->assertStringNotContainsString('"no"', json_encode($entry->properties));
@@ -609,7 +660,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         // History is append-only.
         $this->expectException(LogicException::class);
-        $evaluation->revisions()->first()->forceFill(['pros' => 'rewritten'])->save();
+        $evaluation->revisions()->first()->forceFill(['notes' => 'rewritten'])->save();
     }
 
     /** integrity: linked to its interview and its reviewer. */
@@ -627,8 +678,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     public function test_evaluations_cannot_be_deleted_corrected_or_withdrawn(): void
     {
         $this->atInterviewTime();
-        $evaluation = $this->evaluate($this->reviewerA, ['recommendation' => Recommendation::No, 'pros' => self::PROS_A]);
-        $this->evaluate($this->reviewerB, ['recommendation' => Recommendation::Yes]);
+        $evaluation = $this->evaluate($this->reviewerA, ['mark' => 'red', 'notes' => self::PROS_A]);
+        $this->evaluate($this->reviewerB, ['mark' => 'green']);
 
         $this->assertThrows(fn () => $evaluation->delete(), LogicException::class);
         $this->assertThrows(fn () => Evaluation::query()->whereKey($evaluation->id)->delete(), LogicException::class);
@@ -637,9 +688,9 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         $evaluation->refresh();
         $this->assertFalse($evaluation->isWithdrawn());
-        $this->assertSame(self::PROS_A, $evaluation->pros, 'The content stays.');
+        $this->assertSame(self::PROS_A, $evaluation->notes, 'The content stays.');
         $this->assertSame(1, $evaluation->version);
-        $this->assertSame(['total' => 2, 'counts' => ['yes' => 1, 'maybe' => 0, 'no' => 1]], $this->service()->summary($this->interview));
+        $this->assertSame(['green_count' => 1, 'red_count' => 1, 'red_in_general' => true], $this->service()->indicatorTotals($this->application));
     }
 
     /** Held: each reviewer is told their evaluation is needed, with a link straight to their form. */
@@ -761,12 +812,14 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
     private function evaluate(User $reviewer, array $input = [], ?int $expectedVersion = null, ?RecruitmentInterview $interview = null): Evaluation
     {
-        return $this->service()->submit($reviewer, ($interview ?? $this->interview)->fresh(), array_merge([
-            'recommendation' => Recommendation::Yes,
-            'pros' => null,
-            'cons' => null,
-            'notes' => null,
-        ], $input), $expectedVersion);
+        $mark = $input['mark'] ?? 'green';
+
+        return $this->service()->submit($reviewer, ($interview ?? $this->interview)->fresh(), [
+            'notes' => $input['notes'] ?? null,
+            'indicatorAnswers' => [
+                'mission_alignment' => ['mark' => $mark, 'note' => $mark === 'red' ? 'Red mark rationale' : ''],
+            ],
+        ], $expectedVersion);
     }
 
     /** @return array<string, array<int, string>> */
