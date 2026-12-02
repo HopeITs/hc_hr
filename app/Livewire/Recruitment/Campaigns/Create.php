@@ -5,6 +5,7 @@ namespace App\Livewire\Recruitment\Campaigns;
 use App\Models\HiringCampaign;
 use App\Models\Vacancy;
 use App\Services\HiringCampaignService;
+use App\Support\NoApplicationPosts;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -34,6 +35,12 @@ class Create extends Component
 
     public string $linkMode = HiringCampaign::PUBLIC_OPEN;
 
+    /**
+     * M5: the mode was chosen for HR because the seat's post is recruited
+     * without an application stage. A choice HR makes afterwards stands.
+     */
+    public bool $suggestedMode = false;
+
     public string $startsAt = '';
 
     public string $endsAt = '';
@@ -52,6 +59,18 @@ class Create extends Component
             $only = $this->availableVacancies()->take(2)->get();
             $this->vacancyId = $only->count() === 1 ? $only->first()->getKey() : null;
         }
+
+        $this->suggestMode();
+    }
+
+    public function updatedVacancyId(): void
+    {
+        $this->suggestMode();
+    }
+
+    public function updatedLinkMode(): void
+    {
+        $this->suggestedMode = false;
     }
 
     public function save(HiringCampaignService $campaigns)
@@ -98,6 +117,28 @@ class Create extends Component
             'vacancies' => $this->availableVacancies()->get(),
             'linkModes' => HiringCampaign::LINK_MODES,
         ]);
+    }
+
+    /**
+     * M5: preselect "no application" for a post listed in
+     * recruitment.no_application_position_titles (the Center Keeper), and
+     * undo only that preselection when another seat is chosen.
+     */
+    private function suggestMode(): void
+    {
+        $position = $this->vacancy()?->position;
+
+        if (NoApplicationPosts::includes($position)) {
+            $this->linkMode = HiringCampaign::NO_APPLICATION;
+            $this->suggestedMode = true;
+
+            return;
+        }
+
+        if ($this->suggestedMode) {
+            $this->linkMode = HiringCampaign::PUBLIC_OPEN;
+            $this->suggestedMode = false;
+        }
     }
 
     private function availableVacancies()

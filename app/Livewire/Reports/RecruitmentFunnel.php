@@ -49,6 +49,7 @@ class RecruitmentFunnel extends Component
                 ['Offers expired', $r['offersExpired']],
             ]],
             ['title' => 'By status', 'headings' => ['Status', 'Applications', 'Share'], 'rows' => $rows($r['byStatus'])],
+            ['title' => 'By source', 'headings' => ['Source', 'Applications', 'Share'], 'rows' => $rows($r['bySource'])],
             ['title' => 'By position', 'headings' => ['Position', 'Applications', 'Interviewed', 'Offers', 'Hired'],
                 'rows' => $r['byPosition']->map(fn ($p) => [$p['label'], $p['applications'], $p['interviewed'], $p['offers'], $p['hired']])->all()],
         ]), 'recruitment_funnel_'.now()->format('Y-m-d').'.xlsx');

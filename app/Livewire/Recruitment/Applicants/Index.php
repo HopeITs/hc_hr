@@ -10,6 +10,7 @@ use App\Services\RecruitmentApplicationFilters;
 use App\Services\RecruitmentFinalistService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -42,6 +43,10 @@ class Index extends Component
     {
         $this->activeEvaluationRecommendation = $recommendation;
     }
+
+    /** M5: a candidate was added; the stage counts are read again on render. */
+    #[On('recruitment-decisions-changed')]
+    public function refreshCounts(): void {}
 
     public function finalizeSingleCandidate(RecruitmentFinalistService $finalists): void
     {
@@ -85,6 +90,14 @@ class Index extends Component
         $finalistCount = null;
         $finalistCvScans = collect();
         $mayFinalize = $user->hasActivePermission('recruitment-applicants.accept');
+        // M5: "Add candidate", for a campaign with no application stage only.
+        $addCandidateCampaignId = null;
+        if ($this->activeCampaignId) {
+            $selected = HiringCampaign::query()->visibleTo($user)->find($this->activeCampaignId);
+            if ($selected?->isNoApplication() && Gate::allows('addCandidate', $selected)) {
+                $addCandidateCampaignId = (int) $selected->getKey();
+            }
+        }
         if ($this->activeCampaignId) {
             $rows = RecruitmentApplication::query()
                 ->profileVisibleTo($user)
@@ -129,6 +142,7 @@ class Index extends Component
             'finalistCount' => $finalistCount,
             'mayFinalize' => $mayFinalize,
             'finalistCvScans' => $finalistCvScans,
+            'addCandidateCampaignId' => $addCandidateCampaignId,
         ]);
     }
 }

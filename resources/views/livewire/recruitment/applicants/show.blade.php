@@ -454,7 +454,10 @@
                                                             @php $reasonKey = 'recruitment-applicant.decisions.rejection_reasons.'.$decision->reason_code; @endphp
                                                             <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.decisions.reason_code') }}: {{ Lang::has($reasonKey) ? __($reasonKey) : $decision->reason_code }}</p>
                                                         @endif
-                                                        @if ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTO_SHORTLIST)
+                                                        @if ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_ADDED_BY_HR)
+                                                            {{-- M5: a candidate HR added to a campaign with no application stage. --}}
+                                                            <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.add_candidate.history') }}</p>
+                                                        @elseif ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTO_SHORTLIST)
                                                             <p class="mt-1 text-secondary-dark">{{ __(str_contains((string) $decision->reason_text, '/100') ? 'recruitment-applicant.match.auto_reason' : 'recruitment-applicant.match.auto_reason_order', ['figures' => $decision->reason_text]) }}</p>
                                                         @elseif ($decision->reason_text)
                                                             <p class="mt-1.5 whitespace-pre-line rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark wrap-break-word">{{ $decision->reason_text }}</p>
@@ -554,7 +557,7 @@
                                         @endforeach
                                     </div>
                                 @else
-                                    <p class="rounded-control border border-dashed border-neutral-300 px-4 py-5 text-center text-small text-secondary-medium">{{ __('recruitment-applicant.application_answers.none') }}</p>
+                                    <p class="rounded-control border border-dashed border-neutral-300 px-4 py-5 text-center text-small text-secondary-medium">{{ $application->wasAddedByHr() ? __('recruitment-applicant.add_candidate.no_answers') : __('recruitment-applicant.application_answers.none') }}</p>
                                 @endif
                             </div>
                         </details>

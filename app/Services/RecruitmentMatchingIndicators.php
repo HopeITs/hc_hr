@@ -343,7 +343,9 @@ class RecruitmentMatchingIndicators
             RecruitmentCvAvailability::Pending => new MatchingIndicator($key, Outcome::Unknown, 'cv_pending'),
             RecruitmentCvAvailability::Archived => new MatchingIndicator($key, Outcome::NotMet, 'cv_archived'),
             RecruitmentCvAvailability::Blocked => new MatchingIndicator($key, Outcome::NotMet, 'cv_blocked'),
-            default => $this->formField($application, 'cv') === null && $application->formVersion !== null
+            // M5: a candidate HR added had no form, so nobody asked for a CV.
+            default => $application->wasAddedByHr()
+                || ($this->formField($application, 'cv') === null && $application->formVersion !== null)
                 ? new MatchingIndicator($key, Outcome::NotApplicable, 'cv_not_requested')
                 : new MatchingIndicator($key, Outcome::NotMet, 'cv_missing'),
         };

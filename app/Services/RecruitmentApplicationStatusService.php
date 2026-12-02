@@ -111,6 +111,9 @@ class RecruitmentApplicationStatusService
 
     public const REASON_AUTO_SHORTLIST = 'auto_shortlist';
 
+    /** M5: the decision that puts a candidate HR added straight on the shortlist. */
+    public const REASON_ADDED_BY_HR = 'added_by_hr';
+
     /** @var array<string, array<int, string>> */
     private const TRANSITIONS = [
         // HR now decides directly from a new submission: shortlist or reject.
@@ -242,6 +245,21 @@ class RecruitmentApplicationStatusService
         }
 
         return $this->record(null, $locked, $from, $to, null, $reason, systemReasonCode: self::REASON_AUTO_SHORTLIST);
+    }
+
+    /**
+     * M5: HR added this candidate to a campaign with no application stage,
+     * so the application goes straight onto the shortlist, named to the HR
+     * user who added it. For RecruitmentManualApplicantService only: inside
+     * its transaction, on the Submitted row it has just created.
+     */
+    public function applyManualAddition(User $actor, RecruitmentApplication $created): RecruitmentApplicationDecision
+    {
+        if ((string) $created->status !== Status::Submitted) {
+            throw ValidationException::withMessages(['statusTarget' => __('recruitment-applicant.status_change.not_allowed')]);
+        }
+
+        return $this->record($actor, $created, Status::Submitted, Status::Shortlisted, null, null, systemReasonCode: self::REASON_ADDED_BY_HR);
     }
 
     /** @return array<int, string> the moves this user may make from here */

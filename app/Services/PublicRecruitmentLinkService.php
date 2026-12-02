@@ -81,7 +81,15 @@ class PublicRecruitmentLinkService
                 throw new DomainException(__('recruitment.public_link.errors.publish_job_post'));
             }
 
-            if (! $formVersion || $formVersion->status !== 'published') {
+            // M5: a campaign with no application stage shares its advert only.
+            // Its link carries no form, and its audience never changes here.
+            $announcementOnly = $lockedCampaign->isNoApplication();
+            if ($announcementOnly) {
+                $formVersion = null;
+                $linkMode = HiringCampaign::NO_APPLICATION;
+            } elseif ($linkMode === HiringCampaign::NO_APPLICATION) {
+                throw new DomainException(__('recruitment.public_link.errors.invalid_mode'));
+            } elseif (! $formVersion || $formVersion->status !== 'published') {
                 throw new DomainException(__('recruitment.public_link.errors.publish_form'));
             }
 
@@ -102,7 +110,7 @@ class PublicRecruitmentLinkService
             $url = route('careers.show', ['token' => $token]);
             $link = $lockedCampaign->publicLinks()->create([
                 'job_post_version_id' => $jobVersion->getKey(),
-                'form_version_id' => $formVersion->getKey(),
+                'form_version_id' => $formVersion?->getKey(),
                 'token_hash' => hash('sha256', $token),
                 // The URL is stored encrypted so HR can copy it again after
                 // logging out, without us ever storing the plain token.
@@ -119,7 +127,7 @@ class PublicRecruitmentLinkService
                 'link_mode' => $linkMode,
                 'expires_at' => $effectiveExpiry?->toIso8601String(),
                 'job_post_version' => $jobVersion->version_no,
-                'form_version' => $formVersion->version_no,
+                'form_version' => $formVersion?->version_no,
             ]);
             $this->activityLogger->log('public_recruitment_link_generated', $link, $actor, [
                 'campaign_id' => $lockedCampaign->getKey(),
@@ -160,13 +168,14 @@ class PublicRecruitmentLinkService
             }
 
             $jobVersion = $campaign->jobPost?->currentVersion;
-            $formVersion = $campaign->applicationForm?->currentVersion;
+            // M5: an announcement link stays without a form.
+            $formVersion = $campaign->isNoApplication() ? null : $campaign->applicationForm?->currentVersion;
 
             if (! $jobVersion || $jobVersion->status !== 'published') {
                 throw new DomainException(__('recruitment.public_link.errors.publish_job_post'));
             }
 
-            if (! $formVersion || $formVersion->status !== 'published') {
+            if (! $campaign->isNoApplication() && (! $formVersion || $formVersion->status !== 'published')) {
                 throw new DomainException(__('recruitment.public_link.errors.publish_form'));
             }
 
@@ -177,13 +186,13 @@ class PublicRecruitmentLinkService
 
             $lockedLink->forceFill([
                 'job_post_version_id' => $jobVersion->getKey(),
-                'form_version_id' => $formVersion->getKey(),
+                'form_version_id' => $formVersion?->getKey(),
             ])->save();
 
             $this->recordEvent($campaign, $actor, RecruitmentEventType::PublicLinkChanged, 'Public recruitment link moved to the latest published versions.', [
                 'public_link_id' => $lockedLink->getKey(),
                 'job_post_version' => $jobVersion->version_no,
-                'form_version' => $formVersion->version_no,
+                'form_version' => $formVersion?->version_no,
             ]);
             $this->activityLogger->log('public_recruitment_link_refreshed', $lockedLink, $actor, $from + [
                 'campaign_id' => $campaign->getKey(),
@@ -235,7 +244,8 @@ class PublicRecruitmentLinkService
     public function isCurrent(PublicRecruitmentLink $link, HiringCampaign $campaign): bool
     {
         $jobVersion = $campaign->jobPost?->currentVersion;
-        $formVersion = $campaign->applicationForm?->currentVersion;
+        // M5: an announcement link carries no form, so only the advert counts.
+        $formVersion = $campaign->isNoApplication() ? null : $campaign->applicationForm?->currentVersion;
 
         return (! $jobVersion || $jobVersion->status !== 'published' || (int) $link->job_post_version_id === (int) $jobVersion->getKey())
             && (! $formVersion || $formVersion->status !== 'published' || (int) $link->form_version_id === (int) $formVersion->getKey());
@@ -344,7 +354,7 @@ class PublicRecruitmentLinkService
         $campaign = $link->campaign;
         $this->assertFrozenVersions($link);
 
-        if (! $this->acceptingApplications($campaign)) {
+        if ($campaign->isNoApplication() || ! $this->acceptingApplications($campaign)) {
             throw new PublicRecruitmentSubmissionException;
         }
 
@@ -409,6 +419,13 @@ class PublicRecruitmentLinkService
 
         $this->assertFrozenVersions($link);
 
+        // M5: nobody applies to a campaign with no application stage. The
+        // generic reason on purpose: the page already says so, and a post
+        // made around it learns nothing more.
+        if ($link->campaign->isNoApplication() || $link->formVersion === null) {
+            throw PublicRecruitmentSubmissionException::because('generic');
+        }
+
         if (! $this->acceptingApplications($link->campaign)) {
             throw PublicRecruitmentSubmissionException::because('campaign_closed');
         }
@@ -448,11 +465,17 @@ class PublicRecruitmentLinkService
     private function assertFrozenVersions(PublicRecruitmentLink $link): void
     {
         $campaignId = (int) $link->campaign_id;
+        // M5: an announcement link (a campaign with no application stage)
+        // carries the advert alone; every other link carries both.
+        $announcementOnly = $link->form_version_id === null && $link->campaign?->isNoApplication();
+
         if (
             $link->jobPostVersion?->status !== 'published'
             || (int) $link->jobPostVersion?->jobPost?->campaign_id !== $campaignId
-            || $link->formVersion?->status !== 'published'
-            || (int) $link->formVersion?->applicationForm?->campaign_id !== $campaignId
+            || (! $announcementOnly && (
+                $link->formVersion?->status !== 'published'
+                || (int) $link->formVersion?->applicationForm?->campaign_id !== $campaignId
+            ))
         ) {
             throw new PublicRecruitmentUnavailableException;
         }
@@ -467,14 +490,17 @@ class PublicRecruitmentLinkService
 
         return [
             'job_post' => $jobPost,
-            'form' => $this->applicationForms->publicSchema($campaign, (int) $link->form_version_id),
+            // M5: null for an announcement link; the page then shows no form.
+            'form' => $link->form_version_id === null
+                ? null
+                : $this->applicationForms->publicSchema($campaign, (int) $link->form_version_id),
             'context' => $jobPost['context'],
             'age_range' => [
                 'minimum' => $campaign->minimum_age,
                 'maximum' => $campaign->maximum_age,
             ],
             'link_mode' => $campaign->link_mode,
-            'accepting_applications' => $this->acceptingApplications($campaign),
+            'accepting_applications' => ! $campaign->isNoApplication() && $this->acceptingApplications($campaign),
             'opens_at' => $campaign->starts_at?->toIso8601String(),
             'closes_at' => $campaign->ends_at?->toIso8601String(),
         ];

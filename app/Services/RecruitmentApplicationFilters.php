@@ -306,9 +306,15 @@ class RecruitmentApplicationFilters
     public function campaignOptions(User $user): array
     {
         return HiringCampaign::query()
-            ->whereIn('id', RecruitmentApplication::query()
-                ->profileVisibleTo($user)
-                ->select('campaign_id'))
+            ->where(fn (Builder $query) => $query
+                ->whereIn('id', RecruitmentApplication::query()
+                    ->profileVisibleTo($user)
+                    ->select('campaign_id'))
+                // M5: candidates of an interviews-only campaign are added on
+                // this list, so it is listed before it has any.
+                ->orWhere(fn (Builder $query) => $query
+                    ->where('link_mode', HiringCampaign::NO_APPLICATION)
+                    ->visibleTo($user)))
             ->with('vacancy.position')
             ->latest('id')
             ->get()

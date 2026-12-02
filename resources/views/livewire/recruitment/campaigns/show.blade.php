@@ -6,12 +6,15 @@
     $fmt = fn ($date) => $date?->translatedFormat('j M Y');
 
     // The first unfinished step is the one to look at; the rest wait for it.
-    $steps = [
-        'details' => true,
-        'post' => $postReady,
-        'form' => $formReady,
-        'link' => $linkReady,
-    ];
+    // M5: a campaign with no application stage has no form and no link to wait for.
+    $steps = $noApplication
+        ? ['details' => true, 'post' => $postReady]
+        : [
+            'details' => true,
+            'post' => $postReady,
+            'form' => $formReady,
+            'link' => $linkReady,
+        ];
     $current = collect($steps)->search(fn ($done) => ! $done);
 
     $statusKey = match ($effective) {
@@ -102,7 +105,7 @@
                         <fieldset>
                             <legend class="text-body font-semibold text-secondary-dark">{{ __('recruitment-campaign.link_mode') }}</legend>
                             @if ($canChangeAudience)
-                                <div class="mt-3 grid gap-2 sm:grid-cols-3">
+                                <div class="mt-3 grid gap-2 sm:grid-cols-2">
                                     @foreach ($linkModes as $mode)
                                         <label wire:key="details-mode-{{ $mode }}"
                                             class="flex cursor-pointer items-start gap-3 rounded-control border p-3 transition has-[:checked]:border-primary has-[:checked]:bg-secondary-soft/30 border-secondary-light">
@@ -221,6 +224,27 @@
                 </div>
             </x-recruitment.campaign-step>
 
+            @if ($noApplication)
+            {{-- M5: no form. An optional link shares the announcement only. --}}
+            <x-recruitment.campaign-step number="3" id="step-link" :done="$linkReady" :current="false"
+                :locked="! $postReady"
+                :title="__('recruitment-campaign.page.step_announcement')"
+                :summary="__('recruitment-campaign.page.step_announcement_help')">
+                @if (! $postReady)
+                    <p class="text-body text-secondary-medium">{{ __('recruitment-campaign.page.announcement_waits') }}</p>
+                @elseif ($canSeeLinks)
+                    <livewire:recruitment.public-links.manager :campaign="$campaign" :key="'campaign-public-links-'.$campaign->id" />
+                @else
+                    <p class="text-body text-secondary-medium">{{ __('recruitment-campaign.page.link_no_permission') }}</p>
+                @endif
+                <p class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft pt-4 text-small text-ink-2" data-add-candidates-hint>
+                    <span>{{ __('recruitment-campaign.page.add_candidates_hint') }}</span>
+                    @can('viewAny', \App\Models\RecruitmentApplicant::class)
+                        <a href="{{ route('recruitment.applicants.index', ['campaign' => $campaign->id]) }}" wire:navigate class="font-semibold text-ink underline hover:text-primary">{{ __('recruitment-applicant.add_candidate.open') }}</a>
+                    @endcan
+                </p>
+            </x-recruitment.campaign-step>
+            @else
             {{-- 3. Application form --}}
             <x-recruitment.campaign-step number="3" id="step-form" :done="$formReady" :current="$current === 'form'"
                 :title="__('recruitment-campaign.page.step_form')"
@@ -262,6 +286,7 @@
                     <p class="text-body text-secondary-medium">{{ __('recruitment-campaign.page.link_no_permission') }}</p>
                 @endif
             </x-recruitment.campaign-step>
+            @endif
         </ol>
 
         {{-- Status panel --}}
@@ -278,15 +303,15 @@
                 @if ($isDraft)
                     <div class="mt-5">
                         <div class="flex items-center justify-between text-small font-semibold text-secondary-dark">
-                            <span>{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => 4]) }}</span>
+                            <span>{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => $readyTotal]) }}</span>
                         </div>
                         <div class="mt-2 h-2 overflow-hidden rounded-full bg-secondary-soft" role="progressbar"
-                            aria-valuemin="0" aria-valuemax="4" aria-valuenow="{{ $readyCount }}"
-                            aria-label="{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => 4]) }}">
-                            <div class="h-full rounded-full bg-ink transition-all" style="width: {{ $readyCount * 25 }}%"></div>
+                            aria-valuemin="0" aria-valuemax="{{ $readyTotal }}" aria-valuenow="{{ $readyCount }}"
+                            aria-label="{{ __('recruitment-campaign.page.ready_count', ['done' => $readyCount, 'total' => $readyTotal]) }}">
+                            <div class="h-full rounded-full bg-ink transition-all" style="width: {{ round($readyCount / $readyTotal * 100) }}%"></div>
                         </div>
                         <ul class="mt-4 space-y-2 text-small">
-                            @foreach (['post' => $postReady, 'form' => $formReady, 'link' => $linkReady] as $key => $ok)
+                            @foreach ($noApplication ? ['post' => $postReady] : ['post' => $postReady, 'form' => $formReady, 'link' => $linkReady] as $key => $ok)
                                 <li class="flex items-center gap-2 {{ $ok ? 'text-secondary-dark' : 'text-secondary-medium' }}" wire:key="ready-{{ $key }}">
                                     @if ($ok)
                                         <svg class="size-4 shrink-0 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7"/></svg>

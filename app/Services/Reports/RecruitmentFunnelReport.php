@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Enums\RecruitmentApplicationStatus;
 use App\Enums\RecruitmentInterviewStatus;
 use App\Enums\RecruitmentRequestStatus;
+use App\Models\HiringCampaign;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentHiringConversion;
 use App\Models\RecruitmentInterview;
@@ -12,6 +13,7 @@ use App\Models\RecruitmentJobOffer;
 use App\Models\RecruitmentRequest;
 use App\Models\User;
 use App\Models\Vacancy;
+use App\Services\RecruitmentManualApplicantService;
 use App\Services\RecruitmentScopeResolver;
 use Closure;
 use Illuminate\Support\Carbon;
@@ -49,7 +51,7 @@ class RecruitmentFunnelReport
 
         $applications = $scope->scopeApplications(RecruitmentApplication::query(), $this->viewer)
             ->when($from, fn ($q) => $q->where('submitted_at', '>=', $from))
-            ->get(['id', 'vacancy_id', 'status', 'submitted_at']);
+            ->get(['id', 'vacancy_id', 'campaign_id', 'campaign_invite_id', 'added_by_user_id', 'status', 'submitted_at']);
 
         $ids = $applications->pluck('id')->all();
 
@@ -111,6 +113,7 @@ class RecruitmentFunnelReport
             'offerAcceptancePercent' => $firstSent->count() ? round($accepted->count() / $firstSent->count() * 100, 1) : null,
             'offersExpired' => $offers->where('status', 'expired')->count(),
             'byStatus' => $this->statuses($applications, $total),
+            'bySource' => $this->sources($applications, $total),
             'byPosition' => $this->positions($applications, $interviews, $firstSent, $hiredAt),
         ];
     }
@@ -159,6 +162,35 @@ class RecruitmentFunnelReport
         return $applications->groupBy('status')
             ->map(fn (Collection $g, string $status) => [
                 'label' => $labels[$status] ?? $status,
+                'count' => $g->count(),
+                'percent' => $total ? round($g->count() / $total * 100, 1) : 0.0,
+            ])->sortByDesc('count')->values();
+    }
+
+    /**
+     * M5: how each application arrived. A candidate HR added by hand (a
+     * campaign with no application stage) counts apart from those who applied
+     * through a link, an invitation or the staff-only form.
+     *
+     * @return Collection<int, array{key: string, label: string, count: int, percent: float}>
+     */
+    private function sources(Collection $applications, int $total): Collection
+    {
+        $modes = HiringCampaign::query()
+            ->whereIn('id', $applications->pluck('campaign_id')->unique()->all())
+            ->pluck('link_mode', 'id');
+
+        $sourceOf = fn ($application): string => match (true) {
+            $application->added_by_user_id !== null => RecruitmentManualApplicantService::SOURCE,
+            $application->campaign_invite_id !== null => 'invite',
+            ($modes[$application->campaign_id] ?? null) === HiringCampaign::INTERNAL => 'internal',
+            default => 'public_link',
+        };
+
+        return $applications->groupBy($sourceOf)
+            ->map(fn (Collection $g, string $source) => [
+                'key' => $source,
+                'label' => __('recruitment-applicant.sources.'.$source),
                 'count' => $g->count(),
                 'percent' => $total ? round($g->count() / $total * 100, 1) : 0.0,
             ])->sortByDesc('count')->values();

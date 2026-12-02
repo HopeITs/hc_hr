@@ -13,13 +13,16 @@
     $arabicTitle = trim(preg_replace('/^مطلوب\s+متطوع\s+[—-]\s*/u', '', (string) $job_post['title']['ar']) ?? '');
     $jobTitle = ($locale === 'ar' && $arabicTitle !== '') ? $arabicTitle : $job_post['job_title'];
     $cityName = $context['city_name'][$locale] ?? $context['city_name']['en'] ?? $job_post['city'];
-    $sections = collect($form['sections'])->keyBy('key');
-    $fieldsBySection = collect($form['fields'])->groupBy('section');
+    // M5: an announcement link (no application stage) has no form at all.
+    $announcementOnly = $link_mode === 'no_application' || $form === null;
+    $sections = collect($form['sections'] ?? [])->keyBy('key');
+    $fieldsBySection = collect($form['fields'] ?? [])->groupBy('section');
     $stepCount = $fieldsBySection->count();
     $internal ??= null;
     $invitation ??= null;
     $invitedEmail = ($invitation['state'] ?? null) === 'ready' ? $invitation['email'] : null;
-    $showForm = ($internal === null || $internal['state'] === 'ready')
+    $showForm = ! $announcementOnly
+        && ($internal === null || $internal['state'] === 'ready')
         && ($invitation === null || $invitation['state'] === 'ready');
     $prefill = $internal['prefill'] ?? ($invitedEmail !== null ? ['email' => $invitedEmail] : []);
     $retryAnswers = $retryAnswers ?? [];
@@ -89,7 +92,12 @@
             @endif
         </div>
     @endif
-    @if (! $accepting_applications)
+    @if ($announcementOnly)
+        <div class="mt-4 rounded-[16px] border border-neutral-200 bg-card p-5 text-body text-neutral-700 shadow-e1" role="status" data-careers-announcement>
+            <p class="font-semibold text-neutral-900">{{ __('careers.no_application.title') }}</p>
+            <p class="mt-1">{{ __('careers.no_application.body') }}</p>
+        </div>
+    @elseif (! $accepting_applications)
         <div class="mt-4 rounded-[16px] border border-neutral-200 bg-card p-5 text-body text-neutral-700 shadow-e1" role="status">
             <p class="font-semibold text-neutral-900">{{ __('careers.not_accepting') }}</p>
             <p class="mt-1">{{ __('careers.view_only_notice') }}</p>

@@ -186,8 +186,14 @@ class Show extends Component
         $linkReady = $activeLink !== null;
         $linkCurrent = $activeLink === null || $links->isCurrent($activeLink, $campaign);
 
-        $readyCount = 1 + (int) $postReady + (int) $formReady + (int) $linkReady;
-        $allReady = $postReady && $formReady && $linkReady;
+        // M5: a campaign with no application stage needs its advert and
+        // nothing else; the link, if any, only shares the announcement.
+        $noApplication = $campaign->isNoApplication();
+        $readyTotal = $noApplication ? 2 : 4;
+        $readyCount = $noApplication
+            ? 1 + (int) $postReady
+            : 1 + (int) $postReady + (int) $formReady + (int) $linkReady;
+        $allReady = $noApplication ? $postReady : $postReady && $formReady && $linkReady;
 
         $isDraft = $effective === Status::Draft;
         $startsInFuture = ! $states->hasStarted($campaign);
@@ -222,9 +228,11 @@ class Show extends Component
             'linkCurrent' => $linkCurrent,
             'activeLink' => $activeLink,
             'readyCount' => $readyCount,
+            'readyTotal' => $readyTotal,
+            'noApplication' => $noApplication,
             'allReady' => $allReady,
             'canLaunch' => $mayPublish && $isDraft && ! $states->hasEnded($campaign),
-            'canPublishOnly' => $mayPublish && $isDraft && $postReady && $formReady,
+            'canPublishOnly' => $mayPublish && $isDraft && $postReady && ($formReady || $noApplication),
             'available' => $available,
             'applicationsCount' => $campaign->applications()->count(),
             'canManageJobPost' => $jobPost

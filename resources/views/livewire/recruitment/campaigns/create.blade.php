@@ -25,7 +25,7 @@
                     @foreach ($vacancies as $vacancy)
                         <label wire:key="vacancy-{{ $vacancy->id }}"
                             class="flex cursor-pointer items-start gap-3 rounded-control border border-secondary-light p-4 transition hover:bg-secondary-soft/30 has-[:checked]:border-primary has-[:checked]:bg-secondary-soft/30">
-                            <input type="radio" name="vacancyId" value="{{ $vacancy->id }}" wire:model="vacancyId"
+                            <input type="radio" name="vacancyId" value="{{ $vacancy->id }}" wire:model.live="vacancyId"
                                 class="mt-1 border-secondary-light text-primary focus:ring-ink">
                             <span class="min-w-0 flex-1">
                                 <span class="block text-body font-bold text-secondary-dark">{{ $vacancy->position?->title ?? '—' }}</span>
@@ -56,7 +56,14 @@
         <section class="rounded-surface border border-secondary-soft bg-card p-5 shadow-e1 sm:p-6" aria-labelledby="create-mode-heading">
             <h2 id="create-mode-heading" class="text-subtitle font-bold text-secondary-dark">{{ __('recruitment-campaign.link_mode') }}</h2>
             <p class="mt-1 text-body text-secondary-medium">{{ __('recruitment-campaign.link_mode_hint') }}</p>
-            <div class="mt-4 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-labelledby="create-mode-heading">
+            @if ($suggestedMode)
+                {{-- M5: the post is recruited without an application stage. --}}
+                <p class="mt-3 flex items-start gap-2 rounded-control border border-line bg-soft p-3 text-small text-ink" data-mode-suggested>
+                    <x-ic name="info" class="mt-0.5 size-4 shrink-0" />
+                    <span>{{ __('recruitment-campaign.mode_suggested') }}</span>
+                </p>
+            @endif
+            <div class="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-labelledby="create-mode-heading">
                 @foreach ($linkModes as $mode)
                     <label wire:key="mode-{{ $mode }}"
                         class="flex cursor-pointer items-start gap-3 rounded-control border border-secondary-light p-4 transition hover:bg-secondary-soft/30 has-[:checked]:border-primary has-[:checked]:bg-secondary-soft/30">

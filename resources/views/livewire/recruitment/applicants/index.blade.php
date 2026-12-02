@@ -48,6 +48,10 @@
         </div>
     </div>
 
+    @if ($addCandidateCampaignId)
+        <livewire:recruitment.applicants.add-candidate :campaign-id="$addCandidateCampaignId" :key="'add-candidate-'.$addCandidateCampaignId" />
+    @endif
+
     {{-- Review stage as a pipeline: each step is a filter and shows how many applicants are standing on it. --}}
     <section aria-labelledby="review-stage-title" class="{{ $panel }} p-5">
         <div class="flex flex-wrap items-baseline justify-between gap-2">

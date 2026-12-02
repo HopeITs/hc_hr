@@ -45,12 +45,16 @@ return [
         'internal' => 'Staff only',
         'public_open' => 'Anyone',
         'invitation_only' => 'A named list only',
+        'no_application' => 'Interviews only (no applications)',
     ],
     'mode_hints' => [
         'internal' => 'Current staff sign in with their HC-HR account to apply. Their details are filled in for them.',
         'public_open' => 'Open to the public through a shared link.',
         'invitation_only' => 'Only people whose name and email are added in advance.',
+        'no_application' => 'The vacancy is announced without an application form. HR adds the candidates on the applicants list and they go straight to interview.',
     ],
+    'mode_suggested' => 'Suggested for this post: candidates come through people we know, so there is no application stage. You can choose another option.',
+    'needs_post' => 'Publish the job post first.',
     'notify' => [
         'restricted_launched_subject' => 'A hiring campaign was launched',
         'restricted_launched_line' => 'Campaign #:campaign has launched. Audience: :audience.',
@@ -139,6 +143,11 @@ return [
         'step_link' => 'Application link',
         'step_link_help' => 'The secure address you share. It shows the published post and form.',
         'link_waits' => 'Publish the job post and the application form first. The link always shows their published versions.',
+        // M5: the optional link of a campaign with no application stage.
+        'step_announcement' => 'Announcement link (optional)',
+        'step_announcement_help' => 'A secure address that shows the published advert without any form, to share where you announce the vacancy. Candidates are added from the applicants list.',
+        'announcement_waits' => 'Publish the job post first. The link shows its published version.',
+        'add_candidates_hint' => 'Candidates are added by HR from the applicants list, then go straight to interview.',
         'link_no_permission' => 'Someone with permission to manage links needs to create the link.',
         'published_version' => 'Version :version is published.',
         'draft_not_published' => 'A draft is saved but not published yet.',

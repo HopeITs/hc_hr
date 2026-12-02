@@ -156,6 +156,8 @@ class CampaignTable extends LivewireTable
         $icon = match ($mode) {
             HiringCampaign::PUBLIC_OPEN => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/>',
             HiringCampaign::INTERNAL => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>',
+            // M5: people HR adds by hand (a person with a plus).
+            HiringCampaign::NO_APPLICATION => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 19a6 6 0 00-12 0M9 11a4 4 0 100-8 4 4 0 000 8zM19 8v6M16 11h6"/>',
             default => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M3 7v10h18V7M3 7h18"/>',
         };
 
