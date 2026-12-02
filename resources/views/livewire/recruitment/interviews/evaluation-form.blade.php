@@ -52,8 +52,9 @@
                             <legend class="px-1 font-medium">{{ $indicator->label() }}</legend>
                             <div class="flex flex-wrap gap-3">
                                 @foreach (['green', 'red', 'not_observed'] as $mark)
-                                    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2">
-                                        <input type="radio" name="{{ $field }}.mark" wire:model="{{ $field }}.mark" value="{{ $mark }}">
+                                    <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control border-2 border-line-soft bg-card px-3 py-1.5 transition hover:border-line has-[:checked]:border-ink has-[:checked]:bg-selection has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
+                                        <input type="radio" name="{{ $field }}.mark" wire:model="{{ $field }}.mark" value="{{ $mark }}" class="peer sr-only forced-colors:not-sr-only">
+                                        <span aria-hidden="true" class="size-4 shrink-0 rounded-full border border-ink-3 peer-checked:bg-[radial-gradient(circle,#fff_0_2px,#252629_2.5px)] forced-colors:hidden"></span>
                                         <x-status :tone="match ($mark) { 'green' => 'done', 'red' => 'attn', default => 'wait' }"
                                             :label="__('recruitment-evaluation-indicators.'.$mark)" />
                                     </label>

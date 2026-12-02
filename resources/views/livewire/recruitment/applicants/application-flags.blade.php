@@ -36,7 +36,7 @@
         <form wire:submit="create" class="mt-4 grid gap-3 border-t border-neutral-200 pt-4 md:grid-cols-2">
             <div>
                 <x-forms.input-label for="flagType" required>{{ __('recruitment-applicant.flags.type') }}</x-forms.input-label>
-                <select id="flagType" wire:model="type" class="mt-1 w-full rounded-control border-neutral-300 text-sm">
+                <select id="flagType" wire:model.live="type" class="mt-1 hc-field text-sm">
                     @foreach (\App\Models\RecruitmentApplicationFlag::types() as $option)
                         <option value="{{ $option }}">{{ __('recruitment-applicant.flags.types.'.$option) }}</option>
                     @endforeach
@@ -44,7 +44,7 @@
             </div>
             <div>
                 <x-forms.input-label for="flagIndicator" required>{{ __('recruitment-evaluation-indicators.title') }}</x-forms.input-label>
-                <select id="flagIndicator" wire:model="indicatorKey" class="mt-1 w-full rounded-control border-line text-sm">
+                <select id="flagIndicator" wire:model="indicatorKey" class="mt-1 hc-field text-sm">
                     <option value="">{{ __('recruitment-evaluation-indicators.select') }}</option>
                     @foreach ($indicators as $indicator)
                         <option value="{{ $indicator->key }}">{{ $indicator->label() }}</option>
@@ -53,8 +53,8 @@
                 <x-forms.input-error field="flagIndicator" input-id="flagIndicator" />
             </div>
             <div>
-                <x-forms.input-label for="flagNote">{{ __('recruitment-applicant.flags.note') }}</x-forms.input-label>
-                <textarea id="flagNote" wire:model="note" maxlength="1000" rows="2" class="mt-1 w-full rounded-control border-neutral-300 text-sm"></textarea>
+                <x-forms.input-label for="flagNote" :required="$type === 'red'">{{ __('recruitment-evaluation-indicators.note') }}</x-forms.input-label>
+                <textarea id="flagNote" wire:model="note" aria-required="{{ $type === 'red' ? 'true' : 'false' }}" maxlength="1000" rows="2" class="mt-1 hc-field text-sm"></textarea>
                 <x-forms.input-error field="flagNote" input-id="flagNote" />
             </div>
             <div class="md:col-span-2">
