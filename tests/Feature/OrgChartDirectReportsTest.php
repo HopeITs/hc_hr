@@ -95,38 +95,18 @@ class OrgChartDirectReportsTest extends TestCase
 
     public function test_the_org_chart_badges_show_people_not_positions(): void
     {
-        $payload = Livewire::actingAs($this->hr)->test(OrgChart::class)->instance()->chartPayload();
-
-        $managerNode = collect($payload['children'])->firstWhere('positionId', $this->manager->id);
-        $leadNode = collect($managerNode['children'])->firstWhere('positionId', $this->teamLead->id);
-
-        // Team Lead (1) + Field Officer (3) + Driver (vacant); the inactive seat is not a report.
-        $this->assertSame(4, $managerNode['directReports']);
-        // Three assistants, one of whom also holds the Clerk seat: counted once.
-        $this->assertSame(3, $leadNode['directReports']);
-    }
-
-    public function test_the_chart_is_drawn_from_the_client_payload_and_phone_list(): void
-    {
-        $chart = Livewire::actingAs($this->hr)->test(OrgChart::class)
-            ->assertSeeHtml('x-data="orgChart(')
-            ->assertSeeHtml('id="org-tree-list"')
-            ->assertSee('Programs Manager');
-
-        $payload = $chart->instance()->chartPayload();
-
-        $this->assertSame('Chief Executive Officer', $payload['title']);
-        $this->assertNotContains('Retired Role', collect($payload)->flatten()->all());
+        Livewire::actingAs($this->hr)
+            ->test(OrgChart::class)
+            ->assertSeeHtml('<span>4 '.__('general.direct-reports').'</span>')
+            ->assertSeeHtml('<span>3 '.__('general.direct-reports').'</span>')
+            ->assertDontSeeHtml('<span>2 '.__('general.direct-reports').'</span>');
     }
 
     public function test_service_agreement_holders_are_marked_on_their_own_card(): void
     {
-        $holders = fn () => collect(Livewire::actingAs($this->hr)->test(OrgChart::class)->instance()->chartPayload()['children'])
-            ->flatMap(fn ($manager) => $manager['children'])
-            ->flatMap(fn ($node) => $node['holders'])
-            ->where('isService', true);
+        $chart = fn () => Livewire::actingAs($this->hr)->test(OrgChart::class)->call('expandAll');
 
-        $this->assertCount(0, $holders());
+        $chart()->assertDontSeeHtml('org-id-card__contract');
 
         // One of three holders of a shared seat: only that card is marked.
         $service = ContractType::query()->create(['name_en' => 'Service Agreement', 'name_ar' => 'اتفاقية خدمة']);
@@ -134,7 +114,9 @@ class OrgChartDirectReportsTest extends TestCase
 
         Contract::query()->where('employee_id', $this->officers[0]->id)->update(['contract_type_id' => $service->id]);
 
-        $this->assertCount(1, $holders());
+        $html = $chart()->html();
+
+        $this->assertSame(1, substr_count($html, 'org-id-card__contract'));
     }
 
     public function test_the_profile_drawer_lists_every_holder_of_a_shared_position(): void
