@@ -329,12 +329,9 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->assertSame('red', $evaluation->fresh()->indicator_answers['mission_alignment']['mark']);
         $this->assertSame(1, $evaluation->fresh()->version);
 
-        // Unanimous "no" still leaves the decision entirely to HR.
+        // A general red indicator leaves the seat open.
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $this->assertContains(AppStatus::Finalist, $statuses->targets($this->application->fresh()));
-        $statuses->change($this->hr, $this->application->fresh(), AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($this->hr, $this->application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
-        $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
+        $this->assertNotContains(AppStatus::Finalist, $statuses->targets($this->application->fresh()));
         $this->assertSame('red', Evaluation::query()->where('reviewer_user_id', $this->reviewerB->id)->firstOrFail()->indicator_answers['mission_alignment']['mark']);
     }
 
@@ -371,7 +368,13 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
             ->assertSee('Automatic selection')
             ->assertSee('2 green indicators')
-            ->assertSee(trans('recruitment-automatic-selection.reason', ['green_count' => 2, 'red_count' => 0], 'ar'));
+            ->assertDontSee(trans('recruitment-automatic-selection.reason', ['green_count' => 2, 'red_count' => 0], 'ar'));
+
+        app()->setLocale('ar');
+        Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
+            ->assertSee(trans('recruitment-automatic-selection.reason', ['green_count' => 2, 'red_count' => 0], 'ar'))
+            ->assertDontSee('2 green indicators');
+        app()->setLocale('en');
 
         $this->evaluate($this->reviewerA, expectedVersion: $first->version);
         Notification::assertSentToTimes($this->hr, RecruitmentAutomaticSelectionNotice::class, 1);
@@ -382,10 +385,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
 
         Livewire::test(ApplicantShow::class, ['applicantId' => $this->application->applicant_id])
             ->call('beginStatusChange', $this->application->id, AppStatus::Finalist)
-            ->set('statusReason', 'Reviewed the revised evaluation.')
-            ->call('changeStatus')
-            ->assertHasNoErrors();
-        $this->assertSame(AppStatus::Finalist, $this->application->fresh()->status);
+            ->assertForbidden();
+        $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
     }
 
     public function test_an_open_interview_blocks_selection_until_it_is_cancelled(): void
@@ -511,6 +512,79 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             'tie for the only seat' => [1, ['One' => [2, false], 'Two' => [2, false]], [], 'One, Two'],
             'nobody eligible' => [1, ['Red' => [2, true]], [], 'general red indicator'],
             'legacy evaluations' => [1, ['Legacy' => null], [], null],
+        ];
+    }
+
+    #[DataProvider('repeatInterviewCases')]
+    public function test_repeat_interviews_automatically_resolve_only_the_tied_seat(string $lastMark, bool $needsAnotherRound): void
+    {
+        Notification::fake();
+        $third = $this->makeUser($this->application->vacancy->createdFromRequest->scopeCity, 'manager');
+        $other = $this->applyTo($this->application->campaign, $this->makeApplicant('Repeat interview candidate'), ['status' => AppStatus::Shortlisted]);
+        $firstOther = $this->scheduleInterview($other, '2026-10-07T10:00');
+        $this->atInterviewTime();
+        $this->evaluate($this->reviewerA);
+        $this->evaluate($this->reviewerB);
+        $this->travelTo(Carbon::parse('2026-10-07 11:00:00'));
+        $this->completeRepeatInterview($firstOther);
+        $this->evaluate($this->reviewerA, interview: $firstOther);
+        $this->evaluate($this->reviewerB, interview: $firstOther);
+        $this->assertNotNull($other->vacancy->fresh()->automatic_selection_tie);
+        $this->assertSame([], app(RecruitmentApplicationStatusService::class)->targets($other->fresh()));
+
+        $runRound = function (int $firstDay, string $lastMark) use ($other, $third): void {
+            foreach ([$this->application, $other] as $index => $candidate) {
+                $panel = [$this->reviewerA, $this->reviewerB];
+                if ($index === 1) {
+                    $panel[] = $third;
+                }
+
+                $day = sprintf('2026-10-%02d', $firstDay + $index);
+                $round = $this->scheduling()->schedule($this->hr, $candidate->fresh(), [
+                    'type' => 'final',
+                    'startsAt' => $day.'T10:00',
+                    'duration' => 60,
+                    'locationType' => 'in_person',
+                    'locationValue' => 'Homs office',
+                    'participants' => collect($panel)->mapWithKeys(fn (User $reviewer): array => [$reviewer->id => Participant::ROLE_INTERVIEWER])->all(),
+                ], false);
+                $this->travelTo(Carbon::parse($day.' 11:00:00'));
+                $this->completeRepeatInterview($round);
+                $this->assertValidationError(fn () => $this->service()->close($this->hr, $round->fresh(), Status::Completed), 'evaluation');
+                foreach ($panel as $reviewer) {
+                    if ($index === 1 && $reviewer->is($third)) {
+                        $this->assertSame(AppStatus::Interviewed, $this->application->fresh()->status);
+                    }
+                    $mark = $index === 1 && $reviewer->is($third) ? $lastMark : 'green';
+                    $this->evaluate($reviewer, ['mark' => $mark], interview: $round);
+                }
+            }
+        };
+
+        $runRound(8, $lastMark);
+        if ($needsAnotherRound) {
+            $this->assertSame(AppStatus::Interviewed, $this->application->fresh()->status);
+            $this->assertNotNull($other->vacancy->fresh()->automatic_selection_tie);
+            Notification::assertSentTo($this->hr, RecruitmentAutomaticSelectionNotice::class, fn ($notice): bool => str_contains(
+                $notice->toArray($this->hr)['body']['en'], 'still tied',
+            ));
+            $runRound(10, 'not_observed');
+        }
+
+        $this->assertSame(AppStatus::Selected, $this->application->fresh()->status);
+        $this->assertStringContainsString('2 green indicators', $this->application->decisions()->latest('id')->value('reason_text'));
+        $this->assertSame(AppStatus::Interviewed, $other->fresh()->status);
+        $this->assertNull($other->vacancy->fresh()->automatic_selection_tie);
+        Notification::assertSentTo($this->hr, RecruitmentAutomaticSelectionNotice::class, fn ($notice): bool => str_contains(
+            $notice->toArray($this->hr)['body']['en'], 'selected a candidate',
+        ));
+    }
+
+    public static function repeatInterviewCases(): array
+    {
+        return [
+            'clear winner after repeat interviews' => ['not_observed', false],
+            'persistent tie advances to another round' => ['green', true],
         ];
     }
 
@@ -913,6 +987,13 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         // Reviewer B still owes theirs.
         $this->assertSame([$this->interview->id], RecruitmentInterview::query()->awaitingEvaluationBy($this->reviewerB)->pluck('id')->all());
         $this->assertNotNull($later);
+    }
+
+    private function completeRepeatInterview(RecruitmentInterview $interview): void
+    {
+        $this->scheduling()->recordOutcome(
+            $this->hr, $interview, $interview->status, $interview->scheduled_at->toIso8601String(), Status::Completed, null,
+        );
     }
 
     // ------------------------------------------------------------------

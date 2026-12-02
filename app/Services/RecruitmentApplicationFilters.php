@@ -58,7 +58,7 @@ class RecruitmentApplicationFilters
 
     /**
      * @param  array<string, mixed>  $filters  campaign, status, city, tag, source, cv,
-     *                                         previous, ai_suggestion, endorsement_group, evaluation, match,
+     *                                         previous, ai_suggestion, evaluation, match,
      *                                         submitted_from, submitted_to, search
      */
     public function query(User $user, array $filters = []): Builder
@@ -75,7 +75,6 @@ class RecruitmentApplicationFilters
         $this->cv($query, $filters['cv'] ?? null);
         $this->previousApplicant($query, $filters['previous'] ?? null);
         $this->aiSuggestion($query, $filters['ai_suggestion'] ?? null);
-        $this->endorsementGroup($query, $filters['endorsement_group'] ?? null);
         $this->evaluationRecommendation($query, $filters['evaluation'] ?? null);
         $this->matchScore($query, $filters['match'] ?? null);
         $this->submittedBetween($query, $filters['submitted_from'] ?? null, $filters['submitted_to'] ?? null);
@@ -414,16 +413,6 @@ class RecruitmentApplicationFilters
     }
 
     /** @return array<string, string> */
-    public function endorsementGroupOptions(): array
-    {
-        return [
-            'preferred' => __('recruitment-applicant.endorsement.group_preferred'),
-            'alternative' => __('recruitment-applicant.endorsement.group_alternative'),
-            'unvoted' => __('recruitment-applicant.endorsement.group_unvoted'),
-        ];
-    }
-
-    /** @return array<string, string> */
     public function evaluationRecommendationOptions(): array
     {
         return collect(RecruitmentEvaluationRecommendation::values())
@@ -456,29 +445,6 @@ class RecruitmentApplicationFilters
                     ->whereColumn('prior.submitted_at', '=', "{$table}.submitted_at")
                     ->whereColumn('prior.id', '<', "{$table}.id")))
             ->limit(1);
-    }
-
-    /**
-     * Filter by endorsement group: 'preferred' (HR + manager), 'alternative'
-     * (one side only), 'unvoted' (neither side).
-     *
-     * Uses a distinct-role subquery so two HR votes never count as preferred.
-     */
-    public function endorsementGroup(Builder $query, mixed $group): Builder
-    {
-        if (! in_array($group, ['preferred', 'alternative', 'unvoted'], true)) {
-            return $query;
-        }
-
-        $endorsementCount = \App\Models\RecruitmentApplicationEndorsement::query()
-            ->selectRaw('count(distinct voter_role)')
-            ->whereColumn('application_id', $query->qualifyColumn('id'));
-
-        return match ($group) {
-            'preferred' => $query->whereRaw('('.$endorsementCount->toSql().') >= 2', $endorsementCount->getBindings()),
-            'alternative' => $query->whereRaw('('.$endorsementCount->toSql().') = 1', $endorsementCount->getBindings()),
-            'unvoted' => $query->whereRaw('('.$endorsementCount->toSql().') = 0', $endorsementCount->getBindings()),
-        };
     }
 
     private function cvFiles(Builder $query): QueryBuilder

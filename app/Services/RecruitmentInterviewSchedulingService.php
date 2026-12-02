@@ -130,6 +130,7 @@ class RecruitmentInterviewSchedulingService
         $interview = DB::transaction(function () use ($actor, $application, $details, $participants, $required, $notifyCandidate, &$notices): RecruitmentInterview {
             $locked = $this->lockApplication($application);
             $this->assertSchedulable($locked);
+            $this->assertTieBreakPanel($locked, $participants);
             $this->assertSlotAvailable($locked, $details, array_keys($participants));
 
             $interview = RecruitmentInterview::query()->forceCreate([
@@ -246,6 +247,7 @@ class RecruitmentInterviewSchedulingService
                 ? $this->validateRequiredParticipants($actor, $application, $input['requiredParticipants'], $locked)
                 : [];
             $participants = $this->withRequiredParticipants($participants, $required);
+            $this->assertTieBreakPanel($application, $participants);
             $this->assertSlotAvailable($application, $details, array_keys($participants), $locked->getKey());
 
             $changes = [];
@@ -866,6 +868,23 @@ class RecruitmentInterviewSchedulingService
         }
 
         return $locked;
+    }
+
+    /** @param array<int, string> $participants */
+    private function assertTieBreakPanel(RecruitmentApplication $application, array $participants): void
+    {
+        $tie = $application->vacancy()->first()?->automatic_selection_tie['candidates'] ?? null;
+        if ($tie === null) {
+            return;
+        }
+
+        if (! isset($tie[$application->id])) {
+            throw ValidationException::withMessages(['participants' => __('recruitment-automatic-selection.tied_candidates_only')]);
+        }
+
+        if (! in_array(count(array_intersect($participants, (array) config('recruitment.evaluations.reviewer_roles', []))), [2, 3], true)) {
+            throw ValidationException::withMessages(['participants' => __('recruitment-automatic-selection.panel_required')]);
+        }
     }
 
     private function assertSchedulable(RecruitmentApplication $locked): void

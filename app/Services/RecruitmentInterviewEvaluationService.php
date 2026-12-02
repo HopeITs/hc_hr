@@ -202,6 +202,16 @@ class RecruitmentInterviewEvaluationService
                 throw ValidationException::withMessages(['evaluation' => __('recruitment-applicant.evaluations.errors.already_closed')]);
             }
 
+            $baseline = $locked->application?->vacancy?->automatic_selection_tie['candidates'][$locked->application_id] ?? null;
+            if ($baseline !== null && $locked->id > $baseline) {
+                $panel = $locked->currentParticipants()
+                    ->whereIn('role', (array) config('recruitment.evaluations.reviewer_roles', []))
+                    ->pluck('user_id');
+                if ($panel->diff($locked->evaluations()->active()->pluck('reviewer_user_id'))->isNotEmpty()) {
+                    throw ValidationException::withMessages(['evaluation' => __('recruitment-automatic-selection.panel_pending')]);
+                }
+            }
+
             $locked->forceFill(['evaluations_closed_at' => now(), 'evaluations_closed_by_user_id' => $actor->getKey()])->save();
 
             $this->activity->log(

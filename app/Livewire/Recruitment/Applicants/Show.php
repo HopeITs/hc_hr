@@ -9,7 +9,6 @@ use App\Models\RecruitmentApplication;
 use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentApplicationStatusService;
 use App\Services\RecruitmentCvArchiveService;
-use App\Services\RecruitmentEndorsementService;
 use App\Services\RecruitmentMatchingIndicators;
 use App\Services\RecruitmentScopeResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -175,26 +174,11 @@ class Show extends Component
         $this->dispatch('focus-element', id: $opener);
     }
 
-    public function endorse(int $applicationId, RecruitmentEndorsementService $endorsements): void
-    {
-        $application = $this->resolveApplication($applicationId);
-        $endorsements->endorse(auth()->user(), $application);
-        $this->toast(__('recruitment-applicant.endorsement.endorsed'));
-    }
-
-    public function retractEndorsement(int $applicationId, RecruitmentEndorsementService $endorsements): void
-    {
-        $application = $this->resolveApplication($applicationId);
-        $endorsements->retract(auth()->user(), $application);
-        $this->toast(__('recruitment-applicant.endorsement.retracted'));
-    }
-
     public function render(
         RecruitmentScopeResolver $scopes,
         RecruitmentApplicationStatusService $statuses,
         RecruitmentCvArchiveService $archive,
         RecruitmentMatchingIndicators $indicators,
-        RecruitmentEndorsementService $endorsements,
     ) {
         $user = auth()->user();
         $applicant = $this->resolveApplicant();
@@ -204,13 +188,13 @@ class Show extends Component
             ->with([
                 'campaign.vacancy.createdFromRequest.scopeCity',
                 'campaign.vacancy.position',
+                'vacancy',
                 'formVersion',
                 'answers',
                 'files.archivedBy.profile',
                 'files.archiveNote',
                 'files.cvAnalysis',
                 'files.media',
-                'endorsements',
                 'decisions' => fn ($decisions) => $decisions->latest('decided_at')->latest('id'),
                 'decisions.decidedBy.profile',
                 'indicatorSnapshot',
@@ -255,9 +239,6 @@ class Show extends Component
             'archiveNeedsReason' => $archiveFile !== null && $archive->requiresReason($archiveFile),
             // Read-only: evaluating indicators never touches the application.
             'indicatorSets' => $indicators->evaluateMany($applications),
-            'endorsementService' => $endorsements,
-            'canEndorse' => $user->can('recruitment-applicants.endorse')
-                && $endorsements->voterRole($user) !== null,
         ]);
     }
 

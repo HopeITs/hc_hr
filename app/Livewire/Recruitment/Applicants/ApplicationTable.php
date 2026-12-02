@@ -79,10 +79,6 @@ class ApplicationTable extends LivewireTable
     #[Reactive]
     public int|string|null $campaignFilter = null;
 
-    /** 'preferred' | 'alternative' | 'unvoted' | null */
-    #[Reactive]
-    public ?string $endorsementGroup = null;
-
     /** 'yes' | 'maybe' | 'no' | 'none' | null */
     #[Reactive]
     public ?string $evaluationRecommendation = null;
@@ -219,7 +215,7 @@ class ApplicationTable extends LivewireTable
         $query = RecruitmentApplication::query()
             ->profileVisibleTo(auth()->user())
             ->addSelect(['has_previous_application' => $filters->earlierApplication(RecruitmentApplication::query())])
-            ->with(['applicant', 'campaign.vacancy.position', 'cvFiles', 'endorsements', 'tags', 'flags', 'aiScreening'])
+            ->with(['applicant', 'campaign.vacancy.position', 'cvFiles', 'tags', 'flags', 'aiScreening'])
             ->when(
                 $this->canViewEvaluationDashboard(),
                 fn (Builder $applications): Builder => $applications->with([
@@ -231,7 +227,6 @@ class ApplicationTable extends LivewireTable
 
         $filters->status($query, $this->stageStatus);
         $filters->campaign($query, $this->campaignFilter);
-        $filters->endorsementGroup($query, $this->endorsementGroup);
         $filters->evaluationRecommendation($query, $this->evaluationRecommendation);
 
         return $query;
@@ -384,22 +379,6 @@ class ApplicationTable extends LivewireTable
                 })
                 ->asHtml(),
 
-            Column::make(__('recruitment-applicant.endorsement.column'), function (RecruitmentApplication $application): string {
-                $roles = $application->endorsements->pluck('voter_role')->unique()->values();
-                $count = $roles->count();
-                $group = match (true) {
-                    $count >= 2 => 'preferred',
-                    $count === 1 => 'alternative',
-                    default => 'unvoted',
-                };
-                if ($group === 'unvoted') {
-                    return '<span class="whitespace-nowrap text-small text-secondary-medium">'.e(__('recruitment-applicant.endorsement.group_unvoted')).'</span>';
-                }
-
-                return self::PILL.'"><span aria-hidden="true" class="size-1.5 rounded-full '.($group === 'preferred' ? 'bg-neutral-900' : 'bg-neutral-500').'"></span>'
-                    .e(__('recruitment-applicant.endorsement.group_'.$group)).'</span>';
-            })->asHtml(),
-
             ...($this->canViewEvaluationDashboard() ? [
                 Column::make(__('recruitment-applicant.dashboard.evaluation_column'), function (RecruitmentApplication $application): string {
                     $counts = $application->interviews
@@ -516,9 +495,6 @@ class ApplicationTable extends LivewireTable
 
             SelectFilter::make(__('recruitment-applicant.previous_applicant'), fn (Builder $query, $value) => $filters->previousApplicant($query, $value), 'previous')
                 ->options($filters->previousOptions()),
-
-            SelectFilter::make(__('recruitment-applicant.endorsement.groups_label'), fn (Builder $query, $value) => $filters->endorsementGroup($query, $value), 'endorsement_group')
-                ->options($filters->endorsementGroupOptions()),
 
             ...($this->canViewEvaluationDashboard() ? [
                 SelectFilter::make(__('recruitment-applicant.dashboard.evaluation_filter'), fn (Builder $query, $value) => $filters->evaluationRecommendation($query, $value), 'evaluation')

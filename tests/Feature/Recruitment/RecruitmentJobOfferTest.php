@@ -273,8 +273,7 @@ class RecruitmentJobOfferTest extends TestCase
 
         $this->assertSame(
             [
-                [AppStatus::Interviewed, AppStatus::Finalist],
-                [AppStatus::Finalist, AppStatus::Selected],
+                [AppStatus::Interviewed, AppStatus::Selected],
                 [AppStatus::Selected, AppStatus::OfferSent], [AppStatus::OfferSent, AppStatus::OfferRejected],
                 [AppStatus::OfferRejected, AppStatus::OfferSent], [AppStatus::OfferSent, AppStatus::OfferAccepted],
             ],
@@ -907,8 +906,7 @@ class RecruitmentJobOfferTest extends TestCase
         // owns the earlier recruitment stages.
         $application = $this->applyTo($campaign ?? $this->campaign, $this->makeApplicant($name), ['status' => AppStatus::Interviewed]);
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $application, AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
+        $statuses->applyAutomaticSelection($this->hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         return $application->fresh();
     }
