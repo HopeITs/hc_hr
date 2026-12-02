@@ -69,6 +69,9 @@ final class RecruitmentEventType extends Enum
     /** M3: somebody with a say added a note to the request. */
     const CommentAdded = 25;
 
+    /** The approver of an open step left their seat; the step went to whoever holds it now. */
+    const StepReassigned = 26;
+
     public static function getLocalizedName(int $value): array
     {
         $val = match ($value) {
@@ -97,6 +100,7 @@ final class RecruitmentEventType extends Enum
             self::ExternalConfirmationRecorded => ['text' => ['en' => 'External confirmation recorded', 'ar' => 'سُجّل تأكيد خارجي'], 'color' => 'secondary-light'],
             self::NotifiedPartiesInformed => ['text' => ['en' => 'Accounts and HR Syria informed', 'ar' => 'أُعلم المحاسبون وHR سوريا'], 'color' => 'secondary-light'],
             self::CommentAdded => ['text' => ['en' => 'Note added', 'ar' => 'أُضيفت ملاحظة'], 'color' => 'secondary-light'],
+            self::StepReassigned => ['text' => ['en' => 'Step handed to the new holder', 'ar' => 'انتقلت الخطوة إلى شاغل المنصب الجديد'], 'color' => 'secondary-light'],
             default => ['text' => ['en' => 'Unknown', 'ar' => 'غير معروف'], 'color' => 'secondary-light'],
         };
 

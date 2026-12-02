@@ -246,4 +246,13 @@ return [
         'none' => 'none',
     ],
 
+    // The requester is the named alternative of a colleague away on the same dates (ManagerAbsence::coverDuties).
+    'cover-duty' => [
+        'badge' => 'Alternative',
+        'title' => 'This person is covering for a colleague on these dates',
+        'line' => 'Named alternative of :name (leave :status, :from to :to)',
+        'advisory' => 'For your information: the request is not blocked. Decide whether someone else should cover.',
+        'notice' => 'Note: they are the named alternative of :names on these dates.',
+    ],
+
 ];

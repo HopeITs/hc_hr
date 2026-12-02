@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\LeaveRequestStatus;
 use App\Models\City;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
@@ -12,6 +13,7 @@ use App\Notifications\HRSawLeaveRequest;
 use App\Notifications\LeaveAlternativeChanged;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
+use App\Notifications\NamedAsLeaveCover;
 use App\Notifications\NewLeaveRequest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
@@ -88,6 +90,33 @@ class LeaveNotificationService
             $hrRecipients,
             new ActionLeaveRequest($leaveRequest, 'hr'),
         );
+
+        $this->sendCoverNamed($leaveRequest, $actor);
+    }
+
+    /**
+     * The alternative of an accepted leave is told they cover (decided
+     * 2026-12-02). Once per leave and person, whichever path names them.
+     */
+    public function sendCoverNamed(LeaveRequest $leaveRequest, ?User $actor = null): void
+    {
+        $leaveRequest = $this->loadContext($leaveRequest)->loadMissing('alternativeEmployee.account');
+        $cover = $leaveRequest->alternativeEmployee;
+
+        if ((int) $leaveRequest->status !== LeaveRequestStatus::Accepted || ! $cover?->is_active || $cover->account === null) {
+            return;
+        }
+
+        $recipients = $this->eligibleUniqueUsers(collect([$cover->account]), [$actor?->id]);
+        $ledger = app(NotificationDeliveryLedger::class);
+
+        foreach ($recipients as $user) {
+            if ($ledger->claim('leave-cover-named', (int) $user->id, [(int) $leaveRequest->id], $leaveRequest->start_at) === []) {
+                continue;
+            }
+
+            $user->notify(new NamedAsLeaveCover($leaveRequest));
+        }
     }
 
     public function sendHrReview(LeaveRequest $leaveRequest, ?User $actor = null): void
@@ -195,6 +224,7 @@ class LeaveNotificationService
             $fromId !== null ? $names->get($fromId) : null,
             $toId !== null ? $names->get($toId) : null,
         ));
+        $this->sendCoverNamed($leaveRequest->unsetRelation('alternativeEmployee'), $actor);
     }
 
     private function loadContext(LeaveRequest $leaveRequest): LeaveRequest

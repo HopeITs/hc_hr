@@ -28,7 +28,7 @@ class User extends Authenticatable implements HasLocalePreference
 
     protected $fillable = ['email', 'password', 'employee_id'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'temporary_password'];
 
     /**
      * Answers derived from this user's roles and grants, kept for the life of
@@ -56,6 +56,16 @@ class User extends Authenticatable implements HasLocalePreference
     public function preferredLocale(): ?string
     {
         return $this->locale ?: null;
+    }
+
+    /** The temporary password HR may still hand over: set, not yet changed, not expired. */
+    public function handableTemporaryPassword(): ?string
+    {
+        return $this->must_change_password
+            && $this->temporary_password !== null
+            && $this->temporary_password_expires_at?->isFuture()
+                ? $this->temporary_password
+                : null;
     }
 
     public function profile(): BelongsTo
@@ -507,6 +517,21 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
+     * Any new password ends the temporary one (EmployeeActivation): changed by
+     * its owner, reset through the link, or set by an administrator.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (User $user): void {
+            if ($user->isDirty('password') && ! $user->isDirty('temporary_password')) {
+                $user->must_change_password = false;
+                $user->temporary_password = null;
+                $user->temporary_password_expires_at = null;
+            }
+        });
+    }
+
+    /**
      * Every many-to-many from the user (roles, permissions) is a morph one.
      * Writing its pivot (attach, detach, sync, updateExistingPivot, as the
      * role switcher and AccessRevoker do) drops the memo before the write.
@@ -541,6 +566,9 @@ class User extends Authenticatable implements HasLocalePreference
             'email_verified_at' => 'datetime',
             'password_setup_held_at' => 'datetime',
             'password' => 'hashed',
+            'temporary_password' => 'encrypted',
+            'temporary_password_expires_at' => 'datetime',
+            'must_change_password' => 'boolean',
         ];
     }
 

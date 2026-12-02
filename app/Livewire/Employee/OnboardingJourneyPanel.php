@@ -79,6 +79,22 @@ class OnboardingJourneyPanel extends Component
         );
     }
 
+    /**
+     * A new temporary password for an account whose owner has not signed in
+     * with theirs yet (lost, or expired). HR of the city only, like creating it.
+     */
+    public function reissueTemporaryPassword(EmployeeActivation $activation): void
+    {
+        abort_unless(auth()->user()?->activeRoleIs('HR'), 403);
+
+        $account = $this->authorizedEmployee()->account;
+        abort_unless($account !== null && $account->must_change_password, 403);
+
+        $activation->reissueTemporaryPassword($account);
+
+        $this->toast(__('employees.journey.temporary-password-reissued'), 'success');
+    }
+
     /** HR standing in for the manager (the manager has their own page, which uses the same service calls). */
     public function scheduleManagerOrientation(OnboardingJourneys $journeys): void
     {
@@ -154,7 +170,10 @@ class OnboardingJourneyPanel extends Component
             'journey' => $employee->onboardingJourney,
             'steps' => $journeys->steps($employee),
             'mug' => $employee->onboardingJourney ? $journeys->mug($employee) : null,
-            'canCreateLoginAccount' => (auth()->user()?->activeRoleIs('HR') ?? false) && Gate::allows('update', $employee),
+            'canCreateLoginAccount' => $isCityHr = (auth()->user()?->activeRoleIs('HR') ?? false) && Gate::allows('update', $employee),
+            // The first password HR hands over, until the employee changes it (EmployeeActivation).
+            'temporaryPassword' => $isCityHr ? $employee->account?->handableTemporaryPassword() : null,
+            'canReissueTemporaryPassword' => $isCityHr && (bool) $employee->account?->must_change_password,
             'canViewContracts' => auth()->user()?->hasActivePermission('contracts.view') ?? false,
             'canCreateContracts' => auth()->user()?->hasActivePermission('contracts.create') ?? false,
         ]);

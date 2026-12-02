@@ -8,6 +8,13 @@
 
     <div class="w-full bg-card rounded-surface shadow-e1 border border-line-soft p-9 max-w-3xl">
 
+        @if (auth()->user()?->must_change_password)
+            {{-- Signed in with the temporary password HR handed over: change it first (EnsurePasswordChanged). --}}
+            <p class="mb-6 rounded-control border-s-4 border-ink bg-soft p-3 text-small font-semibold text-ink" role="status" data-testid="temporary-password-notice">
+                {{ __('auth.temporary_password_change') }}
+            </p>
+        @endif
+
         <form wire:submit.prevent="updatePassword" class="space-y-8">
 
             <div class="w-full">

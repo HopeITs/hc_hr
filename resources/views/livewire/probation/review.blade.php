@@ -51,6 +51,9 @@
                         'date' => $date($review->decided_at),
                     ]) }}
                 </p>
+                @if ($onBehalfOf)
+                    <p class="text-small text-ink-2" data-testid="probation-on-behalf">{{ __('probation.on-behalf', ['names' => $onBehalfOf]) }}</p>
+                @endif
                 <p class="text-small text-ink-2">{{ __('probation.nothing-applied') }}</p>
             </div>
         </x-card>

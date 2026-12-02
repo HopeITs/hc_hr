@@ -78,6 +78,27 @@ class RecruitmentApproverResolver
             ->values();
     }
 
+    /**
+     * The users who hold the step's scope today: the active holders of a
+     * manager position, or of the HR role a city or the organisation is
+     * reviewed by. Empty for a scope it does not know.
+     *
+     * @return array<int, int>
+     */
+    public function holderIdsForScope(?int $scopeType, ?int $scopeId): array
+    {
+        return match ($scopeType) {
+            RecruitmentScopeType::DirectReports => $scopeId === null || ($position = Position::query()->find($scopeId)) === null
+                ? []
+                : $this->activeUserIdsForPosition($position),
+            RecruitmentScopeType::City => $scopeId === null
+                ? []
+                : $this->activeUserIdsForRole($this->scopes->governorateHrRole($scopeId)),
+            RecruitmentScopeType::Organization => $this->activeUserIdsForRole('HR-SYR'),
+            default => [],
+        };
+    }
+
     private function manager(RecruitmentRequest $request): RecruitmentApproverAssignment
     {
         $requester = $request->requester()->firstOrFail();
@@ -191,7 +212,16 @@ class RecruitmentApproverResolver
             ->all();
     }
 
-    /** @return array<int, int> */
+    /**
+     * Everyone active who holds the role, whichever role they are switched
+     * into right now. model_has_roles.is_active marks the role a user is
+     * currently working in (one at a time, reset at sign-in), not whether
+     * they hold it: filtering on it routed a city's requests away from its HR
+     * whenever they were working as an employee, and away from someone who
+     * had just inherited the role with the seat and not yet signed in.
+     *
+     * @return array<int, int>
+     */
     private function activeUserIdsForRole(string $role): array
     {
         return DB::table(config('permission.table_names.model_has_roles').' as assignments')
@@ -199,7 +229,6 @@ class RecruitmentApproverResolver
             ->join('users', 'users.id', '=', 'assignments.model_id')
             ->join('employees', 'employees.id', '=', 'users.employee_id')
             ->where('assignments.model_type', User::class)
-            ->where('assignments.is_active', true)
             ->where('roles.name', $role)
             ->where('employees.is_active', true)
             ->distinct()

@@ -12,6 +12,7 @@ return [
     'nothing-applied' => 'لم يتغيّر العقد. الموارد البشرية تقرّر ما يلي.',
     'waiting-hint' => 'لم يردّ المدير المباشر بعد.',
     'by' => 'بواسطة :name في :date',
+    'on-behalf' => 'قرّره HR نيابةً عن :names خلال الإجازة.',
     'fields' => [
         'employee' => 'المتطوع',
         'position' => 'المنصب',

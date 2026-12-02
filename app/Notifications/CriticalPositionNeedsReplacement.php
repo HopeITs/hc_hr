@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Position;
+use App\Notifications\Contracts\CopiedToLeaveCover;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -11,7 +12,7 @@ use Illuminate\Notifications\Notification;
  * the direct manager are told once per episode. HR gets a link to the suggested
  * replacements; the manager, who may not see that panel, gets the position page.
  */
-class CriticalPositionNeedsReplacement extends Notification
+class CriticalPositionNeedsReplacement extends Notification implements CopiedToLeaveCover
 {
     use Queueable;
 
@@ -49,5 +50,11 @@ class CriticalPositionNeedsReplacement extends Notification
             'url' => $url,
             'subject' => ['type' => 'critical_position', 'id' => $this->position->id, 'action' => null],
         ];
+    }
+
+    /** The manager's own notice: their alternative gets a copy while they are on leave. */
+    public function copiesToLeaveCover(object $notifiable): bool
+    {
+        return true;
     }
 }

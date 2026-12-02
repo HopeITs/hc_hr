@@ -67,6 +67,22 @@ class Review extends Component
             'review' => $review,
             'canDecide' => ! $review->isDecided() && $reviews->canDecide(auth()->user(), $review),
             'lastThirdStart' => $reviews->lastThirdStart($review->contract),
+            // HR answered while every manager was on leave (ProbationReviews::decidedOnBehalfOf).
+            'onBehalfOf' => $review->isDecided() ? $this->onBehalfOf($review) : null,
         ])->title(__('probation.title'));
+    }
+
+    /** The managers HR answered for, as recorded with the request; null when the manager answered. */
+    private function onBehalfOf(ProbationReview $review): ?string
+    {
+        $ids = \Spatie\Activitylog\Models\Activity::query()
+            ->where('log_name', 'probation')
+            ->where('description', 'probation_requested')
+            ->where('subject_type', $review->getMorphClass())
+            ->where('subject_id', $review->getKey())
+            ->latest('id')
+            ->first()?->properties['on_behalf_of'] ?? [];
+
+        return $ids === [] ? null : \App\Models\Employee::query()->whereKey($ids)->get()->map->name->implode('، ');
     }
 }

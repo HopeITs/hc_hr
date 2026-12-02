@@ -68,6 +68,8 @@ Schedule::command(SendBoardMeetingReminders::class)->dailyAt('08:18');
 Schedule::command(SendOrientationReminders::class)->dailyAt('08:10');
 // Track 7: weekly reminders to the owner of an overdue account, electronics, card or manager-session step.
 Schedule::command(App\Console\Commands\SendOnboardingStepReminders::class)->dailyAt('08:12');
+// A recruitment hire's account opens on the morning their contract starts, with a temporary password for HR to hand over.
+Schedule::command(App\Console\Commands\OpenHireAccounts::class)->dailyAt('07:00')->withoutOverlapping();
 // P6: "welcome X to the team" goes to the department on the first day, not when the contract is saved.
 Schedule::command(App\Console\Commands\SendNewColleagueWelcomes::class)->dailyAt('08:14');
 // People whose contract just started join the mail lists their rules match (pending, for the control panel).

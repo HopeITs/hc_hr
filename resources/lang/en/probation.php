@@ -12,6 +12,7 @@ return [
     'nothing-applied' => 'The contract was not changed. HR decides what happens next.',
     'waiting-hint' => 'The direct manager has not answered yet.',
     'by' => 'By :name on :date',
+    'on-behalf' => 'Decided by HR on behalf of :names, who was on leave.',
     'fields' => [
         'employee' => 'Volunteer',
         'position' => 'Position',

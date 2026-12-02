@@ -18,11 +18,13 @@ use App\Notifications\DigitalIdReportedLost;
 use App\Notifications\FolderShared;
 use App\Notifications\HRSawLeaveRequest;
 use App\Notifications\LeaveAlternativeChanged;
+use App\Notifications\LeaveCoverCopy;
 use App\Notifications\LeaveDecisionReminder;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
 use App\Notifications\LeavingReasonsMissing;
 use App\Notifications\ManagerOrientationOverdue;
+use App\Notifications\NamedAsLeaveCover;
 use App\Notifications\NewCenterCreated;
 use App\Notifications\NewEmployeeWelcome;
 use App\Notifications\NewLeaveRequest;
@@ -69,6 +71,8 @@ enum NotificationCategory: string
         LeaveRequestObjected::class => self::LeaveUpdates,
         LeaveRequestCancelled::class => self::LeaveUpdates,
         LeaveAlternativeChanged::class => self::LeaveUpdates,
+        NamedAsLeaveCover::class => self::LeaveUpdates,
+        LeaveCoverCopy::class => self::LeaveUpdates,
         ActionLeaveBalance::class => self::LeaveUpdates,
         BirthdayChoiceDecided::class => self::LeaveUpdates,
         ContractsAutoRenewedSummary::class => self::Contracts,

@@ -29,4 +29,7 @@ return [
 
     'meta-title' => 'Sign In · HopeHR — Christian Hope Center',
     'meta-description' => 'Sign in to HopeHR, the internal human resources portal of Christian Hope Center. Access is limited to authorised staff accounts.',
+    // A new account's own first password (EnsurePasswordChanged, Login).
+    'temporary_password_change' => 'You signed in with a temporary password. Choose your own password to continue.',
+    'temporary_password_expired' => 'This temporary password has expired. Ask HR for a new one.',
 ];

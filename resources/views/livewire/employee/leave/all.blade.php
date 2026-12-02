@@ -382,7 +382,12 @@ use App\Enums\LeaveRequestStatus;
                 <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="rounded-xl border border-line-soft p-4">
                         <dt class="text-small text-ink-2">{{ __('general.name') }}</dt>
-                        <dd class="mt-1 break-words font-semibold text-ink"><bdi>{{ $decisionLeave->leaveBalance->contract->employee->name }}</bdi></dd>
+                        <dd class="mt-1 break-words font-semibold text-ink">
+                            <bdi>{{ $decisionLeave->leaveBalance->contract->employee->name }}</bdi>
+                            @if (! empty($decisionCoverDuties))
+                                <x-tag variant="soft" class="ms-1" data-testid="cover-duty-badge">{{ __('leaves.cover-duty.badge') }}</x-tag>
+                            @endif
+                        </dd>
                     </div>
 
                     <div class="rounded-xl border border-line-soft p-4">
@@ -468,6 +473,8 @@ use App\Enums\LeaveRequestStatus;
                 @if($decisionOverlap)
                     @include('livewire.team.partials.overlap-warning', ['overlap' => $decisionOverlap])
                 @endif
+
+                @include('livewire.employee.leave.partials.cover-duty', ['duties' => $decisionCoverDuties ?? []])
 
                 {{-- Decision Section --}}
                 @if($decisionLeave->status === LeaveRequestStatus::Pending)
