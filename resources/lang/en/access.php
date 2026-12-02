@@ -101,7 +101,7 @@ return [
         'submit' => 'Submit for approval', 'cancel' => 'Cancel',
         'approve' => 'Approve', 'reject' => 'Reject',
         'request-changes' => 'Request changes', 'direct-open' => 'Open a vacancy directly',
-        'approve-finance' => 'Financial approval', 'submit-without-manager' => 'Submit without manager approval',
+        'submit-without-manager' => 'Submit without manager approval',
         'download-cv' => 'Download CVs',
         'add-notes' => 'Add internal notes',
         'delete-notes' => 'Delete internal notes',

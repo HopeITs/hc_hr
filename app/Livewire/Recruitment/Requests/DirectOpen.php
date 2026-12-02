@@ -27,7 +27,7 @@ use Livewire\Component;
  * The request half of this form is the ordinary one — a direct opening may
  * shorten the approvals, never the facts. What is added is the documentation
  * that makes it honest: who actually asked, why the workflow was bypassed, and
- * lines saying how the manager and finance approvals were really given. The
+ * a line saying how the manager's approval was really given. The
  * HR action is recorded automatically through the signed-in opener.
  *
  * The lists here are narrowed to the governorate this HR answers for, which is

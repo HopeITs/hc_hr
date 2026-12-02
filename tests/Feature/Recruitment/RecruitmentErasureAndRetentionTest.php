@@ -5,6 +5,7 @@ namespace Tests\Feature\Recruitment;
 use App\Enums\RecruitmentApplicationStatus as Status;
 use App\Jobs\ScanRecruitmentApplicantFile;
 use App\Models\City;
+use App\Models\RecruitmentAiScreening;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplicantNote;
@@ -101,6 +102,7 @@ class RecruitmentErasureAndRetentionTest extends TestCase
         // Not one row lost; the CV reading (derived from the file) and the file's bytes are the only things removed.
         $this->assertSame($before, $this->rowCounts());
         $this->assertSame(0, RecruitmentCvAnalysis::query()->count());
+        $this->assertSame(0, RecruitmentAiScreening::query()->count());
         $this->assertSame(0, DB::table('media')->count());
         $this->assertSame([], Storage::disk('recruitment-quarantine')->allFiles());
 
@@ -706,6 +708,11 @@ class RecruitmentErasureAndRetentionTest extends TestCase
         RecruitmentCvAnalysis::query()->forceCreate([
             'file_id' => $file->id, 'application_id' => $application->id, 'status' => 'done', 'analyzer_version' => 'test',
             'facts_json' => ['employers' => ['Rana Trading Co']], 'comparison_json' => [], 'analyzed_at' => now(),
+        ]);
+        RecruitmentAiScreening::query()->create([
+            'application_id' => $application->id, 'file_id' => $file->id, 'status' => RecruitmentAiScreening::COMPLETED,
+            'score' => 80, 'suggestion' => RecruitmentAiScreening::SUGGEST_SHORTLIST,
+            'summary' => 'Rana ran budgets at Rana Trading Co', 'strengths_json' => ['budgets'], 'gaps_json' => [], 'screened_at' => now(),
         ]);
 
         return [$applicant->fresh(), $application->fresh(), $hr];

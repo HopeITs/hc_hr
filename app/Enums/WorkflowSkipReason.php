@@ -20,11 +20,18 @@ final class WorkflowSkipReason extends Enum
     /** The requester is the only person who could have decided this step. */
     const RequesterIsApprover = 3;
 
+    /**
+     * The step was removed from the workflow while the request was in flight
+     * (the financial approval, retired on 2026-12-06), so the system skipped it.
+     */
+    const StepRetired = 4;
+
     public static function getLocalizedName(int $value): array
     {
         $val = match ($value) {
             self::SelfApprovalEscalated => ['text' => ['en' => "Escalated to the approver's manager", 'ar' => 'صُعِّدت لمدير الموافِق'], 'color' => 'secondary-medium'],
             self::TopLevelRequester => ['text' => ['en' => 'Requester is at the top of the org chart', 'ar' => 'المُقدِّم على رأس الهيكل'], 'color' => 'secondary-medium'],
+            self::StepRetired => ['text' => ['en' => 'The step was removed from the workflow', 'ar' => 'أُزيلت الخطوة من مسار الموافقات'], 'color' => 'secondary-medium'],
             default => ['text' => ['en' => 'Unknown', 'ar' => 'غير معروف'], 'color' => 'secondary-light'],
         };
 

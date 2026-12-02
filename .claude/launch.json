@@ -441,6 +441,25 @@
             },
             "port": 8420,
             "autoPort": false
+        },
+        {
+            "name": "hc-hr org chart (synthetic SQLite)",
+            "runtimeExecutable": "C:/laragon/bin/php/php-8.5/php.exe",
+            "runtimeArgs": [
+                "-d",
+                "extension=sqlite3",
+                "-S",
+                "127.0.0.1:8407",
+                "-t",
+                "public",
+                "tests/Usability/Baseline/router.php"
+            ],
+            "env": {
+                "X2_HOME": "C:/laragon/tmp/hc-hr-org",
+                "X2_PORT": "8407"
+            },
+            "port": 8407,
+            "autoPort": false
         }
     ]
 }

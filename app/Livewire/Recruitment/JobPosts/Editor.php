@@ -7,7 +7,6 @@ use App\Models\City;
 use App\Models\HiringCampaign;
 use App\Models\JobPost;
 use App\Models\JobPostVersion;
-use App\Models\Program;
 use App\Services\RecruitmentJobPostService;
 use App\Traits\WithAlerts;
 use DomainException;
@@ -24,25 +23,14 @@ class Editor extends Component
 
     public string $city = '';
 
-    public string $program = '';
-
-    public string $programAr = '';
-
     /** @var array<int, string> */
     public array $cityOptions = [];
-
-    /** @var array<int, string> */
-    public array $programOptions = [];
 
     public string $jobTitle = '';
 
     public string $titleEn = '';
 
     public string $titleAr = '';
-
-    public string $bodyEn = '';
-
-    public string $bodyAr = '';
 
     public int $versionId;
 
@@ -78,10 +66,7 @@ class Editor extends Component
         $this->campaign = $campaign;
         $this->cityOptions = City::query()->where('is_active', true)->orderBy('name_en')->pluck('name_en')
             ->map(fn ($name) => mb_strtoupper(trim((string) $name)))->filter()->unique()->values()->all();
-        $this->programOptions = Program::query()->where('is_active', true)->orderBy('name')->pluck('name')
-            ->map(fn ($name) => mb_strtoupper(trim((string) $name)))->filter()->unique()->values()->all();
         $this->cityOptions = collect([$this->city, ...$this->cityOptions])->filter()->unique()->values()->all();
-        $this->programOptions = collect([$this->program, ...$this->programOptions])->filter()->unique()->values()->all();
     }
 
     public function saveDraft(RecruitmentJobPostService $service): void
@@ -99,7 +84,7 @@ class Editor extends Component
     public function updating(string $name): void
     {
         // Editing the content makes the "published" prompt out of date.
-        if (in_array($name, ['city', 'program', 'jobTitle', 'bodyEn', 'bodyAr'], true)) {
+        if (in_array($name, ['city', 'jobTitle'], true)) {
             $this->justPublished = false;
         }
     }
@@ -154,11 +139,6 @@ class Editor extends Component
         $this->infoToast($this->notice);
     }
 
-    public function updatedProgram(): void
-    {
-        $this->programAr = '';
-    }
-
     public function updated(): void
     {
         if (! $this->hasConflict) {
@@ -169,7 +149,6 @@ class Editor extends Component
     public function render(RecruitmentJobPostService $service)
     {
         return view('livewire.recruitment.job-posts.editor', [
-            'context' => $service->announcementContext($this->campaign, ['city' => $this->city, 'program' => $this->program, 'program_ar' => $this->programAr]),
             'nextStep' => $this->justPublished ? $this->nextStep() : null,
         ]);
     }
@@ -197,21 +176,18 @@ class Editor extends Component
     private function validatedValues(): array
     {
         $validated = $this->validate([
-            'city' => ['required', 'string', 'max:80'], 'program' => ['required', 'string', 'max:100'],
-            'programAr' => ['nullable', 'string', 'max:100'],
+            'city' => ['required', 'string', 'max:80'],
             'jobTitle' => ['required', 'string', 'max:120'],
-            'bodyEn' => ['nullable', 'string', 'max:10000'],
-            'bodyAr' => ['nullable', 'string', 'max:10000'],
         ]);
 
+        // The ad is "We Are Hiring", the city and the job title: no program
+        // and no body. The bilingual headings are part of the public
+        // snapshot, but they are a fixed Hope Center format rather than a
+        // second pair of fields HR needs to maintain.
         return [
-            'city' => $validated['city'], 'program' => $validated['program'], 'program_ar' => $validated['programAr'] ?? '', 'job_title' => $validated['jobTitle'],
-            // The bilingual headings are part of the public snapshot, but
-            // they are a fixed Hope Center format rather than a second pair
-            // of fields HR needs to maintain.
+            'city' => $validated['city'], 'job_title' => $validated['jobTitle'],
             'title_en' => "We're Hiring — {$validated['jobTitle']}",
             'title_ar' => $this->arabicHeading(),
-            'body_en' => $validated['bodyEn'] ?? '', 'body_ar' => $validated['bodyAr'] ?? '',
         ];
     }
 
@@ -219,13 +195,9 @@ class Editor extends Component
     private function fillValues(array $values): void
     {
         $this->city = $values['city'];
-        $this->program = $values['program'];
-        $this->programAr = $values['program_ar'] ?? '';
         $this->jobTitle = $values['job_title'];
         $this->titleEn = $values['title_en'];
         $this->titleAr = $values['title_ar'];
-        $this->bodyEn = $values['body_en'];
-        $this->bodyAr = $values['body_ar'];
     }
 
     /** @param array<string, mixed> $state */
@@ -261,9 +233,9 @@ class Editor extends Component
         $payload = $version->public_payload_json;
 
         return [
-            'city' => (string) ($payload['city'] ?? ''), 'program' => (string) ($payload['program'] ?? ''), 'program_ar' => (string) ($payload['program_ar'] ?? ''),
+            'city' => (string) ($payload['city'] ?? ''),
             'job_title' => (string) ($payload['job_title'] ?? ''), 'title_en' => (string) $version->title_en,
-            'title_ar' => (string) $version->title_ar, 'body_en' => (string) $version->body_en, 'body_ar' => (string) $version->body_ar,
+            'title_ar' => (string) $version->title_ar,
         ];
     }
 

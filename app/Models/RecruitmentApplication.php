@@ -111,6 +111,12 @@ class RecruitmentApplication extends Model
         return $this->hasOne(RecruitmentApplicationIndicatorSnapshot::class, 'application_id');
     }
 
+    /** The AI's score and suggested decision; a suggestion only. */
+    public function aiScreening(): HasOne
+    {
+        return $this->hasOne(RecruitmentAiScreening::class, 'application_id');
+    }
+
     public function notes(): HasMany
     {
         return $this->hasMany(RecruitmentApplicantNote::class, 'application_id');

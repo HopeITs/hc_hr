@@ -38,8 +38,9 @@ class MailListGapsTest extends TestCase
             ->set('city_id', $aleppo->id)
             ->assertSeeHtml('data-testid="mail-list-suggested"');
 
-        // A search narrows past what a list holds, so nothing is suggested (the menu stays).
-        $chart->set('search', 'anything')->assertDontSeeHtml('data-testid="mail-list-suggested"')
+        // A filter that narrows past what a list holds: nothing is suggested (the menu stays).
+        // The search is not one of them any more: it only highlights cards in the browser.
+        $chart->set('critical_only', true)->assertDontSeeHtml('data-testid="mail-list-suggested"')
             ->assertSeeHtml('data-testid="mail-list-menu"');
     }
 

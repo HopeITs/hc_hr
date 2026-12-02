@@ -104,9 +104,9 @@ class RecruitmentRequestListTest extends TestCase
     public function test_an_approver_keeps_the_review_tab_when_nothing_is_waiting(): void
     {
         $workflow = $this->workflow();
-        $finance = $workflow['finance']->fresh();
+        $hr = $workflow['hr']->fresh();
 
-        $screen = Livewire::actingAs($finance)
+        $screen = Livewire::actingAs($hr)
             ->test(Index::class)
             ->assertSee(__('recruitment.request_views.needs_review'));
 

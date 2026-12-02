@@ -29,7 +29,6 @@ class RecruitmentApproverResolver
     ): RecruitmentApproverAssignment {
         return match ((int) $step->step_key) {
             WorkflowStepKey::ManagerApproval => $this->manager($request),
-            WorkflowStepKey::FinanceApproval => $this->finance(),
             WorkflowStepKey::GovernorateHrApproval => $this->governorateHr($request),
             WorkflowStepKey::HrSyriaDirectOpenApproval => $this->hrSyria(),
             default => new RecruitmentApproverAssignment(
@@ -60,7 +59,6 @@ class RecruitmentApproverResolver
     ): Collection {
         $ids = match ($stepKey) {
             WorkflowStepKey::ManagerApproval => $this->managerCandidateIds($requester),
-            WorkflowStepKey::FinanceApproval => $this->financeCandidateIds(),
             WorkflowStepKey::GovernorateHrApproval => $scopeCityId === null
                 ? []
                 : $this->activeUserIdsForRole($this->scopes->governorateHrRole($scopeCityId)),
@@ -150,30 +148,6 @@ class RecruitmentApproverResolver
         }
 
         return [];
-    }
-
-    private function finance(): RecruitmentApproverAssignment
-    {
-        $ids = $this->financeCandidateIds();
-
-        return new RecruitmentApproverAssignment(
-            'finance-approver',
-            RecruitmentScopeType::Organization,
-            null,
-            count($ids) === 1 ? $ids[0] : null,
-            count($ids) === 1 ? [] : ['reason' => $ids === [] ? 'no_active_holder' : 'multiple_active_holders'],
-        );
-    }
-
-    /** @return array<int, int> */
-    private function financeCandidateIds(): array
-    {
-        return User::query()
-            ->whereIn('id', $this->scopes->financeApproverUserIds())
-            ->whereHas('profile', fn ($query) => $query->where('is_active', true))
-            ->pluck('id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
     }
 
     private function governorateHr(RecruitmentRequest $request): RecruitmentApproverAssignment

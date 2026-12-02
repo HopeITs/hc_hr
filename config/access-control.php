@@ -49,7 +49,6 @@ return [
         // The chair and the secretary of the board are two people, not two jobs any role holds.
         'board-meetings.manage',
         'board-meetings.write-minutes',
-        'recruitment-requests.approve-finance',
         'recruitment-requests.submit-without-manager',
         // Whoever holds the mail provider's control panel confirms that people were added to the
         // groups there. Granted to that one person from Access Management, never to a role.
@@ -203,20 +202,18 @@ return [
         'entitlements' => ['manage-library', 'assign'],
 
         /*
-         * Recruitment module. Two of these are never attached to a role:
-         * 'approve-finance' identifies the single organization-wide financial
-         * approver, and 'submit-without-manager' marks the handful of people at
-         * the top of the org chart who have no manager to approve their own
-         * requests. Both are granted per user from Access Management — granting
-         * either to a role would silently turn every holder of that role into a
-         * financial approver, or let anyone skip manager approval. See
+         * Recruitment module. One of these is never attached to a role:
+         * 'submit-without-manager' marks the handful of people at the top of
+         * the org chart who have no manager to approve their own requests. It
+         * is granted per user from Access Management — granting it to a role
+         * would let anyone skip manager approval. See
          * config/recruitment.php:user_level_permissions.
          */
         'recruitment-requests' => [
             'view', 'manage', 'submit', 'cancel',
             'approve', 'reject', 'request-changes',
             'direct-open', 'export',
-            'approve-finance', 'submit-without-manager',
+            'submit-without-manager',
         ],
         'recruitment-vacancies' => ['view', 'manage'],
         'recruitment-campaigns' => ['view', 'manage'],
@@ -803,6 +800,13 @@ return [
             'startNew' => 'recruitment-indicators.manage',
             'save' => 'recruitment-indicators.manage',
         ],
+        // Accepting the AI screening's suggestions shortlists and rejects, so
+        // it asks the same bulkReject policy; the ids are re-scoped in
+        // RecruitmentApplicationStatusService::applyAiSuggestions().
+        'recruitment.applicants.bulk-ai-suggestions' => [
+            'open' => 'recruitment-applicants.bulk-reject',
+            'apply' => 'recruitment-applicants.bulk-reject',
+        ],
         'recruitment.indicators.rules' => [
             'save' => 'recruitment-indicators.manage',
             'resetToDefaults' => 'recruitment-indicators.manage',
@@ -984,7 +988,10 @@ return [
         // request-changes), so no single name fits: it resolves the step this
         // user is waited on for, and RecruitmentApprovalService asks the
         // matching policy under a row lock before writing.
-        'recruitment.requests.details' => ['askForChanges', 'askToReject', 'cancelChangeRequest', 'decide'],
+        // addComment (M3): the accountants of the request's city add notes by
+        // position and hold no permission to name here; it re-resolves the
+        // request through visibleTo() and asks RecruitmentRequestPolicy::comment.
+        'recruitment.requests.details' => ['askForChanges', 'askToReject', 'cancelChangeRequest', 'decide', 'addComment'],
         // View switch, validated against the views this user's counts allow;
         // rows still come from the visibleTo() query.
         'recruitment.requests.index' => ['setRequestView'],
@@ -1022,6 +1029,7 @@ return [
             'refreshTags', 'filterByStatus', 'updatedStageStatus', 'updatedCampaignFilter', 'updatedEvaluationRecommendation',
         ],
         'recruitment.applicants.bulk-reject' => ['cancel'],
+        'recruitment.applicants.bulk-ai-suggestions' => ['cancel'],
         // Phase 2 Task 7. Form-only state: the participant list is validated
         // user by user (exists, active) by the scheduling service on save,
         // which is the mapped action. closePanel clears component state only.

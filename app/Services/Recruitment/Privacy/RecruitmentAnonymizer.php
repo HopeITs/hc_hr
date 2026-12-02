@@ -95,6 +95,10 @@ class RecruitmentAnonymizer
             $this->stripInterviews($interviewIds, $now);
             $this->stripOffers($applicationIds, $now);
             $this->stripNotesAndDecisions($id, $applicationIds);
+            // The AI's summary was written from the CV, so it goes with the person.
+            if ($applicationIds !== []) {
+                DB::table('recruitment_ai_screenings')->whereIn('application_id', $applicationIds)->delete();
+            }
             $purged = $this->purgeFiles($id, $now);
 
             $this->audit->record(

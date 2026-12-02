@@ -39,15 +39,16 @@ class JobPostGeneratorTest extends TestCase
         $state = app(RecruitmentJobPostService::class)->openEditor($campaign, $hr);
         $payload = $state['version']->public_payload_json;
 
+        // The ad carries the city and the job title only: no program, no body.
         $this->assertSame([
             'city' => 'HOMS',
-            'program' => 'DISC',
+            'program' => '',
             'job_title' => 'IT Specialist',
         ], array_intersect_key($state['values'], array_flip(['city', 'program', 'job_title'])));
         $this->assertSame("We're Hiring — IT Specialist", $state['values']['title_en']);
         $this->assertSame('مطلوب متطوع — اختصاصي تقنية معلومات', $state['values']['title_ar']);
-        $this->assertStringNotContainsString('Lead IT operations', $state['values']['body_en']);
-        $this->assertStringNotContainsString('Degree in information technology', $state['values']['body_en']);
+        $this->assertSame('', $state['values']['body_en']);
+        $this->assertSame('', $state['values']['body_ar']);
         $context = app(RecruitmentApplicationFormService::class)->formContext($campaign);
         $this->assertSame('Lead IT operations, support users, and maintain systems and infrastructure.', $context['responsibilities']['en']);
         $this->assertSame('المهام: تشغيل أنظمة تقنية المعلومات ودعم المستخدمين.', $context['responsibilities']['ar']);
@@ -129,20 +130,85 @@ class JobPostGeneratorTest extends TestCase
         $campaign->update(['ends_at' => '2026-12-31']);
         $service = app(RecruitmentJobPostService::class);
         $state = $service->openEditor($campaign->fresh(), $hr);
-        $published = $service->publish($state['job_post'], [...$state['values'], 'program_ar' => 'مشروع التعليم'], $hr);
+        $published = $service->publish($state['job_post'], $state['values'], $hr);
         $detail->update(['main_duties' => 'Changed after publication', 'weekly_hours' => 35]);
         $campaign->update(['ends_at' => null]);
 
         $context = $service->publicSnapshot($campaign->fresh(), $published->id)['context'];
         $this->assertSame('Teach engineering', $context['responsibilities']['en']);
         $this->assertSame('شهادة في تكنولوجيا المعلومات أو مجال ذي صلة.', $context['qualifications']['ar']);
-        $this->assertSame('2027-01-01', $context['period_start']);
-        $this->assertSame('2027-01-31', $context['period_end']);
-        $this->assertSame(31, $context['duration_days']);
         $this->assertSame(20, $context['weekly_hours']);
         $this->assertSame('2026-12-31', $context['deadline']);
         $this->assertSame('حمص', $context['city_name']['ar']);
-        $this->assertSame('مشروع التعليم', $context['program_name']['ar']);
+        // Nothing reads these any more, so they are no longer carried.
+        foreach (['program_name', 'contract_type', 'period_start', 'period_end', 'duration_days'] as $removed) {
+            $this->assertArrayNotHasKey($removed, $context);
+        }
+    }
+
+    public function test_publishing_succeeds_without_a_program(): void
+    {
+        [$campaign, $hr] = $this->makeCampaign();
+
+        Livewire::actingAs($hr)
+            ->test(Editor::class, ['campaign' => $campaign])
+            ->assertDontSee('job-post-program', false)
+            ->set('jobTitle', 'Network Technician')
+            ->call('publish')
+            ->assertHasNoErrors()
+            ->assertSet('versionStatus', 'published');
+
+        $version = $campaign->fresh()->jobPost->currentVersion;
+        $this->assertSame('', $version->public_payload_json['program']);
+        $this->assertSame('Network Technician', $version->public_payload_json['job_title']);
+        $this->assertSame('', (string) $version->body_en);
+        $this->assertSame('', (string) $version->body_ar);
+    }
+
+    public function test_the_poster_shows_city_and_job_title_without_a_program_line(): void
+    {
+        foreach (['story', 'post'] as $format) {
+            $svg = $this->blade(
+                '<x-recruitment.hope-center-job-post-svg :format="$format" city="Homs" job-title="IT Specialist" />',
+                ['format' => $format],
+            );
+
+            $svg->assertSee('HOMS')
+                ->assertSee('IT Specialist')
+                ->assertSee('data-city-text', false)
+                ->assertDontSee('data-program-text', false);
+        }
+    }
+
+    public function test_an_older_published_version_with_a_program_and_body_still_renders(): void
+    {
+        [$campaign, $hr] = $this->makeCampaign();
+        $service = app(RecruitmentJobPostService::class);
+        $state = $service->openEditor($campaign, $hr);
+        // Stored the way versions were published before the ad was cut down.
+        $state['version']->forceFill([
+            'body_en' => "Required skills\nNetworking",
+            'body_ar' => "المهارات المطلوبة\nالشبكات",
+            'public_payload_json' => [...$state['version']->public_payload_json, 'program' => 'DISC', 'program_ar' => 'ديسك',
+                'context' => ['program_name' => ['en' => 'DISC', 'ar' => 'ديسك'], 'contract_type' => ['en' => 'Annual', 'ar' => 'سنوي'],
+                    'city_name' => ['en' => 'HOMS', 'ar' => 'حمص']]],
+            'status' => 'published',
+            'published_at' => now(),
+        ])->save();
+        $state['job_post']->forceFill(['status' => 'published', 'current_version_id' => $state['version']->id])->save();
+
+        $snapshot = $service->publicSnapshot($campaign->fresh());
+
+        $this->assertSame('DISC', $snapshot['program']);
+        $this->assertSame('IT Specialist', $snapshot['job_title']);
+        $this->assertSame('حمص', $snapshot['context']['city_name']['ar']);
+        $this->assertSame("Required skills\nNetworking", $state['version']->fresh()->body_en);
+
+        Livewire::actingAs($hr)
+            ->test(Editor::class, ['campaign' => $campaign->fresh()])
+            ->assertOk()
+            ->assertSet('city', 'HOMS')
+            ->assertSet('jobTitle', 'IT Specialist');
     }
 
     public function test_the_livewire_editor_is_available_only_to_hr_inside_the_request_scope(): void
@@ -152,9 +218,13 @@ class JobPostGeneratorTest extends TestCase
         Livewire::actingAs($hr)
             ->test(Editor::class, ['campaign' => $campaign])
             ->assertSet('city', 'HOMS')
-            ->assertSet('program', 'DISC')
             ->assertSet('jobTitle', 'IT Specialist')
             ->assertSee('2160 × 3840')
+            // The PNG export embeds the web fonts; the .otf files it once
+            // pointed at no longer exist, and the download then failed.
+            ->assertSee('SomarSans-Regular', false)
+            ->assertDontSee('.otf', false)
+            ->assertDontSee('.OTF', false)
             ->assertSee('data-recruitment-confirmation-modal="job-post-editor"', false)
             ->assertDontSee('wire:confirm', false)
             ->assertDontSee('@js(', false);
