@@ -375,16 +375,25 @@ class User extends Authenticatable implements HasLocalePreference
     {
         $roleName = strtoupper(trim($this->myRole() ?? ''));
 
-        if (! Str::startsWith($roleName, 'HR-') || $roleName === 'HR-SYR') {
+        // These three roles span every city; null signals "no city restriction".
+        if (in_array($roleName, ['SUPER-ADMIN', 'GENERAL-MANAGER', 'HR-SYR'], true)) {
             return null;
         }
 
-        // Keyed by role, and dropped with the rest of the memo (X1-I: ~60 lookups per page).
-        return $this->remember('cities:'.$roleName, fn () => City::query()
-            ->whereIn('slug', City::slugsForHrRole($roleName))
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all());
+        // A regional HR role is scoped to its own city list.
+        if (Str::startsWith($roleName, 'HR-')) {
+            // Keyed by role, and dropped with the rest of the memo (X1-I: ~60 lookups per page).
+            return $this->remember('cities:'.$roleName, fn () => City::query()
+                ->whereIn('slug', City::slugsForHrRole($roleName))
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all());
+        }
+
+        // Any other role (manager, employee, …) has no HR city scope. An empty
+        // list means "nothing", not "everything" — callers must use !== null, not
+        // truthiness, to distinguish "no restriction" from "no access".
+        return [];
     }
 
     /**

@@ -137,7 +137,7 @@ class Roster
 
         return City::query()
             ->where('is_active', true)
-            ->when($user->activeCityIds(), fn ($query, array $ids) => $query->whereIn('id', $ids))
+            ->when($user->activeCityIds() !== null, fn ($query) => $query->whereIn('id', $user->activeCityIds()))
             ->orderBy(transColumn('name'))
             ->get();
     }
