@@ -8,6 +8,7 @@ use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\User;
 use App\Notifications\RecruitmentCandidateStageChanged;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -191,6 +192,18 @@ class RecruitmentApplicationStatusService
     /** @return array<int, string> the manual moves from here */
     public function targets(RecruitmentApplication $application): array
     {
+        if ($application->status === Status::Selected) {
+            $decision = $application->decisions()->latest('id')->first();
+            $hasSentOffer = $application->jobOffer()
+                ->where(fn (Builder $offers) => $offers->whereNotNull('sent_at')
+                    ->orWhereHas('versions', fn (Builder $versions) => $versions->whereNotNull('sent_at')))
+                ->exists();
+
+            return $decision?->reason_code === self::REASON_AUTOMATIC_SELECTION && ! $hasSentOffer
+                ? [Status::Interviewed]
+                : [];
+        }
+
         $targets = $this->manualTargetsFrom((string) $application->status);
 
         if (in_array($application->status, [Status::InterviewScheduled, Status::Interviewed, Status::Finalist], true)
@@ -273,7 +286,8 @@ class RecruitmentApplicationStatusService
     {
         return array_values(array_filter(
             $this->targets($application),
-            fn (string $to): bool => Gate::forUser($actor)->allows($this->ability($to), $application),
+            fn (string $to): bool => ($application->status !== Status::Selected || $actor->activeRoleIs('HR'))
+                && Gate::forUser($actor)->allows($this->ability($to), $application),
         ));
     }
 
@@ -340,6 +354,8 @@ class RecruitmentApplicationStatusService
             if ($from !== $expectedFrom) {
                 throw ValidationException::withMessages(['statusTarget' => __('recruitment-applicant.status_change.stale')]);
             }
+
+            abort_if($from === Status::Selected && ! $actor->activeRoleIs('HR'), 403);
 
             // Tasks 7 and 9: manual moves only; interview- and offer-driven ones are refused here.
             if (! in_array($to, $this->targets($locked), true)) {

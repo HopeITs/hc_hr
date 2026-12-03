@@ -350,7 +350,45 @@ class RecruitmentJobOfferTest extends TestCase
     // Exceptional cases
     // ------------------------------------------------------------------
 
-    /** edge: once selected, the candidate moves through offers rather than back to screening. */
+    public function test_hr_can_reverse_automatic_selection_before_the_offer_is_sent(): void
+    {
+        $application = $this->selected('George');
+        $draft = $this->create($application);
+        $this->actingAs($this->hr);
+
+        Livewire::test(\App\Livewire\Recruitment\Applicants\Show::class, ['applicantId' => $application->applicant_id])
+            ->assertSee(__('recruitment-applicant.decisions.actions.interviewed'))
+            ->call('beginStatusChange', $application->id, AppStatus::Interviewed)
+            ->call('changeStatus')
+            ->assertHasErrors(['statusReason'])
+            ->set('statusReason', 'The interview evaluation needs correction.')
+            ->call('changeStatus')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AppStatus::Interviewed, $application->fresh()->status);
+        $decision = $application->decisions()->latest('id')->firstOrFail();
+        $this->assertSame($this->hr->id, $decision->decided_by_user_id);
+        $this->assertSame('The interview evaluation needs correction.', $decision->reason_text);
+        $this->assertValidationError(fn () => $this->send($draft->fresh()), 'offer');
+        $this->assertNull($draft->fresh()->sent_at);
+    }
+
+    public function test_automatic_selection_cannot_be_reversed_after_a_sent_offer_is_cancelled(): void
+    {
+        $application = $this->selected('Rita');
+        $this->cancel($this->send($this->create($application)));
+        $application->refresh();
+        $this->assertSame(AppStatus::Selected, $application->status);
+
+        $statuses = app(RecruitmentApplicationStatusService::class);
+        $this->assertNotContains(AppStatus::Interviewed, $statuses->targetsFor($this->hr, $application));
+        $this->assertValidationError(
+            fn () => $statuses->change($this->hr, $application, AppStatus::Selected, AppStatus::Interviewed, 'Reverse selection.'),
+            'statusTarget',
+        );
+    }
+
+    /** A selected candidate cannot be rejected or sent back to the shortlist directly. */
     public function test_a_selected_candidate_cannot_be_manually_rejected_or_sent_back_before_offer(): void
     {
         $statuses = app(RecruitmentApplicationStatusService::class);

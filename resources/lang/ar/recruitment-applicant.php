@@ -148,6 +148,7 @@ return [
 
     'decisions' => [
         'actions' => [
+            'interviewed' => 'التراجع عن الاختيار التلقائي',
             'submitted' => 'إعادة فتح الطلب',
             'under_review' => 'نقل إلى المراجعة',
             'shortlisted' => 'إدراج في القائمة المختصرة',
@@ -157,6 +158,7 @@ return [
             'reopen' => 'إعادة فتح الطلب',
         ],
         'titles' => [
+            'interviewed' => 'التراجع عن الاختيار التلقائي',
             'submitted' => 'إعادة فتح الطلب',
             'under_review' => 'إعادة إلى المراجعة',
             'shortlisted' => 'إدراج المرشح في القائمة المختصرة',
@@ -165,6 +167,7 @@ return [
             'rejected' => 'رفض المرشح',
         ],
         'confirm' => [
+            'interviewed' => 'تأكيد التراجع',
             'submitted' => 'تأكيد إعادة الفتح',
             'under_review' => 'تأكيد النقل إلى المراجعة',
             'shortlisted' => 'تأكيد الإدراج',

@@ -148,6 +148,7 @@ return [
 
     'decisions' => [
         'actions' => [
+            'interviewed' => 'Reverse automatic selection',
             'submitted' => 'Reopen application',
             'under_review' => 'Move to review',
             'shortlisted' => 'Shortlist',
@@ -157,6 +158,7 @@ return [
             'reopen' => 'Reopen application',
         ],
         'titles' => [
+            'interviewed' => 'Reverse automatic selection',
             'submitted' => 'Reopen application',
             'under_review' => 'Move back to review',
             'shortlisted' => 'Shortlist candidate',
@@ -165,6 +167,7 @@ return [
             'rejected' => 'Reject candidate',
         ],
         'confirm' => [
+            'interviewed' => 'Confirm reversal',
             'submitted' => 'Confirm reopen',
             'under_review' => 'Confirm move to review',
             'shortlisted' => 'Confirm shortlist',
