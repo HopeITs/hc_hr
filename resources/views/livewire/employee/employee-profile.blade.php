@@ -396,6 +396,8 @@
                     </x-profile-section>
                 @endif
 
+                <livewire:employee.about-me :employee="$employee" :key="'about-me-'.$employee->id" />
+
                 @if ($canViewRecords)
                     <x-profile-section data-section="skills" :title="__('general.skills-and-interests')" icon="icons.statistics">
                         <x-slot:action>

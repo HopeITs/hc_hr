@@ -163,7 +163,7 @@ return [
         ],
         'employees' => [
             'label' => 'Employees and profiles',
-            'description' => 'Welcomes and decisions on profile changes.',
+            'description' => 'Welcomes, decisions on profile changes, and interest matches if you turned them on.',
         ],
         'checklists' => [
             'label' => 'Checklists',
