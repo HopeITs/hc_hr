@@ -59,6 +59,7 @@ class EmployeeEditContractsHistoryTest extends TestCase
             ->assertDontSee(__('general.salary').':');
     }
 
+    /** The employee role covers no city, so it cannot open someone else's record, tab or not. */
     public function test_the_employee_role_does_not_get_the_tab(): void
     {
         $city = $this->makeCity('ALP', '001');
@@ -66,10 +67,7 @@ class EmployeeEditContractsHistoryTest extends TestCase
 
         Livewire::actingAs($this->makeUser($city, 'employee', ['employees.update']))
             ->test(EmployeeEdit::class, ['employee' => $subject])
-            ->assertDontSee(__('general.contracts-history'))
-            ->call('setActiveTab', 'contracts_history')
-            ->assertViewHas('contractHistory', fn ($contracts) => $contracts->isEmpty())
-            ->assertDontSee('CURRENT-POSITION');
+            ->assertForbidden();
     }
 
     /** Disabled until the employee is saved, like the other record tabs. */

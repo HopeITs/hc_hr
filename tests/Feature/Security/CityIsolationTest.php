@@ -68,7 +68,7 @@ class CityIsolationTest extends TestCase
         $aleppo = $this->makeCity('ALP', '001');
         $homs = $this->makeCity('HMS', '002');
 
-        $hr = $this->makeUser($aleppo, 'HR-ALP', ['centers.create']);
+        $hr = $this->makeUser($aleppo, 'HR-ALP', ['centers.view', 'centers.create']);
 
         Livewire::actingAs($hr)
             ->test(CentersModule::class)

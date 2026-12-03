@@ -249,7 +249,7 @@ class CenterManagerTest extends TestCase
     {
         $center = $this->makeCenter('Study Zone Armenian');
         $micro = Program::query()->forceCreate(['name' => 'Micro Project', 'slug' => 'micro', 'code' => 'MIC', 'is_active' => true]);
-        $hr = $this->makeUser($this->city, 'HR-ALP', ['centers.create', 'centers.update']);
+        $hr = $this->makeUser($this->city, 'HR-ALP', ['centers.view', 'centers.create', 'centers.update']);
 
         Livewire::actingAs($hr)
             ->test(CentersModule::class)
@@ -295,7 +295,7 @@ class CenterManagerTest extends TestCase
     public function test_an_unknown_program_is_refused(): void
     {
         $center = $this->makeCenter('Study Zone Armenian');
-        $hr = $this->makeUser($this->city, 'HR-ALP', ['centers.update']);
+        $hr = $this->makeUser($this->city, 'HR-ALP', ['centers.view', 'centers.update']);
 
         Livewire::actingAs($hr)
             ->test(CentersModule::class)

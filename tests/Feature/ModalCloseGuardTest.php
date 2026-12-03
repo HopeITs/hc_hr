@@ -55,7 +55,7 @@ class ModalCloseGuardTest extends TestCase
 
         $this->city = $this->makeCity('ALP', '001');
         $this->hr = $this->makeUser($this->city, 'HR-ALP', [
-            'project-basics.create', 'project-basics.update', 'centers.create', 'centers.update',
+            'project-basics.create', 'project-basics.update', 'centers.view', 'centers.create', 'centers.update',
         ]);
     }
 
