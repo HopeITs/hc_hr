@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Archives;
 
+use App\Livewire\Concerns\AuthorizesActivePermissions;
 use App\Livewire\Concerns\ValidatesArchiveUploads;
 use App\Livewire\Concerns\WithFeedback;
 use App\Models\Center;
@@ -33,7 +34,7 @@ use ZipArchive;
 
 class ArchivedFilesModule extends Component
 {
-    use ValidatesArchiveUploads, WithFeedback, WithFileUploads;
+    use AuthorizesActivePermissions, ValidatesArchiveUploads, WithFeedback, WithFileUploads;
 
     /** Also read by DashboardLayout: a file card is only for a type this page shows. */
     public const ALLOWED_UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'svg', 'pdf', 'docx', 'xlsx', 'pptx', 'txt'];
@@ -427,6 +428,9 @@ class ArchivedFilesModule extends Component
 
     public function updatedFilesToUpload()
     {
+        // An upload reaches this hook through Livewire's _finishUpload call, so
+        // the access-control.livewire map never sees this method's name.
+        $this->authorizeActivePermission('archives.create');
         $this->authorizeCurrentFolderManagement();
 
         $rateKey = 'archive-upload:'.$this->user->id;

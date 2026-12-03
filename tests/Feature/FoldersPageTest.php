@@ -7,7 +7,11 @@ use App\Models\City;
 use App\Models\Folder;
 use App\Notifications\FolderShared;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\CreatesHrFixtures;
 use Tests\TestCase;
@@ -95,5 +99,42 @@ class FoldersPageTest extends TestCase
         $data = (new FolderShared($folder, 'Owner'))->toArray($owner);
 
         $this->assertSame(ArchivedFilesModule::folderUrl($folder->id, true), $data['url']);
+    }
+
+    public function test_uploading_needs_archives_create_even_in_ones_own_folder(): void
+    {
+        Storage::fake('local');
+
+        $owner = $this->makeUser($this->aleppo, 'employee', ['archives.view']);
+
+        // The employee baseline grants archives.create; take it away as an
+        // administrator would on the access screen.
+        Role::findByName('employee', 'web')->revokePermissionTo(Permission::findOrCreate('archives.create', 'web'));
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $owner = $owner->fresh();
+
+        $folder = Folder::query()->create(['name' => 'Mine', 'user_id' => $owner->id, 'is_shared' => false]);
+        $folder->users()->attach($owner->id);
+
+        Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
+            ->assertForbidden();
+
+        $this->assertSame(0, $folder->fresh()->getMedia('archived_files')->count());
+    }
+
+    public function test_the_owner_with_archives_create_can_upload(): void
+    {
+        Storage::fake('local');
+
+        $owner = $this->makeUser($this->aleppo, 'employee', ['archives.view', 'archives.create']);
+        $folder = Folder::query()->create(['name' => 'Mine', 'user_id' => $owner->id, 'is_shared' => false]);
+        $folder->users()->attach($owner->id);
+
+        Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $folder->fresh()->getMedia('archived_files')->count());
     }
 }
