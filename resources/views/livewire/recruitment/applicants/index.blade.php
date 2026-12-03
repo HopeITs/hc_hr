@@ -214,4 +214,28 @@
     </div>
 
     <livewire:recruitment.applicants.tag-manager />
+
+    <x-modal.dialog id="applicant-indicator-details"
+                    :title="$indicatorCategory ? __('recruitment-applicant.dashboard.'.$indicatorCategory) : __('recruitment-applicant.dashboard.evaluation_column')"
+                    wire:model.live="showIndicatorDetails">
+        @if ($indicatorApplication)
+            <p class="mb-4 font-semibold text-ink"><bdi>{{ $indicatorApplication->applicant->full_name }}</bdi></p>
+
+            <ul class="divide-y divide-line-soft">
+                @forelse ($indicatorDetails as $key => $indicator)
+                    <li wire:key="applicant-indicator-{{ $key }}" class="py-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="font-medium text-ink">{{ $indicator[app()->getLocale() === 'ar' ? 'label_ar' : 'label_en'] }}</span>
+                            <span class="tabular-nums text-ink-2">{{ $indicator['green'] + $indicator['red'] }}</span>
+                        </div>
+                        @foreach ($indicator['notes'] as $note)
+                            <p class="mt-1 whitespace-pre-line break-words text-small text-ink-2">{{ $note }}</p>
+                        @endforeach
+                    </li>
+                @empty
+                    <li class="text-small text-ink-2">{{ __('recruitment-applicant.dashboard.no_visible_indicator_details') }}</li>
+                @endforelse
+            </ul>
+        @endif
+    </x-modal.dialog>
 </div>

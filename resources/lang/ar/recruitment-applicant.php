@@ -401,6 +401,7 @@ return [
         'red' => 'مؤشرات حمراء',
         'general_red' => 'مؤشرات عامة حمراء',
         'no_marked_indicators' => 'لا توجد مؤشرات خضراء أو حمراء',
+        'no_visible_indicator_details' => 'لا تتوفر لك تفاصيل مؤشرات ضمن هذه الفئة.',
         'short_labels' => [
             'green' => 'خضراء',
             'red' => 'حمراء',

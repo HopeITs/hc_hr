@@ -10,6 +10,7 @@ use App\Enums\RecruitmentInterviewStatus;
 use App\Livewire\Recruitment\Applicants\ApplicationFlags;
 use App\Livewire\Recruitment\Applicants\ApplicationTable;
 use App\Livewire\Recruitment\Applicants\ApplicationTags;
+use App\Livewire\Recruitment\Applicants\Index;
 use App\Livewire\Recruitment\Applicants\Show;
 use App\Models\City;
 use App\Models\HiringCampaign;
@@ -221,6 +222,53 @@ class RecruitmentAtsTest extends TestCase
             ->set('filters.evaluation', null)
             ->assertSee('Pending Petra')
             ->assertDontSee('Flagged Farah');
+    }
+
+    public function test_indicator_badge_opens_only_matching_details_for_a_visible_application(): void
+    {
+        $hr = $this->hr($this->homs);
+        $application = $this->applyTo($this->makeCampaignIn($this->homs), $this->makeApplicant('Flagged Farah'));
+        $other = $this->applyTo($this->makeCampaignIn($this->damascus), $this->makeApplicant());
+
+        foreach ([
+            ['green', 'general', 'Green review note'],
+            ['red', 'general', 'General red review note'],
+            ['red', 'position', 'Position red review note'],
+        ] as [$mark, $scope, $note]) {
+            RecruitmentApplicationFlag::query()->create([
+                'application_id' => $application->id,
+                'type' => $mark,
+                'category' => 'evaluation_indicator',
+                'reason' => 'evaluation_indicator',
+                'indicator_snapshot' => [
+                    'key' => 'communication',
+                    'label_en' => 'Communication',
+                    'label_ar' => 'التواصل',
+                    'scope' => $scope,
+                ],
+                'note' => $note,
+                'created_by_user_id' => $hr->id,
+            ]);
+        }
+
+        $this->actingAs($hr);
+        Livewire::test(ApplicationTable::class)
+            ->assertSee('show-applicant-indicators')
+            ->assertDontSee('General red review note');
+
+        Livewire::test(Index::class)
+            ->assertDontSeeHtml('id="tagName"')
+            ->dispatch('show-applicant-indicators', applicationId: $application->id, category: 'general_red')
+            ->assertSet('showIndicatorDetails', true)
+            ->assertSee('General red review note')
+            ->assertDontSee('Position red review note')
+            ->assertDontSee('Green review note')
+            ->set('showIndicatorDetails', false)
+            ->assertDontSee('General red review note');
+
+        Livewire::test(Index::class)
+            ->dispatch('show-applicant-indicators', applicationId: $other->id, category: 'green')
+            ->assertNotFound();
     }
 
     // ------------------------------------------------------------------

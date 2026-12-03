@@ -422,9 +422,11 @@ class ApplicationTable extends LivewireTable
                     ])->filter();
                     if ($indicatorCounts->isNotEmpty()) {
                         return '<span class="flex flex-wrap gap-1">'.$indicatorCounts
-                            ->map(fn (int $count, string $indicator): string => self::PILL.'">'
-                                .e(__('recruitment-applicant.dashboard.'.$indicator))
-                                .' <span class="tabular-nums text-secondary-medium">'.$count.'</span></span>')
+                            ->map(fn (int $count, string $indicator): string => view('livewire.recruitment.applicants.indicator-badge', [
+                                'applicationId' => $application->getKey(),
+                                'indicator' => $indicator,
+                                'count' => $count,
+                            ])->render())
                             ->implode('').'</span>';
                     }
 
@@ -439,7 +441,7 @@ class ApplicationTable extends LivewireTable
                             .e(__('recruitment-applicant.evaluations.recommendations.'.$recommendation))
                             .' <span class="tabular-nums text-secondary-medium">'.(int) $counts->get($recommendation).'</span></span>')
                         ->implode('').'</span>';
-                })->asHtml(),
+                })->asHtml()->clickable(false),
             ] : []),
 
             Column::make(__('recruitment-applicant.source'), 'applicant.source')
