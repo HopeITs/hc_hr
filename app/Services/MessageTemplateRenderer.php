@@ -109,7 +109,17 @@ class MessageTemplateRenderer
      */
     public function whatsappNumber(Employee $employee): ?string
     {
-        $raw = filled($employee->whatsapp_work) ? $employee->whatsapp_work : $employee->work_phone;
+        return $this->internationalDigits(filled($employee->whatsapp_work) ? $employee->whatsapp_work : $employee->work_phone);
+    }
+
+    /** Digits for t.me/+…: the work Telegram number only (no fallback to another phone). */
+    public function telegramNumber(Employee $employee): ?string
+    {
+        return $this->internationalDigits($employee->telegram_work);
+    }
+
+    private function internationalDigits(?string $raw): ?string
+    {
         $digits = preg_replace('/\D+/', '', (string) $raw);
 
         if ($digits === '') {
