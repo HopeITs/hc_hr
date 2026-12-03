@@ -45,30 +45,30 @@
     };
 @endphp
 
-<div class="space-y-2" id="roleList">
-    @if(!empty($roles) && count($roles))
-        @foreach($roles as $role)
-            <div>
-                <button
-                    type="button"
-                    wire:click="switchTo('{{ $role }}')"
-                    class="group w-full rounded-surface border-2 border-line-soft p-3 text-body font-medium
-                           hover:border-line hover:bg-hover transition flex items-center gap-3">
-                    <span class="inline-grid place-items-center size-6 rounded-control border border-line bg-card">
-                        {!! $iconFor($role) !!}
-                    </span>
-
-                    <span class="truncate">{{ role_label($role) }}</span>
-
-                    <svg class="ms-auto size-4 opacity-0 group-hover:opacity-100 transition rtl:rotate-180" aria-hidden="true" viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor" stroke-width="1.8">
-                        <path d="M9 18l6-6-6-6"/>
-                    </svg>
-                </button>
-            </div>
-        @endforeach
-    @else
-        <div class="text-small text-ink-2">{{ __('No other roles available.') }}</div>
+{{-- Rows in the account menu's style. With showCurrent the active role comes first,
+     ticked and not pressable; a press on any other makes it active. --}}
+<div class="space-y-0.5" id="roleList">
+    @if ($showCurrent && $activeRoleName)
+        <div aria-current="true" data-current-role
+             class="flex w-full min-h-11 items-center gap-3 px-3 py-2 rounded-surface text-body font-semibold text-ink bg-soft">
+            <span class="inline-grid place-items-center size-6 shrink-0">{!! $iconFor($activeRoleName) !!}</span>
+            <span class="truncate">{{ role_label($activeRoleName) }}</span>
+            <x-ic name="check" class="ms-auto size-4 shrink-0" />
+        </div>
     @endif
-</div>
 
+    @forelse ($roles as $role)
+        <button
+            type="button"
+            role="menuitem"
+            wire:click="switchTo('{{ $role }}')"
+            class="group flex w-full min-h-11 items-center gap-3 px-3 py-2 rounded-surface text-start text-body font-medium text-ink transition hover:bg-hover">
+            <span class="inline-grid place-items-center size-6 shrink-0">{!! $iconFor($role) !!}</span>
+            <span class="truncate">{{ role_label($role) }}</span>
+        </button>
+    @empty
+        @unless ($showCurrent)
+            <div class="text-small text-ink-2">{{ __('No other roles available.') }}</div>
+        @endunless
+    @endforelse
+</div>

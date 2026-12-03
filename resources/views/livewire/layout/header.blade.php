@@ -11,6 +11,10 @@
     $arUrl = LaravelLocalization::getLocalizedURL('ar', null, [], true);
     $guideLabel = $isRtl ? 'دليل الاستخدام' : 'User guide';
     $homepageLabel = $isRtl ? 'الموقع الرئيسي' : 'Main website';
+    $guideUrl = 'https://docs.google.com/document/d/1AcrvWNBzoD-bTem3Gy_35EtDgwD-SXST/edit?usp=sharing&ouid=105248334092459549739&rtpof=true&sd=true';
+    $homepageUrl = 'https://hcsyria.org/home';
+    $homepageHost = 'hcsyria.org';
+    $menuItem = 'flex w-full min-h-11 items-center gap-3 px-3 py-2 text-start text-body font-medium text-ink transition rounded-surface hover:bg-hover';
 @endphp
 
 <nav id="app-navbar" dir="{{ $isRtl ? 'rtl' : 'ltr' }}"
@@ -67,27 +71,33 @@
                     </button>
                 @endif
 
+                {{-- Light / dark and the organisation's website. Not on phones, for the same
+                     reason as help: there they are rows of the account menu. --}}
+                <x-theme-toggle bar class="max-sm:hidden" data-theme-bar />
+
+                <a href="{{ $homepageUrl }}" target="_blank" rel="noopener" data-homepage-link
+                    title="{{ $homepageHost }}" aria-label="{{ $homepageLabel }} ({{ $homepageHost }})"
+                    class="max-sm:hidden relative inline-flex items-center justify-center transition rounded-[14px] size-11 sm:size-9 text-ink-3 hover:bg-card hover:text-ink hover:shadow-e1">
+                    <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>
+                    </svg>
+                </a>
+
                 <x-layouts.app.notification />
             </div>
 
             @auth
             <div x-data="roleDropdown()" x-init="$store.dir = { rtl: @js($isRtl) }" class="relative shrink-0 ms-0 sm:ms-3" @keydown.escape.window="open=false" x-on:hc-workspace-opened.window="open = false; rolesOpen = false">
 
-                    <button @click="toggle()" :aria-expanded="open" aria-haspopup="menu" class="inline-flex items-center justify-center transition rounded-full size-11 sm:size-10">
-
-                        <span class="relative inline-flex items-center justify-center rounded-full size-10 shrink-0">
-                            <img class="object-cover border rounded-full size-10 border-line"
-                                src="{{ $user->profile?->avatar_url }}" alt="" />
-
-                            <span
-                                class="absolute bottom-0.5 {{ $isRtl ? 'start-0.5' : 'end-0.5' }}
-                                         size-2 rounded-full bg-ink-2 ring-2 ring-card"></span>
-                        </span>
+                    <button @click="toggle()" :aria-expanded="open" aria-haspopup="menu"
+                        aria-label="{{ $user->profile?->name }}"
+                        class="inline-flex items-center justify-center transition rounded-full size-11 sm:size-10">
+                        <img class="object-cover border rounded-full size-10 shrink-0 border-line"
+                            src="{{ $user->profile?->avatar_url }}" alt="" />
                     </button>
 
                     <div x-cloak x-show="open" x-transition.duration.160ms.origin.bottom @click.outside="open=false"
-                        :class="$store.dir.rtl ? 'end-0' : 'end-0'"
-                        class="z-50 absolute top-full mt-2 w-[250px] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-surface border border-line-soft bg-card shadow-e3"
+                        class="z-50 absolute end-0 top-full mt-2 w-[280px] max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-surface border border-line-soft bg-card shadow-e3"
                         role="menu">
 
                         <div class="relative px-4 pt-4 pb-4">
@@ -107,34 +117,31 @@
                             </div>
                         </div>
 
-                        <div class="h-px bg-gradient-to-r from-transparent via-line-soft to-transparent"></div>
+                        <div class="h-px bg-line-soft"></div>
 
                         <div class="px-2 py-2">
-                            <a href="{{ route('my-profile') }}" wire:navigate
-                                class="flex items-center gap-3 px-3 py-2 text-body font-medium text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
-                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="1.8">
+                            <a href="{{ route('my-profile') }}" wire:navigate role="menuitem" class="{{ $menuItem }}">
+                                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                                     <circle cx="12" cy="8" r="4" />
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 20c0-4 4-6 8-6s8 2 8 6" />
                                 </svg>
                                 <span>@lang('general.my-profile')</span>
                             </a>
 
-                            <a href="{{ route('settings.password') }}" wire:navigate
-                                class="flex items-center gap-3 px-3 py-2 text-body font-medium text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
-                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="1.8">
-                                    <rect x="5" y="10" width="14" height="10" rx="2" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 10V7a4 4 0 0 1 8 0v3" />
+                            {{-- The account's settings (password; the app has its own row below, notifications
+                                 are the gear in the bell's panel). --}}
+                            <a href="{{ route('settings.password') }}" wire:navigate role="menuitem" data-settings-link class="{{ $menuItem }}">
+                                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="3" />
+                                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
                                 </svg>
-                                <span>@lang('general.my-account')</span>
+                                <span>@lang('general.profile.settings')</span>
                             </a>
 
                             {{-- "Install the app" (pwa-install.js): hidden when this already is the installed app. --}}
                             <a href="{{ route('settings.app') }}" wire:navigate data-install-app-link
-                                x-data="pwaInstall" x-show="!installed"
-                                class="flex items-center gap-3 px-3 py-2 text-body font-medium text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
-                                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                x-data="pwaInstall" x-show="!installed" role="menuitem" class="{{ $menuItem }}">
+                                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
                                     <path d="M12 7v7M9 11l3 3 3-3M10.5 18.5h3" />
@@ -142,17 +149,17 @@
                                 <span>@lang('pwa.menu')</span>
                             </a>
 
-                            {{-- Notification preferences, devices and push (docs/notifications/architecture.md). --}}
-                            <a href="{{ route('settings.notifications') }}" wire:navigate data-notification-settings-link
-                                class="flex items-center gap-3 px-3 py-2 text-body font-medium text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
-                                <x-ic name="bell" class="size-4" />
-                                <span>@lang('notification-settings.menu')</span>
-                            </a>
+                            {{-- Phones only: the bar has no room for these icons there. --}}
+                            <x-theme-toggle menu class="sm:hidden" />
+                        </div>
 
+                        <div class="h-px bg-line-soft"></div>
+
+                        <div class="px-2 py-2">
                             {{-- D3, phones only: the header's help button does not fit there. Same panel, no request. --}}
                             <button type="button" role="menuitem" data-help-menu-item
                                 x-on:click="open = false; $dispatch('help-open')"
-                                class="flex w-full min-h-11 items-center gap-3 px-3 py-2 text-start text-body font-medium text-ink transition rounded-surface sm:hidden hover:bg-hover hover:shadow-e1">
+                                class="{{ $menuItem }} sm:hidden">
                                 <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.4M12 17h.01" />
@@ -160,12 +167,18 @@
                                 <span>@lang('help.panel.open')</span>
                             </button>
 
-                            <x-theme-toggle menu />
+                            <a href="{{ $guideUrl }}" target="_blank" rel="noopener" role="menuitem" class="{{ $menuItem }}">
+                                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" />
+                                </svg>
+                                <span>{{ $guideLabel }}</span>
+                                <x-ic name="external" class="ms-auto size-3.5 text-ink-3" />
+                            </a>
 
                             {{-- D3: opens the feedback dialog over the current page; nothing navigates. --}}
                             <button type="button" role="menuitem" data-feedback-open
                                 x-on:click="open = false; Livewire.dispatch('open-feedback')"
-                                class="flex w-full min-h-11 items-center gap-3 px-3 py-2 text-start text-body font-medium text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
+                                class="{{ $menuItem }}">
                                 <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="1.8" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
@@ -173,62 +186,39 @@
                                 </svg>
                                 <span>@lang('feedback.menu')</span>
                             </button>
+
+                            {{-- Phones only: from `sm` it is the globe in the bar. --}}
+                            <a href="{{ $homepageUrl }}" target="_blank" rel="noopener" role="menuitem" class="{{ $menuItem }} sm:hidden">
+                                <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" />
+                                </svg>
+                                <span>{{ $homepageLabel }}</span>
+                                <x-ic name="external" class="ms-auto size-3.5 text-ink-3" />
+                            </a>
                         </div>
 
-                        {{-- The secondary links stay out of the top bar. --}}
-                        <div class="px-2 py-2">
-                            @foreach ([[$guideLabel, 'https://docs.google.com/document/d/1AcrvWNBzoD-bTem3Gy_35EtDgwD-SXST/edit?usp=sharing&ouid=105248334092459549739&rtpof=true&sd=true'], [$homepageLabel, 'https://hcsyria.org/home']] as [$label, $href])
-                                <a href="{{ $href }}" target="_blank" rel="noopener" role="menuitem"
-                                    class="flex min-h-11 items-center gap-3 px-3 py-2 text-body font-medium text-ink transition rounded-surface hover:bg-hover">
-                                    <span>{{ $label }}</span>
-                                </a>
-                            @endforeach
-                        </div>
+                        {{-- The roles are listed at once: the current one marked, a press on another makes it active. --}}
+                        @if ($user->hasMultipleRoles())
+                            <div class="h-px bg-line-soft"></div>
 
-                        <div class="h-px bg-gradient-to-r from-transparent via-line-soft to-transparent"></div>
+                            <div class="px-2 py-2" data-role-list>
+                                <div class="px-3 pt-1 pb-1 text-caption font-semibold text-ink-3">{{ __('Switch role') }}</div>
+                                <livewire:auth.role-switcher :onlySwitchables="true" :showCurrent="true" :wire:key="'role-switcher-pill'"/>
+                            </div>
+                        @endif
 
-                                               @if ($user->hasMultipleRoles()) 
-                                                   <div class="px-4 py-4"> 
-                                                       <div class="flex items-center justify-between mb-2"> 
-                                                           <div class="text-caption font-semibold text-ink-2 uppercase tracking-wide"> 
-                                                               {{ __('Switch role') }} 
-                                                           </div> 
-
-                                                           <x-button variant="outline" size="sm" :loading="false" x-on:click="rolesOpen = !rolesOpen">
-                                                               <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                                                    stroke-width="1.8" aria-hidden="true">
-                                                                   <path d="M16 3h5v5"/>
-                                                                   <path d="M4 20l16-16"/>
-                                                                   <path d="M21 16v5h-5"/>
-                                                                   <path d="M15 15l6 6"/>
-                                                                   <path d="M3 3l6 6"/>
-                                                               </svg>
-                                                               {{ __('Switch') }}
-                                                           </x-button> 
-                                                       </div> 
-
-                                                       <div x-show="rolesOpen" x-transition.origin.top> 
-                                                           <livewire:auth.role-switcher :onlySwitchables="true" :wire:key="'role-switcher-pill'"/> 
-                                                       </div> 
-
-                                                       <p class="mt-2 text-caption text-ink-2">{{ __('Choose a role to make it active instantly.') }}</p> 
-                                                   </div> 
-
-                                                   <div class="h-px bg-line-soft"></div> 
-                                               @endif 
+                        <div class="h-px bg-line-soft"></div>
 
                         <div class="px-2 py-2">
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
-                                <button type="submit"
-                                    class="flex items-center w-full gap-3 px-3 py-2 text-body font-semibold text-ink transition rounded-surface hover:bg-hover hover:shadow-e1">
-                                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="1.8">
+                                <button type="submit" role="menuitem" class="{{ $menuItem }} font-semibold">
+                                    <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                                         <path d="M10 17l5-5-5-5" />
                                         <path d="M15 12H3" />
                                     </svg>
-                                    @lang('auth.logout')
+                                    <span>@lang('auth.logout')</span>
                                 </button>
                             </form>
                         </div>

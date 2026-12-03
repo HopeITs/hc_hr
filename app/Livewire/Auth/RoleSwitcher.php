@@ -15,6 +15,9 @@ class RoleSwitcher extends Component
 
     public bool $onlySwitchables = false;
 
+    /** List the active role too, marked and not pressable (the account menu). */
+    public bool $showCurrent = false;
+
     public ?string $activeRoleName = null;
 
     public array $inactive = [];
@@ -23,9 +26,10 @@ class RoleSwitcher extends Component
 
     public array $roles = [];
 
-    public function mount(bool $onlySwitchables = false): void
+    public function mount(bool $onlySwitchables = false, bool $showCurrent = false): void
     {
         $this->onlySwitchables = $onlySwitchables;
+        $this->showCurrent = $showCurrent;
         $this->refreshRoles();
     }
 

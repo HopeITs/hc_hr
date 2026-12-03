@@ -29,25 +29,25 @@ class PhoneShellTest extends TestCase
 
         $html = Livewire::actingAs($user)->test(Header::class)->html();
 
-        // Only the D3 help button is in the top bar and leaves it below `sm` (it could not
-        // fit at 375px). Since v3 the guide, website and feedback icons are not in the bar
-        // at any size: they live in the account menu.
-        $this->assertSame(1, substr_count($html, 'max-sm:hidden inline-flex'));
-        $this->assertStringContainsString('data-help-button', $html);
-
-        // ...help is one tap away in the account menu, phones only, with a 44px target...
-        $this->assertMatchesRegularExpression('/data-help-menu-item[^>]*class="[^"]*min-h-11[^"]*sm:hidden/', $html);
-
-        // ...and the secondary links are one tap away, with a 44px target, in the account menu
-        // (never in the bar before it).
+        // Help, light/dark and the website globe are in the top bar from `sm` and leave it
+        // below (they could not fit at 375px)...
         $menuStart = strpos($html, 'role="menu"');
         $this->assertNotFalse($menuStart);
         $bar = substr($html, 0, $menuStart);
         $menu = substr($html, $menuStart);
-        foreach (['docs.google.com/document', 'hcsyria.org/home'] as $href) {
-            $this->assertStringNotContainsString($href, $bar);
-            $this->assertMatchesRegularExpression('/href="[^"]*'.preg_quote($href, '/').'[^"]*"[^>]*role="menuitem"[^>]*class="[^"]*min-h-11/', $menu);
-        }
+
+        $this->assertMatchesRegularExpression('/data-help-button[^>]*class="[^"]*max-sm:hidden/', $bar);
+        $this->assertMatchesRegularExpression('/class="[^"]*max-sm:hidden[^"]*"[^>]*data-theme-bar/', $bar);
+        $this->assertMatchesRegularExpression('/href="https:\/\/hcsyria\.org\/home"[^>]*data-homepage-link[^>]*title="hcsyria\.org"[^>]*class="max-sm:hidden/', $bar);
+
+        // ...and on phones each is one tap away in the account menu, phones only, 44px targets.
+        $this->assertMatchesRegularExpression('/data-help-menu-item[^>]*class="[^"]*min-h-11[^"]*sm:hidden/', $menu);
+        $this->assertMatchesRegularExpression('/role="menuitem"[^>]*class="[^"]*min-h-11[^"]*sm:hidden"[^>]*>\s*<svg[^>]*>\s*<path d="M20\.5/', $menu);
+        $this->assertMatchesRegularExpression('/href="https:\/\/hcsyria\.org\/home"[^>]*role="menuitem"[^>]*class="[^"]*min-h-11[^"]*sm:hidden/', $menu);
+
+        // The user guide is a menu row at every size, never in the bar.
+        $this->assertStringNotContainsString('docs.google.com/document', $bar);
+        $this->assertMatchesRegularExpression('/href="[^"]*docs\.google\.com\/document[^"]*"[^>]*role="menuitem"[^>]*class="[^"]*min-h-11/', $menu);
 
         // Feedback no longer leaves the server (DEC-08): the account-menu item opens the
         // in-app dialog instead of the old Google Form.
