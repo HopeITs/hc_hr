@@ -74,6 +74,18 @@ class Folder extends Model implements HasMedia
             ->dontSubmitEmptyLogs();
     }
 
+    /**
+     * Subfolders go first and one by one: the parent_id cascade would remove
+     * them in the database alone, leaving their media rows and files behind
+     * and no activity log entry.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Folder $folder): void {
+            $folder->children()->each(fn (Folder $child) => $child->delete());
+        });
+    }
+
     protected function casts(): array
     {
         return ['is_shared' => 'boolean', 'inherits_access' => 'boolean', 'is_policy_library' => 'boolean'];

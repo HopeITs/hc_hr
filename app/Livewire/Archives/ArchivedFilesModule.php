@@ -19,6 +19,7 @@ use App\Services\Folders\FolderAccess;
 use App\Services\Policies\PolicyFolder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -541,7 +542,8 @@ class ArchivedFilesModule extends Component
             $folder = Folder::findOrFail($id);
             $this->authorizeFolderDeletion($folder);
             abort_if(app(PolicyFolder::class)->isLibrary($folder), 403, 'The Policies folder is never deleted.');
-            $folder->delete();
+            // The whole tree or nothing (Folder::booted deletes the subfolders).
+            DB::transaction(fn () => $folder->delete());
         } else {
             return;
         }
@@ -873,7 +875,7 @@ class ArchivedFilesModule extends Component
     {
         $this->confirm('deleteItem', ['type' => $type, 'id' => $id],
             title: __('general.delete_item'),
-            message: __('general.delete_confirmation', ['item' => $name]),
+            message: __($type === 'folder' ? 'general.delete_folder_confirmation' : 'general.delete_confirmation', ['item' => $name]),
         );
     }
 

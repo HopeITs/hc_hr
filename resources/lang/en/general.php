@@ -30,6 +30,7 @@ return [
     'error' => 'Error',
     'delete_item' => 'Delete Item',
     'delete_confirmation' => 'Are you sure you want to delete ":item"? This action cannot be undone.',
+    'delete_folder_confirmation' => 'Delete ":item" and everything in it, its folders and files included? This action cannot be undone.',
     'edit_folder' => 'Edit Folder',
     'save' => 'Save',
     'edit_file_name' => 'Edit File Name',

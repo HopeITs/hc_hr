@@ -31,6 +31,7 @@ return [
     'error' => 'خطأ',
     'delete_item' => 'حذف العنصر',
     'delete_confirmation' => 'هل أنت متأكد أنك تريد حذف ":item"؟ لا يمكن التراجع عن هذا الإجراء.',
+    'delete_folder_confirmation' => 'هل تريد حذف ":item" وكل ما فيه من مجلدات وملفات؟ لا يمكن التراجع عن هذا الإجراء.',
     'edit_folder' => 'تعديل المجلد',
     'save' => 'حفظ',
     'edit_file_name' => 'تعديل اسم الملف',
