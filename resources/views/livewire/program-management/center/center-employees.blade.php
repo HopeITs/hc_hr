@@ -62,19 +62,23 @@
                         @endphp
 
                         <article wire:key="center-employee-{{ $employee->id }}" class="group relative flex h-full min-w-0 flex-col rounded-surface border border-line-soft bg-card p-3 shadow-e1 transition hover:-translate-y-0.5 hover:border-line hover:shadow-e3">
-                            @if ($canViewProfile && $employee->username)
-                                <a
-                                    href="{{ route('employees.show', ['employee' => $employee->username]) }}"
-                                    wire:navigate
-                                    aria-label="{{ __('general.view-profile') }}: {{ $employee->name }}"
-                                    title="{{ __('general.view-profile') }}"
-                                    class="absolute end-2 top-2 z-10 inline-flex size-11 items-center justify-center rounded-full text-ink-3 transition hover:bg-hover hover:text-ink"
-                                >
-                                    <x-icons.eye class="size-5" />
-                                </a>
-                            @endif
+                            @php($canChat = \App\Services\Chat\ChatDirectory::canMessage(auth()->user(), $employee->id))
+                            <div class="absolute end-2 top-2 z-10 flex items-center">
+                                <x-chat.message-button :employee="$employee" variant="icon" />
+                                @if ($canViewProfile && $employee->username)
+                                    <a
+                                        href="{{ route('employees.show', ['employee' => $employee->username]) }}"
+                                        wire:navigate
+                                        aria-label="{{ __('general.view-profile') }}: {{ $employee->name }}"
+                                        title="{{ __('general.view-profile') }}"
+                                        class="inline-flex size-11 items-center justify-center rounded-full text-ink-3 transition hover:bg-hover hover:text-ink"
+                                    >
+                                        <x-icons.eye class="size-5" />
+                                    </a>
+                                @endif
+                            </div>
 
-                            <div class="flex min-w-0 items-center gap-2.5 pe-10">
+                            <div @class(['flex min-w-0 items-center gap-2.5', 'pe-20' => $canChat, 'pe-10' => ! $canChat])>
                                 <div class="relative shrink-0">
                                     @if ($canViewProfile)
                                         <img src="{{ $employee->avatar_url }}" alt="{{ $employee->name }}" loading="lazy" class="size-12 rounded-full object-cover ring-2 ring-card outline outline-1 outline-line-soft">

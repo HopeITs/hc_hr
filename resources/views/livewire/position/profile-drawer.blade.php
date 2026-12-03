@@ -55,6 +55,7 @@
      x-effect="document.body.classList.toggle('overflow-hidden', show)"
      x-on:open-profile.window="open($event.detail.employeeId)"
      x-on:profile-unavailable.window="unavailable()"
+     x-on:chat-start.window="show = false"
      x-on:livewire:navigating.window="show = false; document.body.classList.remove('overflow-hidden')"
      x-on:keydown.escape.window="show = false"
      class="fixed inset-0 z-50">
@@ -128,10 +129,11 @@
                     // New message to the employee with their direct manager on CC.
                     ['icon' => 'mail', 'value' => $employee->work_email, 'url' => $employee->mailtoUrl($managerEmployee?->work_email), 'cc' => $managerEmployee?->work_email],
                 ])->filter(fn ($c) => filled($c['value'])))
-                @if($contacts->isNotEmpty())
+                @if($contacts->isNotEmpty() || \App\Services\Chat\ChatDirectory::canMessage(auth()->user(), $employee->id))
                     <div>
                         <h3 class="mb-2 text-small font-bold tracking-wide uppercase text-ink-3">@lang('general.contact')</h3>
                         <div class="space-y-2">
+                            <x-chat.message-button :employee="$employee" variant="row" />
                             @foreach($contacts as $contact)
                                 <a href="{{ $contact['url'] }}"
                                    @if(! empty($contact['cc']) && strcasecmp($contact['cc'], $contact['value']) !== 0)

@@ -1,6 +1,7 @@
 {{--
     Quick actions beside a search result (smart search). $actions: list of
-      ['kind' => 'link'|'mail'|'external'|'copy'|'templates', 'label', 'href'|'text'|'id'].
+      ['kind' => 'link'|'mail'|'external'|'copy'|'templates'|'chat', 'label', 'href'|'text'|'id'].
+    "chat" opens the person's private chat on the dock (<x-chat.message-button>).
     Inside a result line a click must not also open the result, hence x-on:click.stop.
     "templates" lists the message templates, filled in for that person, when it is clicked.
 --}}
@@ -9,6 +10,9 @@
     <span class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5" x-on:click.stop data-testid="search-actions">
         @foreach ($actions as $action)
             @switch($action['kind'])
+                @case('chat')
+                    <x-chat.message-button :employee-id="$action['id']" :name="$action['name'] ?? ''" variant="link" />
+                    @break
                 @case('copy')
                     <button type="button" class="{{ $linkClass }}"
                             x-on:click.stop="navigator.clipboard?.writeText(@js($action['text'])).then(() => window.dispatchEvent(new CustomEvent('toast', { detail: { type: 'success', message: @js(__('smart_search.actions.copied')) } })))">{{ $action['label'] }}</button>
