@@ -40,13 +40,11 @@ trait HandlesNotificationActions
         $url = $this->safeNotificationUrl($notification->data['url'] ?? null);
 
         if ($url !== null && ! str_starts_with($url, 'mailto:')) {
-            // Navigation starts only after the read state is persisted, avoiding
-            // the race caused by wire:click and wire:navigate firing together.
-            // This application still includes global page scripts that are not
-            // idempotent under wire:navigate. A normal internal redirect keeps
-            // the atomic read-before-navigation guarantee without a failed DOM
-            // swap leaving the user on the previous page.
-            $this->redirect($url);
+            // Navigation starts only after the read state is persisted (the row
+            // is data-ws-skip, so nothing follows its href first). It goes through
+            // wire:navigate like the rest of the app, which also lets the
+            // dashboard's workspace open it as one of its tabs (livewire:navigate).
+            $this->redirect($url, navigate: true);
         }
     }
 
