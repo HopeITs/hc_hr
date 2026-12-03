@@ -18,6 +18,7 @@ use App\Notifications\FolderShared;
 use App\Services\Folders\FolderAccess;
 use App\Services\Policies\PolicyFolder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -429,64 +430,13 @@ class ArchivedFilesModule extends Component
 
     public function updatedFilesToUpload()
     {
-        // An upload reaches this hook through Livewire's _finishUpload call, so
-        // the access-control.livewire map never sees this method's name.
-        $this->authorizeActivePermission('archives.create');
-        $this->authorizeCurrentFolderManagement();
-
-        $rateKey = 'archive-upload:'.$this->user->id;
-        if (RateLimiter::tooManyAttempts($rateKey, 30)) {
-            throw ValidationException::withMessages([
-                'filesToUpload' => 'Too many uploads. Please wait a moment before trying again.',
-            ]);
-        }
-        RateLimiter::hit($rateKey, 60);
-
-        $this->validate([
-            'filesToUpload' => ['array', 'max:20'],
-            'filesToUpload.*' => ['file', 'max:10240'],
-        ]);
-
-        if (! $this->currentFolder) {
-            $this->addError('filesToUpload', 'You must select a folder before uploading files.');
-
-            return;
-        }
-
-        $failed = [];
-
-        foreach ($this->filesToUpload as $file) {
-            $safeFile = $this->validateArchiveUpload($file);
-
-            try {
-                if ($safeFile['extension'] === 'svg') {
-                    $this->currentFolder
-                        ->addMediaFromString($safeFile['contents'])
-                        ->usingName($safeFile['displayName'])
-                        ->usingFileName($safeFile['storedName'])
-                        ->withCustomProperties(['validated_upload' => true])
-                        ->toMediaCollection('archived_files', 'local');
-
-                    continue;
-                }
-
-                $this->currentFolder
-                    ->addMedia($file->getRealPath())
-                    ->usingName($safeFile['displayName'])
-                    ->usingFileName($safeFile['storedName'])
-                    ->withCustomProperties(['validated_upload' => true])
-                    ->toMediaCollection('archived_files', 'local');
-            } catch (Throwable $e) {
-                report($e);
-                $failed[] = $safeFile['displayName'];
-            }
-        }
-
-        $this->filesToUpload = [];
-        $this->loadContent();
-
-        if ($failed !== []) {
-            $this->addError('filesToUpload', __('general.upload-failed-for').' '.implode(', ', $failed));
+        // Livewire appends a new selection to what the property still holds, so
+        // whatever happens here the batch is cleared: a batch left behind would be
+        // saved again with the next one.
+        try {
+            $this->storeUploadedBatch();
+        } finally {
+            $this->filesToUpload = [];
         }
     }
 
@@ -828,6 +778,77 @@ class ArchivedFilesModule extends Component
         if (count($this->finalCrumbs) > 1) {
             $lastIndex = count($this->finalCrumbs) - 1;
             unset($this->finalCrumbs[$lastIndex]['url']);
+        }
+    }
+
+    /**
+     * Every file is checked before any is saved; a refused one is named with its
+     * reason and the sound ones are still saved.
+     */
+    private function storeUploadedBatch(): void
+    {
+        // An upload reaches this hook through Livewire's _finishUpload call, so
+        // the access-control.livewire map never sees this method's name.
+        $this->authorizeActivePermission('archives.create');
+        $this->authorizeCurrentFolderManagement();
+
+        $rateKey = 'archive-upload:'.$this->user->id;
+        if (RateLimiter::tooManyAttempts($rateKey, 30)) {
+            throw ValidationException::withMessages([
+                'filesToUpload' => 'Too many uploads. Please wait a moment before trying again.',
+            ]);
+        }
+        RateLimiter::hit($rateKey, 60);
+
+        $this->validate([
+            'filesToUpload' => ['array', 'max:20'],
+            'filesToUpload.*' => ['file', 'max:10240'],
+        ]);
+
+        if (! $this->currentFolder) {
+            $this->addError('filesToUpload', 'You must select a folder before uploading files.');
+
+            return;
+        }
+
+        $accepted = [];
+        $refused = [];
+
+        foreach ($this->filesToUpload as $file) {
+            try {
+                $accepted[] = [$file, $this->validateArchiveUpload($file)];
+            } catch (ValidationException $e) {
+                array_push($refused, ...Arr::flatten($e->errors()));
+            }
+        }
+
+        $failed = [];
+
+        foreach ($accepted as [$file, $safeFile]) {
+            try {
+                $media = $safeFile['extension'] === 'svg'
+                    ? $this->currentFolder->addMediaFromString($safeFile['contents'])
+                    : $this->currentFolder->addMedia($file->getRealPath());
+
+                $media
+                    ->usingName($safeFile['displayName'])
+                    ->usingFileName($safeFile['storedName'])
+                    ->withCustomProperties(['validated_upload' => true])
+                    ->toMediaCollection('archived_files', 'local');
+            } catch (Throwable $e) {
+                report($e);
+                $failed[] = $safeFile['displayName'];
+            }
+        }
+
+        $this->loadContent();
+
+        foreach ($refused as $message) {
+            $this->addError('filesToUpload', $message);
+        }
+
+        if ($failed !== []) {
+            $this->addError('filesToUpload', __('general.upload-failed-for').' '.implode(', ', $failed));
         }
     }
 

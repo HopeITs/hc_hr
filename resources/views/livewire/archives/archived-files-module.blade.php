@@ -61,9 +61,10 @@
             <div x-show="uploading" x-cloak class="mt-3 w-full bg-surface rounded-full h-2.5">
                 <div class="bg-ink h-2.5 rounded-full" :style="`width: ${progress}%`"></div>
             </div>
-            @error('filesToUpload')
+            {{-- One line per refused file, so each is named with its reason. --}}
+            @foreach ($errors->get('filesToUpload') as $message)
                 <p class="hc-err mt-2">{{ $message }}</p>
-            @enderror
+            @endforeach
         @endif
     </div>
 
