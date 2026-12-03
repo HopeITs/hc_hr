@@ -6,10 +6,11 @@
     $focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
     $panel = 'rounded-surface border border-neutral-200 bg-card shadow-e1';
     $eyebrow = 'text-caption font-semibold uppercase tracking-wider text-secondary-medium';
-    // One chip recipe for every quick filter on the page: grey selection, never a red fill.
-    $chip = fn (bool $on) => 'inline-flex py-2 cursor-pointer items-center gap-2 rounded-control border px-3 text-body transition duration-150 motion-reduce:transition-none '.$focus.' '
+    $filterPanel = $panel.' flex min-w-0 flex-col gap-2 p-3';
+    $clearFilter = 'inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-control px-2 text-small font-semibold text-secondary-dark hover:bg-selection '.$focus;
+    $chip = fn (bool $on) => 'inline-flex min-h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-control border px-2 text-small transition duration-150 motion-reduce:transition-none '.$focus.' '
         .($on ? 'border-neutral-300 bg-selection font-semibold text-secondary-dark' : 'border-neutral-200 bg-card text-secondary-dark hover:border-neutral-300');
-    $chipCount = fn (bool $on) => 'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-caption font-semibold tabular-nums '
+    $chipCount = fn (bool $on) => 'inline-flex min-w-4 items-center justify-center rounded-full px-1 text-caption font-semibold tabular-nums '
         .($on ? 'bg-card text-secondary-dark' : 'bg-neutral-100 text-secondary-medium');
 
     // The pipeline, in the order an application moves through it.
@@ -101,9 +102,9 @@
 
     {{-- Campaign lenses: votes and evaluations only mean something inside one campaign. --}}
     @if ($endorsementCounts !== null || ($mayViewEvaluationDashboard && $evaluationCounts !== null))
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid auto-rows-fr gap-3 lg:grid-cols-2">
             @if ($endorsementCounts !== null)
-                <section aria-labelledby="endorsement-title" class="{{ $panel }} p-5">
+                <section aria-labelledby="endorsement-title" class="{{ $filterPanel }}">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 id="endorsement-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.endorsement.groups_label') }}</h2>
@@ -111,12 +112,12 @@
                         </div>
                         @if ($activeEndorsementGroup !== null)
                             <button type="button" wire:click="filterByEndorsementGroup(null)"
-                                    class="inline-flex py-2 shrink-0 cursor-pointer items-center rounded-control px-2 text-body font-semibold text-secondary-dark hover:bg-selection {{ $focus }}">
+                                    class="{{ $clearFilter }}">
                                 {{ __('recruitment-applicant.endorsement.clear_group') }}
                             </button>
                         @endif
                     </div>
-                    <div class="mt-3 flex flex-wrap gap-2">
+                    <div class="mt-auto flex flex-wrap gap-1.5">
                         @foreach (['preferred', 'alternative', 'unvoted'] as $group)
                             @php $isActive = $activeEndorsementGroup === $group; @endphp
                             <button type="button" wire:click="filterByEndorsementGroup(@js($group))" aria-pressed="{{ $isActive ? 'true' : 'false' }}" class="{{ $chip($isActive) }}">
@@ -135,7 +136,7 @@
             @endif
 
             @if ($mayViewEvaluationDashboard && $evaluationCounts !== null)
-                <section aria-labelledby="evaluation-title" class="{{ $panel }} p-5">
+                <section aria-labelledby="evaluation-title" class="{{ $filterPanel }}">
                     <div class="flex items-start justify-between gap-3">
                         <div>
                             <h2 id="evaluation-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.dashboard.title') }}</h2>
@@ -143,21 +144,18 @@
                         </div>
                         @if ($activeEvaluationRecommendation !== null)
                             <button type="button" wire:click="filterByEvaluationRecommendation(null)"
-                                    class="inline-flex py-2 shrink-0 cursor-pointer items-center rounded-control px-2 text-body font-semibold text-secondary-dark hover:bg-selection {{ $focus }}">
+                                    class="{{ $clearFilter }}">
                                 {{ __('recruitment-applicant.dashboard.clear') }}
                             </button>
                         @endif
                     </div>
-                    <div class="mt-3 flex flex-wrap gap-2">
+                    <div class="mt-auto flex flex-wrap gap-1.5">
                         @foreach ($evaluationCounts as $recommendation => $count)
                             @php
                                 $isActive = $activeEvaluationRecommendation === $recommendation;
-                                $label = $recommendation === 'none'
-                                    ? __('recruitment-applicant.dashboard.not_evaluated')
-                                    : __('recruitment-applicant.evaluations.recommendations.'.$recommendation);
                             @endphp
                             <button type="button" wire:click="filterByEvaluationRecommendation(@js($recommendation))" aria-pressed="{{ $isActive ? 'true' : 'false' }}" class="{{ $chip($isActive) }}">
-                                {{ $label }}
+                                {{ __('recruitment-applicant.dashboard.short_labels.'.$recommendation) }}
                                 <span class="{{ $chipCount($isActive) }}">{{ $count }}</span>
                             </button>
                         @endforeach

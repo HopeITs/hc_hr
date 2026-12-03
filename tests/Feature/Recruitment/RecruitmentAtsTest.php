@@ -138,12 +138,13 @@ class RecruitmentAtsTest extends TestCase
         $this->assertSame([$withCv->id], $filters->query($hr, ['previous' => '1'])->pluck('id')->all());
     }
 
-    public function test_candidate_dashboard_filters_by_interview_recommendation(): void
+    public function test_candidate_dashboard_filters_by_m6_indicators_and_supports_legacy_recommendations(): void
     {
         $campaign = $this->makeCampaignIn($this->homs);
         $yes = $this->applyTo($campaign, $this->makeApplicant('Recommended Rima'));
         $no = $this->applyTo($campaign, $this->makeApplicant('Declined Dalia'));
         $notEvaluated = $this->applyTo($campaign, $this->makeApplicant('Pending Petra'));
+        $flagged = $this->applyTo($campaign, $this->makeApplicant('Flagged Farah'));
         $hr = $this->hr($this->homs);
         $reviewer = $this->makeUser($this->homs, 'employee');
 
@@ -170,14 +171,56 @@ class RecruitmentAtsTest extends TestCase
 
         $this->assertSame([$yes->id], $filters->query($hr, ['evaluation' => Recommendation::Yes])->pluck('id')->all());
         $this->assertSame([$no->id], $filters->query($hr, ['evaluation' => Recommendation::No])->pluck('id')->all());
-        $this->assertSame([$notEvaluated->id], $filters->query($hr, ['evaluation' => 'none'])->pluck('id')->all());
-        $this->assertCount(3, $filters->query($hr, ['evaluation' => 'invalid'])->get());
+        $this->assertCount(4, $filters->query($hr, ['evaluation' => 'none'])->get());
 
         $this->actingAs($hr);
         Livewire::test(ApplicationTable::class, ['campaignFilter' => $campaign->id, 'evaluationRecommendation' => Recommendation::Yes])
             ->assertSee('Recommended Rima')
             ->assertDontSee('Declined Dalia')
             ->assertSee(__('recruitment-applicant.dashboard.evaluation_column'));
+
+        RecruitmentInterviewEvaluation::query()->oldest('id')->firstOrFail()->forceFill([
+            'recommendation' => '',
+            'indicator_answers' => [
+                'communication' => ['mark' => 'green', 'scope' => 'general'],
+                'technical' => ['mark' => 'red', 'scope' => 'position'],
+            ],
+        ])->save();
+        RecruitmentInterviewEvaluation::query()->latest('id')->firstOrFail()->forceFill([
+            'indicator_answers' => ['communication' => ['mark' => 'red', 'scope' => 'general']],
+            'withdrawn_at' => now(),
+        ])->save();
+        RecruitmentApplicationFlag::query()->create([
+            'application_id' => $flagged->id,
+            'type' => 'red',
+            'category' => 'evaluation_indicator',
+            'reason' => 'evaluation_indicator',
+            'indicator_snapshot' => ['scope' => 'general'],
+            'created_by_user_id' => $hr->id,
+        ]);
+        RecruitmentApplicationFlag::query()->create([
+            'application_id' => $notEvaluated->id,
+            'type' => 'green',
+            'category' => 'technical',
+            'reason' => 'strong',
+            'created_by_user_id' => $hr->id,
+        ]);
+
+        $this->assertSame([$yes->id], $filters->query($hr, ['evaluation' => 'green'])->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$yes->id, $flagged->id], $filters->query($hr, ['evaluation' => 'red'])->pluck('id')->all());
+        $this->assertSame([$flagged->id], $filters->query($hr, ['evaluation' => 'general_red'])->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$no->id, $notEvaluated->id], $filters->query($hr, ['evaluation' => 'none'])->pluck('id')->all());
+        $this->assertCount(4, $filters->query($hr, ['evaluation' => 'invalid'])->get());
+
+        Livewire::test(ApplicationTable::class, ['campaignFilter' => $campaign->id])
+            ->assertSee(__('recruitment-applicant.dashboard.general_red'))
+            ->assertDontSee(__('recruitment-applicant.evaluations.recommendations.maybe'))
+            ->set('globalSearch', 'Petra')
+            ->set('filters.evaluation', 'general_red')
+            ->assertDontSee('Pending Petra')
+            ->set('filters.evaluation', null)
+            ->assertSee('Pending Petra')
+            ->assertDontSee('Flagged Farah');
     }
 
     // ------------------------------------------------------------------

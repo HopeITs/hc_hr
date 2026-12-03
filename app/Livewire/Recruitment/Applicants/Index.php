@@ -26,7 +26,7 @@ class Index extends Component
     /** 'preferred' | 'alternative' | 'unvoted' | null (null = no group filter) */
     public ?string $activeEndorsementGroup = null;
 
-    /** 'yes' | 'maybe' | 'no' | 'none' | null */
+    /** 'green' | 'red' | 'general_red' | 'none' | null */
     public ?string $activeEvaluationRecommendation = null;
 
     public function filterByStatus(?string $status = null): void
