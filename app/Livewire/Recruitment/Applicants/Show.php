@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -57,11 +58,6 @@ class Show extends Component
 
     /** Rejections only: queue the apology email after the decision is saved. */
     public bool $statusNotify = true;
-
-    public bool $showReversalResult = false;
-
-    #[Locked]
-    public ?int $rerunCampaignId = null;
 
     #[Locked]
     public ?int $archiveFileId = null;
@@ -124,22 +120,7 @@ class Show extends Component
             return;
         }
 
-        $reversed = $this->statusFrom === RecruitmentApplicationStatus::Selected
-            && $this->statusTarget === RecruitmentApplicationStatus::Interviewed;
         $this->closeStatusPanel();
-        if ($reversed) {
-            $actor = auth()->user();
-            $campaign = $application->campaign;
-            $vacancy = $application->vacancy()->first();
-            $this->rerunCampaignId = $campaign && $vacancy
-                && Gate::allows('view', $campaign) && $selection->canRerun($actor, $vacancy)
-                ? $campaign->getKey()
-                : null;
-            $this->showReversalResult = true;
-
-            return;
-        }
-
         $this->toast($outcome === null
             ? __('recruitment-applicant.status_change.changed')
             : __('recruitment-automatic-selection.'.($outcome === 'replacement_tie' ? 'replacement_pending_tie' : $outcome)));
@@ -202,6 +183,9 @@ class Show extends Component
         $this->closeArchivePanel();
         $this->dispatch('focus-element', id: $opener);
     }
+
+    #[On('recruitment-flags-changed')]
+    public function refreshAssessment(): void {}
 
     public function render(
         RecruitmentScopeResolver $scopes,

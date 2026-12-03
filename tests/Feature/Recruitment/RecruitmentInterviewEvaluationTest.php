@@ -158,6 +158,25 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->assertSame('Mission alignment', $evaluation->revisions()->latest('version')->firstOrFail()->indicator_answers['mission_alignment']['label_en']);
     }
 
+    public function test_changing_an_interview_indicator_notifies_another_panel_member(): void
+    {
+        Notification::fake();
+        $this->atInterviewTime();
+        $this->evaluate($this->reviewerA, ['mark' => 'green']);
+
+        Livewire::actingAs($this->reviewerA)->test(EvaluationForm::class, ['interviewId' => $this->interview->id])
+            ->set('indicatorAnswers.mission_alignment.mark', 'red')
+            ->set('indicatorAnswers.mission_alignment.note', 'New information from a reference.')
+            ->call('reviewRevision')
+            ->assertSet('confirmRevision', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        Notification::assertSentTo($this->reviewerB, \App\Notifications\RecruitmentAssessmentChanged::class,
+            fn ($notice): bool => str_contains($notice->toArray($this->reviewerB)['body']['en'], 'revised interview indicators'));
+        Notification::assertNotSentTo($this->reviewerA, \App\Notifications\RecruitmentAssessmentChanged::class);
+    }
+
     public function test_a_legacy_recommendation_remains_visible_and_read_only(): void
     {
         $this->atInterviewTime();
@@ -196,8 +215,21 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->evaluate($this->reviewerA, ['mark' => 'green', 'notes' => self::PROS_A]);
         $this->evaluate($this->reviewerB, ['mark' => 'red', 'notes' => self::NOTES_B]);
 
-        app(\App\Services\RecruitmentApplicationFlagService::class)
-            ->create($this->hr, $this->application, 'green', 'mission_alignment', 'HR reference check');
+        Notification::fake();
+        Livewire::actingAs($this->hr)->test(\App\Livewire\Recruitment\Applicants\ApplicationFlags::class, [
+            'applicationId' => $this->application->id,
+        ])
+            ->set('type', 'green')
+            ->set('indicatorKey', 'mission_alignment')
+            ->set('note', 'HR reference check')
+            ->call('reviewFlag')
+            ->assertSet('confirmFlag', true)
+            ->call('create')
+            ->assertHasNoErrors();
+
+        Notification::assertSentTo($this->reviewerB, \App\Notifications\RecruitmentAssessmentChanged::class,
+            fn ($notice): bool => $notice->toArray($this->reviewerB)['url'] === route('recruitment.interviews.show', ['interviewId' => $this->interview->id]));
+        Notification::assertNotSentTo($this->hr, \App\Notifications\RecruitmentAssessmentChanged::class);
 
         $this->assertSame(2, $this->interview->evaluations()->count());
         $this->assertSame(
@@ -453,7 +485,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         ?string $expectedNotice,
         ?string $withdrawnWinner = null,
         ?string $expectedReplacement = null,
-        ?string $reversedWinner = null,
+        ?string $flaggedWinner = null,
     ): void {
         Notification::fake();
         $this->application->vacancy->update(['needed_count' => $seats]);
@@ -531,43 +563,22 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             $this->assertStringEndsWith('#application-'.($expectedReplacement === null ? $withdrawn->id : $applications[$expectedReplacement]->id), $notice['url']);
         }
 
-        if ($reversedWinner !== null) {
-            $candidate = $applications[$reversedWinner];
-            Livewire::actingAs($this->hr)->test(ApplicantShow::class, ['applicantId' => $candidate->applicant_id])
-                ->call('beginStatusChange', $candidate->id, AppStatus::Interviewed)
-                ->set('statusReason', 'Review the evaluation before rerunning selection.')
-                ->call('changeStatus')
-                ->assertHasNoErrors()
-                ->assertSet('showReversalResult', true)
-                ->assertSet('rerunCampaignId', $candidate->campaign_id)
-                ->assertSee(__('recruitment-automatic-selection.open_rerun_campaign'));
+        if ($flaggedWinner !== null) {
+            $candidate = $applications[$flaggedWinner];
+            Livewire::actingAs($this->hr)->test(\App\Livewire\Recruitment\Applicants\ApplicationFlags::class, ['applicationId' => $candidate->id])
+                ->set('type', 'red')
+                ->set('indicatorKey', 'mission_alignment')
+                ->set('note', 'Updated assessment after checking the reference.')
+                ->call('create')
+                ->assertHasNoErrors();
 
             $this->assertSame(AppStatus::Interviewed, $candidate->fresh()->status);
-            $this->assertSame(1, $candidate->vacancy()->firstOrFail()->pending_selection_reruns);
-            $selection->check($this->interview, $this->hr);
-            $this->assertSame(AppStatus::Interviewed, $candidate->fresh()->status);
-
-            Livewire::test(\App\Livewire\Recruitment\Campaigns\Show::class, ['campaignId' => $candidate->campaign_id])
-                ->assertSee(__('recruitment-automatic-selection.rerun_action'))
-                ->assertDontSeeHtml("@js(__('recruitment-automatic-selection.rerun_action'))")
-                ->call('rerunAutomaticSelection')
-                ->assertHasNoErrors()
-                ->assertSet('showRerunResult', true)
-                ->assertSee(__('recruitment-automatic-selection.rerun_selected'))
-                ->assertSet('rerunSelectedUrl', route('recruitment.applicants.show', ['applicantId' => $candidate->applicant_id]).'#application-'.$candidate->id)
-                ->assertSee(__('recruitment-automatic-selection.open_selected_candidate'))
-                ->assertDontSee(__('recruitment-automatic-selection.rerun_action'))
-                ->call('rerunAutomaticSelection')
-                ->assertForbidden();
-
-            $this->assertSame(AppStatus::Selected, $candidate->fresh()->status);
-            $this->assertSame(0, $candidate->vacancy()->firstOrFail()->pending_selection_reruns);
+            $this->assertSame('automatic_selection_released', $candidate->decisions()->latest('id')->value('reason_code'));
             $this->assertSame(AppStatus::Selected, $applications['Other selected']->fresh()->status);
-            $this->assertSame(AppStatus::Interviewed, $applications['Runner-up']->fresh()->status);
-            $this->assertSame(
-                trans('recruitment-automatic-selection.rerun_selected', [], 'en'),
-                Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class)->last()->toArray($this->hr)['body']['en'],
-            );
+            $this->assertSame(AppStatus::Selected, $applications['Runner-up']->fresh()->status);
+            $notice = Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class)->last()->toArray($this->hr);
+            $this->assertSame(trans('recruitment-automatic-selection.flag_selected', [], 'en'), $notice['body']['en']);
+            $this->assertStringEndsWith('#application-'.$applications['Runner-up']->id, $notice['url']);
         }
     }
 
@@ -582,12 +593,12 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             'legacy evaluations' => [1, ['Legacy' => null], [], null],
             'withdrawal fills only the released seat' => [2, ['One' => [5, false], 'Two' => [4, false], 'Red' => [3, true], 'Next' => [2, false], 'Lower' => [1, false]], ['One', 'Two'], null, 'One', 'Next'],
             'withdrawal leaves a seat open without an eligible replacement' => [1, ['Winner' => [3, false], 'Red' => [2, true], 'Legacy' => null], ['Winner'], null, 'Winner'],
-            'HR reruns selection for one reversed seat' => [2, ['Winner' => [4, false], 'Other selected' => [3, false], 'Runner-up' => [2, false]], ['Winner', 'Other selected'], null, null, null, 'Winner'],
+            'HR red flag replaces a selection before offer' => [2, ['Winner' => [4, false], 'Other selected' => [3, false], 'Runner-up' => [2, false]], ['Winner', 'Other selected'], null, null, null, 'Winner'],
         ];
     }
 
     #[DataProvider('repeatInterviewCases')]
-    public function test_repeat_interviews_automatically_resolve_only_the_tied_seat(string $lastMark, bool $needsAnotherRound): void
+    public function test_repeat_interviews_automatically_resolve_only_the_tied_seat(string $lastMark, bool $needsAnotherRound, ?string $generalRedSource = null): void
     {
         Notification::fake();
         $third = $this->makeUser($this->application->vacancy->createdFromRequest->scopeCity, 'manager');
@@ -602,6 +613,13 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $this->evaluate($this->reviewerB, interview: $firstOther);
         $this->assertNotNull($other->vacancy->fresh()->automatic_selection_tie);
         $this->assertSame([], app(RecruitmentApplicationStatusService::class)->targets($other->fresh()));
+
+        if ($generalRedSource === 'flag') {
+            app(\App\Services\RecruitmentApplicationFlagService::class)
+                ->create($this->hr, $other->fresh(), 'red', 'mission_alignment', 'New information from a reference.');
+        } elseif ($generalRedSource === 'earlier_interview') {
+            $this->evaluate($this->reviewerA, ['mark' => 'red'], expectedVersion: 1, interview: $firstOther);
+        }
 
         $runRound = function (int $firstDay, string $lastMark) use ($other, $third): void {
             foreach ([$this->application, $other] as $index => $candidate) {
@@ -656,6 +674,8 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         return [
             'clear winner after repeat interviews' => ['not_observed', false],
             'persistent tie advances to another round' => ['green', true],
+            'a profile flag excludes a tied candidate' => ['green', false, 'flag'],
+            'a revised earlier interview excludes a tied candidate' => ['green', false, 'earlier_interview'],
         ];
     }
 

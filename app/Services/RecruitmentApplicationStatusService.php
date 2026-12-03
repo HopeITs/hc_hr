@@ -7,7 +7,6 @@ use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\User;
-use App\Models\Vacancy;
 use App\Notifications\RecruitmentCandidateStageChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -194,17 +193,9 @@ class RecruitmentApplicationStatusService
     public function targets(RecruitmentApplication $application): array
     {
         if ($application->status === Status::Selected) {
-            $decision = $application->decisions()->latest('id')->first();
-            $hasSentOffer = $application->jobOffer()
-                ->where(fn (Builder $offers) => $offers->whereNotNull('sent_at')
-                    ->orWhereHas('versions', fn (Builder $versions) => $versions->whereNotNull('sent_at')))
-                ->exists();
-
-            if ($decision?->reason_code !== self::REASON_AUTOMATIC_SELECTION || $hasSentOffer) {
-                return [];
-            }
-
-            return $application->vacancy_id === null ? [Status::Interviewed] : [Status::Interviewed, Status::Withdrawn];
+            return $application->vacancy_id !== null && $this->canReplaceAutomaticSelection($application)
+                ? [Status::Withdrawn]
+                : [];
         }
 
         $targets = $this->manualTargetsFrom((string) $application->status);
@@ -215,6 +206,24 @@ class RecruitmentApplicationStatusService
         }
 
         return $targets;
+    }
+
+    public function canReplaceAutomaticSelection(RecruitmentApplication $application): bool
+    {
+        return $application->status === Status::Selected
+            && $application->decisions()->latest('id')->value('reason_code') === self::REASON_AUTOMATIC_SELECTION
+            && ! $application->jobOffer()
+                ->where(fn (Builder $offers) => $offers->whereNotNull('sent_at')
+                    ->orWhereHas('versions', fn (Builder $versions) => $versions->whereNotNull('sent_at')))
+                ->exists();
+    }
+
+    public function releaseAutomaticSelection(User $actor, RecruitmentApplication $application): RecruitmentApplicationDecision
+    {
+        $reason = 'recruitment-automatic-selection.flag_release_reason';
+
+        return $this->record($actor, $application, Status::Selected, Status::Interviewed, null,
+            trans($reason, [], 'en')."\n".trans($reason, [], 'ar'), systemReasonCode: 'automatic_selection_released');
     }
 
     /** @param array{green_count: int, red_count: int, red_in_general: bool} $totals */
@@ -368,10 +377,6 @@ class RecruitmentApplicationStatusService
             $this->validateReason($from, $to, $reasonCode, $reason, 'statusReasonCode', 'statusReason');
 
             $decision = $this->record($actor, $locked, $from, $to, $reasonCode, $reason);
-
-            if ($from === Status::Selected && $to === Status::Interviewed && $locked->vacancy_id !== null) {
-                Vacancy::query()->lockForUpdate()->findOrFail($locked->vacancy_id)->increment('pending_selection_reruns');
-            }
 
             if ($notify && $to === Status::Rejected) {
                 [$outcome, $notice] = $this->notices->prepare($actor, $locked, $decision);

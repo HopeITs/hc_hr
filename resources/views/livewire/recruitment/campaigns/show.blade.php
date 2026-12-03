@@ -36,8 +36,6 @@
     />
 
     <div class="mx-auto w-full max-w-5xl space-y-6">
-    @include('livewire.recruitment.campaigns.selection-rerun')
-
     {{-- Header: what this is, and the one-line state. --}}
     <section class="rounded-surface border border-secondary-soft bg-card p-5 shadow-e1 sm:p-6">
         <div class="flex flex-wrap items-start justify-between gap-4">

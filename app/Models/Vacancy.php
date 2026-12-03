@@ -67,7 +67,6 @@ class Vacancy extends Model
     {
         return [
             'automatic_selection_tie' => 'array',
-            'pending_selection_reruns' => 'integer',
             'needed_count' => 'integer',
             'filled_count' => 'integer',
             'open_at' => 'datetime',

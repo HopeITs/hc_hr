@@ -249,7 +249,7 @@ class RecruitmentAtsTest extends TestCase
         $flags = app(RecruitmentApplicationFlagService::class);
 
         $red = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_RED, 'mission_alignment', 'Needs an HR follow-up before progressing.');
-        $green = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_GREEN, 'technical_skills', '');
+        $green = $flags->create($hr, $application, RecruitmentApplicationFlag::TYPE_GREEN, 'technical_skills', 'Verified work sample.');
 
         $this->assertSame(
             ['green_count' => 1, 'red_count' => 1, 'red_in_general' => true],

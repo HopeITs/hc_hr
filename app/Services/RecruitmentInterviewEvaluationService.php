@@ -11,6 +11,7 @@ use App\Models\RecruitmentInterviewEvaluation as Evaluation;
 use App\Models\RecruitmentInterviewEvaluationNote as EvaluationNote;
 use App\Models\RecruitmentInterviewEvaluationRevision as Revision;
 use App\Models\User;
+use App\Notifications\RecruitmentAssessmentChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -126,10 +127,18 @@ class RecruitmentInterviewEvaluationService
                 $this->assertVersion($evaluation, $expectedVersion);
 
                 $version = $evaluation->version;
+                $previousIndicators = $evaluation->indicator_answers;
                 $evaluation = $this->change($reviewer, $locked, $evaluation, $content, Evaluation::ACTION_UPDATED, null);
                 $revised = $evaluation->version !== $version;
+                $indicatorsChanged = $previousIndicators !== $evaluation->indicator_answers;
+                $before = $locked->application?->status;
 
-                DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer, $revised));
+                DB::afterCommit(function () use ($locked, $reviewer, $revised, $indicatorsChanged, $before): void {
+                    app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer, $revised);
+                    if ($indicatorsChanged && $before !== null) {
+                        RecruitmentAssessmentChanged::sendToReviewers($reviewer, $locked->application, 'indicators_revised', $before);
+                    }
+                });
 
                 return $evaluation;
             });
