@@ -7,6 +7,7 @@ use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\User;
+use App\Models\Vacancy;
 use App\Notifications\RecruitmentCandidateStageChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -199,9 +200,11 @@ class RecruitmentApplicationStatusService
                     ->orWhereHas('versions', fn (Builder $versions) => $versions->whereNotNull('sent_at')))
                 ->exists();
 
-            return $decision?->reason_code === self::REASON_AUTOMATIC_SELECTION && ! $hasSentOffer
-                ? [Status::Interviewed]
-                : [];
+            if ($decision?->reason_code !== self::REASON_AUTOMATIC_SELECTION || $hasSentOffer) {
+                return [];
+            }
+
+            return $application->vacancy_id === null ? [Status::Interviewed] : [Status::Interviewed, Status::Withdrawn];
         }
 
         $targets = $this->manualTargetsFrom((string) $application->status);
@@ -365,6 +368,10 @@ class RecruitmentApplicationStatusService
             $this->validateReason($from, $to, $reasonCode, $reason, 'statusReasonCode', 'statusReason');
 
             $decision = $this->record($actor, $locked, $from, $to, $reasonCode, $reason);
+
+            if ($from === Status::Selected && $to === Status::Interviewed && $locked->vacancy_id !== null) {
+                Vacancy::query()->lockForUpdate()->findOrFail($locked->vacancy_id)->increment('pending_selection_reruns');
+            }
 
             if ($notify && $to === Status::Rejected) {
                 [$outcome, $notice] = $this->notices->prepare($actor, $locked, $decision);

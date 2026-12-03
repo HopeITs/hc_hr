@@ -10,6 +10,7 @@ use App\Models\PublicRecruitmentLink;
 use App\Services\HiringCampaignService;
 use App\Services\HiringCampaignStateMachine;
 use App\Services\PublicRecruitmentLinkService;
+use App\Services\RecruitmentAutomaticSelectionService;
 use App\Traits\WithAlerts;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -48,6 +49,14 @@ class Show extends Component
 
     public bool $editingDetails = false;
 
+    public bool $showRerunResult = false;
+
+    #[Locked]
+    public ?string $rerunOutcome = null;
+
+    #[Locked]
+    public ?string $rerunSelectedUrl = null;
+
     public function mount(int $campaignId): void
     {
         $this->campaignId = $campaignId;
@@ -73,6 +82,19 @@ class Show extends Component
                     'date' => $campaign->starts_at?->translatedFormat('j M Y'),
                 ]));
         });
+    }
+
+    public function rerunAutomaticSelection(RecruitmentAutomaticSelectionService $selection): void
+    {
+        $vacancy = $this->resolve()->vacancy;
+        abort_if($vacancy === null, 404);
+        $result = $selection->rerun($vacancy, auth()->user());
+        $selected = $result['selected'] ?? null;
+        $this->rerunOutcome = $result['outcome'];
+        $this->rerunSelectedUrl = $selected !== null && Gate::allows('view', $selected)
+            ? route('recruitment.applicants.show', ['applicantId' => $selected->applicant_id]).'#application-'.$selected->id
+            : null;
+        $this->showRerunResult = true;
     }
 
     /** Publish, open, close, reopen, disable or reactivate. */
@@ -205,6 +227,8 @@ class Show extends Component
 
         return view('livewire.recruitment.campaigns.show', [
             'campaign' => $campaign,
+            'mayRerunSelection' => $campaign->vacancy !== null
+                && app(RecruitmentAutomaticSelectionService::class)->canRerun(auth()->user(), $campaign->vacancy),
             'effective' => $effective,
             'isDraft' => $isDraft,
             'isLive' => in_array($effective, [Status::Published, Status::Open], true),

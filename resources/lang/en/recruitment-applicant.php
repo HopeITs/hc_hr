@@ -149,6 +149,7 @@ return [
     'decisions' => [
         'actions' => [
             'interviewed' => 'Reverse automatic selection',
+            'withdrawn' => 'Record candidate withdrawal',
             'submitted' => 'Reopen application',
             'under_review' => 'Move to review',
             'shortlisted' => 'Shortlist',
@@ -159,6 +160,7 @@ return [
         ],
         'titles' => [
             'interviewed' => 'Reverse automatic selection',
+            'withdrawn' => 'Record candidate withdrawal before the offer',
             'submitted' => 'Reopen application',
             'under_review' => 'Move back to review',
             'shortlisted' => 'Shortlist candidate',
@@ -168,6 +170,7 @@ return [
         ],
         'confirm' => [
             'interviewed' => 'Confirm reversal',
+            'withdrawn' => 'Confirm withdrawal',
             'submitted' => 'Confirm reopen',
             'under_review' => 'Confirm move to review',
             'shortlisted' => 'Confirm shortlist',

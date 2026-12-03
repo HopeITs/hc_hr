@@ -2,12 +2,14 @@
 
 namespace App\Livewire\Recruitment\Applicants;
 
+use App\Enums\RecruitmentApplicationStatus;
 use App\Livewire\Features\SupportToasts;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplication;
 use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentApplicationStatusService;
+use App\Services\RecruitmentAutomaticSelectionService;
 use App\Services\RecruitmentCvArchiveService;
 use App\Services\RecruitmentMatchingIndicators;
 use App\Services\RecruitmentScopeResolver;
@@ -56,6 +58,11 @@ class Show extends Component
     /** Rejections only: queue the apology email after the decision is saved. */
     public bool $statusNotify = true;
 
+    public bool $showReversalResult = false;
+
+    #[Locked]
+    public ?int $rerunCampaignId = null;
+
     #[Locked]
     public ?int $archiveFileId = null;
 
@@ -85,7 +92,7 @@ class Show extends Component
         $this->dispatch('focus-element', id: 'decision-panel-'.$application->getKey());
     }
 
-    public function changeStatus(RecruitmentApplicationStatusService $statuses): void
+    public function changeStatus(RecruitmentApplicationStatusService $statuses, RecruitmentAutomaticSelectionService $selection): void
     {
         abort_if($this->statusApplicationId === null || $this->statusFrom === null, 404);
 
@@ -96,24 +103,46 @@ class Show extends Component
         $application = $this->resolveApplication($this->statusApplicationId);
         Gate::authorize('changeStatus', $application);
 
+        $outcome = null;
         try {
-            $statuses->change(
-                auth()->user(),
-                $application,
-                $this->statusFrom,
-                $this->statusTarget,
-                $this->statusReason,
-                $this->statusReasonCode,
-                $this->statusNotify,
-            );
+            if ($this->statusTarget === RecruitmentApplicationStatus::Withdrawn && $this->statusFrom === RecruitmentApplicationStatus::Selected) {
+                $outcome = $selection->withdrawAndReplace($application, auth()->user(), $this->statusReason);
+            } else {
+                $statuses->change(
+                    auth()->user(),
+                    $application,
+                    $this->statusFrom,
+                    $this->statusTarget,
+                    $this->statusReason,
+                    $this->statusReasonCode,
+                    $this->statusNotify,
+                );
+            }
         } catch (ValidationException $exception) {
             $this->addErrors($exception);
 
             return;
         }
 
+        $reversed = $this->statusFrom === RecruitmentApplicationStatus::Selected
+            && $this->statusTarget === RecruitmentApplicationStatus::Interviewed;
         $this->closeStatusPanel();
-        $this->toast(__('recruitment-applicant.status_change.changed'));
+        if ($reversed) {
+            $actor = auth()->user();
+            $campaign = $application->campaign;
+            $vacancy = $application->vacancy()->first();
+            $this->rerunCampaignId = $campaign && $vacancy
+                && Gate::allows('view', $campaign) && $selection->canRerun($actor, $vacancy)
+                ? $campaign->getKey()
+                : null;
+            $this->showReversalResult = true;
+
+            return;
+        }
+
+        $this->toast($outcome === null
+            ? __('recruitment-applicant.status_change.changed')
+            : __('recruitment-automatic-selection.'.($outcome === 'replacement_tie' ? 'replacement_pending_tie' : $outcome)));
 
         // The button that confirmed is gone, and the one that opened the panel
         // may be too once the status has moved: the application itself is next.

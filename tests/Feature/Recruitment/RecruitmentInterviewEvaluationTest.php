@@ -451,6 +451,9 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         array $scores,
         array $expectedWinners,
         ?string $expectedNotice,
+        ?string $withdrawnWinner = null,
+        ?string $expectedReplacement = null,
+        ?string $reversedWinner = null,
     ): void {
         Notification::fake();
         $this->application->vacancy->update(['needed_count' => $seats]);
@@ -501,6 +504,71 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         if ($expectedNotice !== null) {
             $this->assertStringContainsString($expectedNotice, $sent->last()->toArray($this->hr)['body']['en']);
         }
+
+        if ($withdrawnWinner !== null) {
+            $withdrawn = $applications[$withdrawnWinner];
+            Livewire::actingAs($this->hr)->test(ApplicantShow::class, ['applicantId' => $withdrawn->applicant_id])
+                ->call('beginStatusChange', $withdrawn->id, AppStatus::Withdrawn)
+                ->set('statusReason', 'The candidate withdrew by phone before an offer was sent.')
+                ->call('changeStatus')
+                ->assertHasNoErrors();
+
+            $this->assertSame(AppStatus::Withdrawn, $withdrawn->fresh()->status);
+            foreach ($applications as $name => $candidate) {
+                if ($name !== $withdrawnWinner) {
+                    $this->assertSame(
+                        in_array($name, $expectedWinners, true) || $name === $expectedReplacement ? AppStatus::Selected : AppStatus::Interviewed,
+                        $candidate->fresh()->status,
+                    );
+                }
+            }
+
+            $notice = Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class)->last()->toArray($this->hr);
+            $this->assertSame(
+                trans('recruitment-automatic-selection.'.($expectedReplacement === null ? 'replacement_unavailable' : 'replacement_selected'), [], 'en'),
+                $notice['body']['en'],
+            );
+            $this->assertStringEndsWith('#application-'.($expectedReplacement === null ? $withdrawn->id : $applications[$expectedReplacement]->id), $notice['url']);
+        }
+
+        if ($reversedWinner !== null) {
+            $candidate = $applications[$reversedWinner];
+            Livewire::actingAs($this->hr)->test(ApplicantShow::class, ['applicantId' => $candidate->applicant_id])
+                ->call('beginStatusChange', $candidate->id, AppStatus::Interviewed)
+                ->set('statusReason', 'Review the evaluation before rerunning selection.')
+                ->call('changeStatus')
+                ->assertHasNoErrors()
+                ->assertSet('showReversalResult', true)
+                ->assertSet('rerunCampaignId', $candidate->campaign_id)
+                ->assertSee(__('recruitment-automatic-selection.open_rerun_campaign'));
+
+            $this->assertSame(AppStatus::Interviewed, $candidate->fresh()->status);
+            $this->assertSame(1, $candidate->vacancy()->firstOrFail()->pending_selection_reruns);
+            $selection->check($this->interview, $this->hr);
+            $this->assertSame(AppStatus::Interviewed, $candidate->fresh()->status);
+
+            Livewire::test(\App\Livewire\Recruitment\Campaigns\Show::class, ['campaignId' => $candidate->campaign_id])
+                ->assertSee(__('recruitment-automatic-selection.rerun_action'))
+                ->assertDontSeeHtml("@js(__('recruitment-automatic-selection.rerun_action'))")
+                ->call('rerunAutomaticSelection')
+                ->assertHasNoErrors()
+                ->assertSet('showRerunResult', true)
+                ->assertSee(__('recruitment-automatic-selection.rerun_selected'))
+                ->assertSet('rerunSelectedUrl', route('recruitment.applicants.show', ['applicantId' => $candidate->applicant_id]).'#application-'.$candidate->id)
+                ->assertSee(__('recruitment-automatic-selection.open_selected_candidate'))
+                ->assertDontSee(__('recruitment-automatic-selection.rerun_action'))
+                ->call('rerunAutomaticSelection')
+                ->assertForbidden();
+
+            $this->assertSame(AppStatus::Selected, $candidate->fresh()->status);
+            $this->assertSame(0, $candidate->vacancy()->firstOrFail()->pending_selection_reruns);
+            $this->assertSame(AppStatus::Selected, $applications['Other selected']->fresh()->status);
+            $this->assertSame(AppStatus::Interviewed, $applications['Runner-up']->fresh()->status);
+            $this->assertSame(
+                trans('recruitment-automatic-selection.rerun_selected', [], 'en'),
+                Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class)->last()->toArray($this->hr)['body']['en'],
+            );
+        }
     }
 
     public static function automaticSelectionCases(): array
@@ -512,6 +580,9 @@ class RecruitmentInterviewEvaluationTest extends TestCase
             'tie for the only seat' => [1, ['One' => [2, false], 'Two' => [2, false]], [], 'One, Two'],
             'nobody eligible' => [1, ['Red' => [2, true]], [], 'general red indicator'],
             'legacy evaluations' => [1, ['Legacy' => null], [], null],
+            'withdrawal fills only the released seat' => [2, ['One' => [5, false], 'Two' => [4, false], 'Red' => [3, true], 'Next' => [2, false], 'Lower' => [1, false]], ['One', 'Two'], null, 'One', 'Next'],
+            'withdrawal leaves a seat open without an eligible replacement' => [1, ['Winner' => [3, false], 'Red' => [2, true], 'Legacy' => null], ['Winner'], null, 'Winner'],
+            'HR reruns selection for one reversed seat' => [2, ['Winner' => [4, false], 'Other selected' => [3, false], 'Runner-up' => [2, false]], ['Winner', 'Other selected'], null, null, null, 'Winner'],
         ];
     }
 
@@ -1004,6 +1075,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     {
         return $this->makeUser($city, 'HR-'.$city->slug, [
             'recruitment-campaigns.view',
+            'recruitment-vacancies.view',
             ...array_map(
                 fn (string $action): string => "recruitment-applicants.{$action}",
                 config('access-control.groups.recruitment-applicants'),

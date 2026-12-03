@@ -602,4 +602,16 @@
     </div>
 
     <x-recruitment.confirmation-modal scope="applicant-profile" />
+    <x-modal.dialog id="selection-reversed" :title="__('recruitment-automatic-selection.reversed_title')"
+        wire:model.live="showReversalResult">
+        <p>{{ __('recruitment-automatic-selection.reversed_message') }}</p>
+        @if ($rerunCampaignId !== null)
+            <div class="mt-4 flex justify-end">
+                <a href="{{ route('recruitment.campaigns.show', ['campaignId' => $rerunCampaignId]) }}" wire:navigate
+                    class="hc-btn hc-btn--primary">
+                    {{ __('recruitment-automatic-selection.open_rerun_campaign') }}
+                </a>
+            </div>
+        @endif
+    </x-modal.dialog>
 </div>
