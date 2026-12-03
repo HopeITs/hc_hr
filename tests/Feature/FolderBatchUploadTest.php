@@ -97,6 +97,39 @@ class FolderBatchUploadTest extends TestCase
         $this->assertSame([], $this->savedNames());
     }
 
+    public function test_the_reason_is_given_in_the_page_language(): void
+    {
+        app()->setLocale('ar');
+
+        $component = $this->module()
+            ->set('filesToUpload', [UploadedFile::fake()->createWithContent('bad.txt', '<?php 1;')]);
+
+        $this->assertSame(
+            ['bad.txt: '.trans('folders.upload-rejected.php_code', [], 'ar')],
+            $component->errors()->get('filesToUpload'),
+        );
+        $this->assertStringContainsString('كود PHP', $component->errors()->first('filesToUpload'));
+    }
+
+    /** A reason missing from a language file would print its key instead of a sentence. */
+    public function test_every_reason_exists_in_both_languages(): void
+    {
+        $source = file_get_contents(app_path('Livewire/Concerns/ValidatesArchiveUploads.php'));
+        preg_match_all("/rejectUpload\\(\\\$originalName, '([a-z_]+)'\\)/", $source, $matches);
+        $reasons = array_unique($matches[1]);
+
+        $this->assertNotEmpty($reasons);
+
+        foreach (['en', 'ar'] as $locale) {
+            foreach ($reasons as $reason) {
+                $this->assertTrue(
+                    trans()->hasForLocale("folders.upload-rejected.{$reason}", $locale),
+                    "folders.upload-rejected.{$reason} is missing in {$locale}.",
+                );
+            }
+        }
+    }
+
     private function module()
     {
         return Livewire::actingAs($this->owner)->test(ArchivedFilesModule::class, ['folderId' => $this->folder->id]);

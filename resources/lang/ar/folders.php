@@ -30,4 +30,40 @@ return [
     ],
 
     'shared-root-hint' => 'هذه مجلدات شاركها آخرون معك. لمشاركة ملفاتك، أنشئ مجلداً في «مجلداتي» ثم شاركه.',
+
+    // Upload messages of the folders page.
+    'upload' => [
+        'too_many_uploads' => 'عمليات رفع كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
+        'no_folder' => 'اختر مجلداً قبل رفع الملفات.',
+    ],
+
+    // Why a file was refused (App\Livewire\Concerns\ValidatesArchiveUploads), after its name.
+    'upload-rejected' => [
+        'empty_or_too_large' => 'الملف فارغ أو يتجاوز الحد الأقصى 10 ميغابايت.',
+        'type_not_listed' => 'يُسمح فقط بملفات JPG وJPEG وPNG وSVG وPDF وDOCX وXLSX وPPTX وTXT.',
+        'type_not_allowed' => 'نوع هذا الملف غير مسموح.',
+        'blocked_extension' => 'اسم الملف يحوي امتداداً محظوراً لملف تنفيذي أو ماكرو.',
+        'unsafe_name' => 'اسم الملف يحوي أحرفاً غير آمنة.',
+        'not_inspected' => 'تعذّر فحص الملف بأمان.',
+        'php_code' => 'الملف يحوي كود PHP قابلاً للتنفيذ.',
+        'invalid_jpeg' => 'الملف ليس صورة JPEG صالحة.',
+        'invalid_png' => 'الملف ليس صورة PNG صالحة.',
+        'dimensions_unknown' => 'تعذّر التحقق من أبعاد الصورة.',
+        'dimensions_too_large' => 'أبعاد الصورة كبيرة جداً.',
+        'svg_empty' => 'ملف SVG فارغ.',
+        'svg_active_content' => 'ملف SVG يحوي محتوى نشطاً أو خارجياً.',
+        'svg_event_handlers' => 'ملف SVG يحوي خصائص تشغّل أوامر (event handlers).',
+        'invalid_svg' => 'الملف ليس صورة SVG صالحة.',
+        'invalid_pdf' => 'الملف ليس مستند PDF صالحاً.',
+        'invalid_text' => 'الملف ليس مستنداً نصياً صالحاً بترميز UTF-8.',
+        'office_unavailable' => 'فحص ملفات Office غير متاح على هذا الخادم.',
+        'office_not_zip' => 'ملف Office ليس مستند Office مضغوطاً صالحاً.',
+        'office_too_many_entries' => 'ملف Office يحوي عدداً كبيراً جداً من الأجزاء.',
+        'office_invalid_structure' => 'بنية ملف Office غير صالحة.',
+        'office_not_inspected' => 'تعذّر فحص ملف Office بأمان.',
+        'office_expansion' => 'ملف Office يتجاوز حدود فك الضغط الآمنة أو أنه مشفّر.',
+        'office_unsafe_paths' => 'ملف Office يحوي مسارات غير آمنة.',
+        'office_macros' => 'ملف Office يحوي ماكرو أو كائنات مضمّنة أو محتوى غير آمن.',
+        'office_external' => 'ملف Office يحوي روابط خارجية أو محتوى من مصدر بعيد.',
+    ],
 ];

@@ -51,11 +51,11 @@ trait ValidatesArchiveUploads
         $size = $file->getSize();
 
         if (! $path || ! is_file($path) || $size <= 0 || $size > self::MAX_UPLOAD_BYTES) {
-            $this->rejectUpload($originalName, 'The file is empty or exceeds the 10 MB limit.');
+            $this->rejectUpload($originalName, 'empty_or_too_large');
         }
 
         if (! in_array($extension, ArchivedFilesModule::ALLOWED_UPLOAD_EXTENSIONS, true)) {
-            $this->rejectUpload($originalName, 'Only JPG, JPEG, PNG, SVG, PDF, DOCX, XLSX, PPTX, and TXT files are allowed.');
+            $this->rejectUpload($originalName, 'type_not_listed');
         }
 
         $this->rejectSuspiciousFileName($originalName);
@@ -68,7 +68,7 @@ trait ValidatesArchiveUploads
             'pdf' => $this->validatePdf($path, $originalName),
             'txt' => $this->validatePlainText($path, $originalName),
             'docx', 'xlsx', 'pptx' => $this->validateOfficeOpenXml($path, $extension, $originalName),
-            default => $this->rejectUpload($originalName, 'This file type is not allowed.'),
+            default => $this->rejectUpload($originalName, 'type_not_allowed'),
         };
 
         $displayName = $this->safeDisplayFileName($originalName, $extension);
@@ -87,12 +87,12 @@ trait ValidatesArchiveUploads
 
         foreach (self::BLOCKED_NAME_EXTENSIONS as $blockedExtension) {
             if (preg_match('/\.'.preg_quote($blockedExtension, '/').'(\.|$)/i', $lowerName)) {
-                $this->rejectUpload($originalName, 'The file name contains a blocked executable or macro extension.');
+                $this->rejectUpload($originalName, 'blocked_extension');
             }
         }
 
         if (str_contains($originalName, "\0") || str_contains($originalName, '/') || str_contains($originalName, '\\')) {
-            $this->rejectUpload($originalName, 'The file name contains unsafe characters.');
+            $this->rejectUpload($originalName, 'unsafe_name');
         }
     }
 
@@ -101,14 +101,14 @@ trait ValidatesArchiveUploads
         $handle = fopen($path, 'rb');
 
         if (! $handle) {
-            $this->rejectUpload($originalName, 'The file could not be inspected safely.');
+            $this->rejectUpload($originalName, 'not_inspected');
         }
 
         $found = $this->streamHasPhpTag($handle, $isText);
         fclose($handle);
 
         if ($found) {
-            $this->rejectUpload($originalName, 'The file contains executable PHP code.');
+            $this->rejectUpload($originalName, 'php_code');
         }
     }
 
@@ -149,7 +149,7 @@ trait ValidatesArchiveUploads
         $mime = File::mimeType($path);
 
         if ($mime !== 'image/jpeg' || ! str_starts_with((string) file_get_contents($path, false, null, 0, 3), "\xFF\xD8\xFF")) {
-            $this->rejectUpload($originalName, 'The file is not a valid JPEG image.');
+            $this->rejectUpload($originalName, 'invalid_jpeg');
         }
 
         $this->validateImageDimensions($path, $originalName);
@@ -161,7 +161,7 @@ trait ValidatesArchiveUploads
         $signature = file_get_contents($path, false, null, 0, 8);
 
         if ($mime !== 'image/png' || $signature !== "\x89PNG\r\n\x1A\n") {
-            $this->rejectUpload($originalName, 'The file is not a valid PNG image.');
+            $this->rejectUpload($originalName, 'invalid_png');
         }
 
         $this->validateImageDimensions($path, $originalName);
@@ -172,11 +172,11 @@ trait ValidatesArchiveUploads
         $image = @getimagesize($path);
 
         if (! $image || empty($image[0]) || empty($image[1])) {
-            $this->rejectUpload($originalName, 'The image dimensions could not be verified.');
+            $this->rejectUpload($originalName, 'dimensions_unknown');
         }
 
         if (($image[0] * $image[1]) > self::MAX_IMAGE_PIXELS) {
-            $this->rejectUpload($originalName, 'The image dimensions are too large.');
+            $this->rejectUpload($originalName, 'dimensions_too_large');
         }
     }
 
@@ -185,7 +185,7 @@ trait ValidatesArchiveUploads
         $contents = file_get_contents($path);
 
         if (! is_string($contents) || trim($contents) === '') {
-            $this->rejectUpload($originalName, 'The SVG file is empty.');
+            $this->rejectUpload($originalName, 'svg_empty');
         }
 
         $lower = strtolower($contents);
@@ -197,12 +197,12 @@ trait ValidatesArchiveUploads
 
         foreach ($blockedPatterns as $pattern) {
             if (str_contains($lower, $pattern)) {
-                $this->rejectUpload($originalName, 'The SVG contains active or external content.');
+                $this->rejectUpload($originalName, 'svg_active_content');
             }
         }
 
         if (preg_match('/\son[a-z0-9_-]+\s*=/i', $contents)) {
-            $this->rejectUpload($originalName, 'The SVG contains event handler attributes.');
+            $this->rejectUpload($originalName, 'svg_event_handlers');
         }
 
         $previous = libxml_use_internal_errors(true);
@@ -212,7 +212,7 @@ trait ValidatesArchiveUploads
         libxml_use_internal_errors($previous);
 
         if (! $loaded || strtolower($document->documentElement?->localName ?? '') !== 'svg') {
-            $this->rejectUpload($originalName, 'The file is not a valid SVG image.');
+            $this->rejectUpload($originalName, 'invalid_svg');
         }
 
         return $document->saveXML($document->documentElement) ?: $contents;
@@ -224,7 +224,7 @@ trait ValidatesArchiveUploads
         $signature = file_get_contents($path, false, null, 0, 5);
 
         if (! in_array($mime, ['application/pdf', 'application/octet-stream'], true) || $signature !== '%PDF-') {
-            $this->rejectUpload($originalName, 'The file is not a valid PDF document.');
+            $this->rejectUpload($originalName, 'invalid_pdf');
         }
     }
 
@@ -234,7 +234,7 @@ trait ValidatesArchiveUploads
         $contents = (string) file_get_contents($path);
 
         if (str_contains($contents, "\0") || ! mb_check_encoding($contents, 'UTF-8')) {
-            $this->rejectUpload($originalName, 'The file is not a valid UTF-8 text document.');
+            $this->rejectUpload($originalName, 'invalid_text');
         }
     }
 
@@ -257,13 +257,13 @@ trait ValidatesArchiveUploads
     private function validateOfficeOpenXml(string $path, string $extension, string $originalName): void
     {
         if (! class_exists(ZipArchive::class)) {
-            $this->rejectUpload($originalName, 'Office file validation is not available on this server.');
+            $this->rejectUpload($originalName, 'office_unavailable');
         }
 
         $zip = new ZipArchive;
 
         if ($zip->open($path) !== true) {
-            $this->rejectUpload($originalName, 'The Office file is not a valid zipped Office document.');
+            $this->rejectUpload($originalName, 'office_not_zip');
         }
 
         $maxEntries = (int) config('uploads.office.max_entries', 1000);
@@ -273,7 +273,7 @@ trait ValidatesArchiveUploads
 
         if ($zip->numFiles < 1 || $zip->numFiles > $maxEntries) {
             $zip->close();
-            $this->rejectUpload($originalName, 'The Office archive contains too many entries.');
+            $this->rejectUpload($originalName, 'office_too_many_entries');
         }
 
         $requiredEntries = match ($extension) {
@@ -285,7 +285,7 @@ trait ValidatesArchiveUploads
         foreach ($requiredEntries as $entry) {
             if ($zip->locateName($entry) === false) {
                 $zip->close();
-                $this->rejectUpload($originalName, 'The Office file structure is invalid.');
+                $this->rejectUpload($originalName, 'office_invalid_structure');
             }
         }
 
@@ -296,7 +296,7 @@ trait ValidatesArchiveUploads
 
             if (! is_array($stat)) {
                 $zip->close();
-                $this->rejectUpload($originalName, 'The Office archive could not be inspected safely.');
+                $this->rejectUpload($originalName, 'office_not_inspected');
             }
 
             $uncompressedBytes = (int) ($stat['size'] ?? 0);
@@ -311,7 +311,7 @@ trait ValidatesArchiveUploads
                 || ($compressedBytes > 0 && ($uncompressedBytes / $compressedBytes) > $maxRatio)
                 || (int) ($stat['encryption_method'] ?? 0) !== 0) {
                 $zip->close();
-                $this->rejectUpload($originalName, 'The Office archive exceeds safe expansion limits or is encrypted.');
+                $this->rejectUpload($originalName, 'office_expansion');
             }
 
             $entryName = $zip->getNameIndex($index) ?: '';
@@ -324,7 +324,7 @@ trait ValidatesArchiveUploads
                 || str_contains($entryName, '..\\')
             ) {
                 $zip->close();
-                $this->rejectUpload($originalName, 'The Office file contains unsafe archive paths.');
+                $this->rejectUpload($originalName, 'office_unsafe_paths');
             }
 
             if (
@@ -334,7 +334,7 @@ trait ValidatesArchiveUploads
                 || preg_match('/\.(php|phtml|phar|js|html?|exe|bat|cmd|ps1|vbs|jar)$/i', $lowerEntry)
             ) {
                 $zip->close();
-                $this->rejectUpload($originalName, 'The Office file contains macros, embedded objects, or unsafe payloads.');
+                $this->rejectUpload($originalName, 'office_macros');
             }
 
             // The raw scan sees only compressed bytes; read each part as it unzips.
@@ -344,7 +344,7 @@ trait ValidatesArchiveUploads
 
                 if ($stream === false) {
                     $zip->close();
-                    $this->rejectUpload($originalName, 'The Office archive could not be inspected safely.');
+                    $this->rejectUpload($originalName, 'office_not_inspected');
                 }
 
                 $found = $this->streamHasPhpTag($stream, str_ends_with($lowerEntry, '.xml') || str_ends_with($lowerEntry, '.rels'));
@@ -352,7 +352,7 @@ trait ValidatesArchiveUploads
 
                 if ($found) {
                     $zip->close();
-                    $this->rejectUpload($originalName, 'The file contains executable PHP code.');
+                    $this->rejectUpload($originalName, 'php_code');
                 }
             }
         }
@@ -369,7 +369,7 @@ trait ValidatesArchiveUploads
 
         foreach ($relationships as $relationshipXml) {
             if (preg_match('/TargetMode\s*=\s*["\']External["\']/i', $relationshipXml)) {
-                $this->rejectUpload($originalName, 'The Office file contains external links or remote content.');
+                $this->rejectUpload($originalName, 'office_external');
             }
         }
     }
@@ -386,10 +386,11 @@ trait ValidatesArchiveUploads
         return ($safeBase->isNotEmpty() ? (string) $safeBase : 'archive-file').'.'.$extension;
     }
 
+    /** @param  string  $reason  a key of folders.upload-rejected */
     private function rejectUpload(string $originalName, string $reason): never
     {
         throw ValidationException::withMessages([
-            $this->uploadErrorKey() => $originalName.': '.$reason,
+            $this->uploadErrorKey() => $originalName.': '.__('folders.upload-rejected.'.$reason),
         ]);
     }
 }

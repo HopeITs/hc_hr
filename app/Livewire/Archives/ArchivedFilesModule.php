@@ -795,7 +795,7 @@ class ArchivedFilesModule extends Component
         $rateKey = 'archive-upload:'.$this->user->id;
         if (RateLimiter::tooManyAttempts($rateKey, 30)) {
             throw ValidationException::withMessages([
-                'filesToUpload' => 'Too many uploads. Please wait a moment before trying again.',
+                'filesToUpload' => __('folders.upload.too_many_uploads'),
             ]);
         }
         RateLimiter::hit($rateKey, 60);
@@ -806,7 +806,7 @@ class ArchivedFilesModule extends Component
         ]);
 
         if (! $this->currentFolder) {
-            $this->addError('filesToUpload', 'You must select a folder before uploading files.');
+            $this->addError('filesToUpload', __('folders.upload.no_folder'));
 
             return;
         }
