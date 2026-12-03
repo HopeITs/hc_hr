@@ -503,10 +503,10 @@
 
             {{-- Two panes: who has access (the result) beside how to add (the means).
                  On a phone they stack and the whole body scrolls. --}}
-            <div class="flex-1 min-h-0 overflow-y-auto md:overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+            <div class="flex-1 min-h-0 overflow-y-auto calm-scroll overscroll-contain md:overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-csb-exclude>
 
                 {{-- Who has access: the owner, then groups, then people, every one of them whatever the filters show. --}}
-                <section class="px-5 py-5 sm:px-6 md:overflow-y-auto overscroll-contain" aria-labelledby="access-title" data-testid="share-access">
+                <section class="px-5 py-5 sm:px-6 md:min-h-0 md:overflow-y-auto calm-scroll overscroll-contain" aria-labelledby="access-title" data-testid="share-access" data-csb-exclude>
                     <h4 id="access-title" class="flex items-center gap-2 text-body font-extrabold text-ink">
                         {{ __('folders.share.access-title') }}
                         <span class="inline-flex items-center justify-center h-6 px-2 text-caption font-bold rounded-round bg-ink text-on-ink num">{{ $accessCount }}</span>
@@ -595,7 +595,7 @@
                 </section>
 
                 {{-- Adding: people one by one from a list the filters narrow, or a whole group. --}}
-                <section class="px-5 py-5 sm:px-6 border-t md:border-t-0 md:border-s border-line-soft bg-soft md:overflow-y-auto overscroll-contain" aria-labelledby="add-title" data-testid="share-add">
+                <section class="px-5 py-5 sm:px-6 border-t md:border-t-0 md:border-s border-line-soft bg-soft md:min-h-0 md:overflow-y-auto calm-scroll overscroll-contain" aria-labelledby="add-title" data-testid="share-add" data-csb-exclude>
                     <h4 id="add-title" class="text-body font-extrabold text-ink">{{ __('folders.share.add-title') }}</h4>
 
                     <div class="grid grid-cols-2 gap-1 p-1 mt-3 border rounded-control bg-surface border-line-soft" role="tablist" aria-labelledby="add-title">
@@ -679,8 +679,13 @@
                                 </label>
                             </div>
 
-                            <div class="relative mt-2 overflow-y-auto border max-h-72 bg-card border-line-soft rounded-control overscroll-contain"
+                            <div class="mt-2 border bg-card border-line-soft rounded-control transition-opacity"
                                  wire:loading.class="opacity-40" wire:target="userSearch, setFilter, clearFilters, removeFilter, toggleSelectAllVisible">
+                                @if ($noAccessUsers->count() > 1)
+                                    <div class="flex justify-end px-3 py-1.5 border-b border-line-soft">
+                                        <x-button variant="link" size="sm" wire:click="toggleSelectAllVisible">{{ __('folders.share.add-shown', ['count' => $noAccessUsers->count()]) }}</x-button>
+                                    </div>
+                                @endif
                                 @if ($noAccessUsers->isNotEmpty())
                                     <ul class="divide-y divide-line-soft">
                                         @foreach ($noAccessUsers as $user)
@@ -700,12 +705,6 @@
                                     <p class="px-4 py-10 text-center text-body text-ink-2">{{ ($activeFilters || trim($userSearch) !== '') ? __('folders.share.nobody-matches') : __('folders.share.everyone-added') }}</p>
                                 @endif
                             </div>
-
-                            @if ($noAccessUsers->count() > 1)
-                                <div class="mt-2">
-                                    <x-button variant="link" size="sm" wire:click="toggleSelectAllVisible">{{ __('folders.share.add-shown', ['count' => $noAccessUsers->count()]) }}</x-button>
-                                </div>
-                            @endif
                         </div>
                     @else
                         @php $chosenType = $groupTypes[$groupType] ?? null; @endphp
