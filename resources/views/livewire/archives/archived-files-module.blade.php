@@ -476,36 +476,44 @@
 
     @if ($showPermissionsModal)
     <div class="fixed inset-0 z-40 bg-backdrop" aria-hidden="true" wire:click="closePermissionsModal" x-data x-on:keydown.escape.window="$wire.closePermissionsModal()"></div>
-    <div class="fixed z-50 w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2">
-        {{-- Scrolls inside itself: with the group section it is taller than a phone screen. --}}
-        <div class="flex flex-col mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card border border-line-soft rounded-surface shadow-e3">
-            <div class="px-6 py-4 border-b border-line-soft bg-soft">
-                <div class="flex items-start justify-between gap-4">
-                    <div>
-                        <h3 class="text-h4 font-bold text-ink">{{ __('general.assign_permissions', ['folder' => $folderForPermissions?->name]) }}</h3>
-                        <p class="mt-1 text-small text-ink-2">{{ __('folders.roles-help') }}</p>
-                        @if ($folderForPermissions?->parent_id && $folderForPermissions?->inherits_access)
-                            <p class="mt-1 text-small text-ink-2">{{ __('folders.share.inherits') }}</p>
-                        @endif
-                    </div>
-                    <span class="inline-flex items-center justify-center flex-shrink-0 text-ink-2 bg-card border border-line-soft rounded-surface shadow-e1 size-10">
-                        <x-icons.cog class="size-5" />
-                    </span>
+    <div class="fixed z-50 w-full max-w-2xl -translate-x-1/2 -translate-y-1/2 top-1/2 left-1/2"
+         role="dialog" aria-modal="true" aria-labelledby="share-title" data-testid="share-dialog">
+        {{-- Header and footer stay put; the two sections scroll between them. --}}
+        <div class="flex flex-col mx-4 max-h-[calc(100dvh-2rem)] bg-card border border-line-soft rounded-surface shadow-e3">
+            <header class="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-line-soft">
+                <div class="min-w-0">
+                    <h3 id="share-title" class="text-h4 font-extrabold text-ink text-balance">{{ __('folders.share.title', ['folder' => $folderForPermissions?->name]) }}</h3>
+                    <p class="mt-1 text-small text-ink-2">{{ __('folders.roles-help') }}</p>
+                    @if ($folderForPermissions?->parent_id && $folderForPermissions?->inherits_access)
+                        <p class="flex items-start gap-1.5 mt-1 text-small text-ink-2">
+                            <x-ic name="return" class="size-4 mt-1 shrink-0" />
+                            <span>{{ __('folders.share.inherits') }}</span>
+                        </p>
+                    @endif
                 </div>
+                <button type="button" wire:click="closePermissionsModal" aria-label="{{ __('folders.close') }}"
+                        class="inline-flex items-center justify-center shrink-0 -me-2 size-11 text-ink-2 rounded-control hover:bg-hover hover:text-ink">
+                    <x-ic name="x" class="size-5" />
+                </button>
+            </header>
 
-                {{-- Share with a group: kept as the group, so later members have access too. --}}
-                <section class="p-4 mt-4 bg-card border border-line-soft rounded-surface shadow-e1" aria-labelledby="share-groups-title" data-testid="share-groups">
-                    <h4 id="share-groups-title" class="text-body font-bold text-ink">{{ __('folders.share.groups-title') }}</h4>
-                    <p class="mt-0.5 text-small text-ink-2">{{ __('folders.share.groups-hint') }}</p>
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                {{-- Groups: kept as the group, so whoever joins it later has access too. --}}
+                <section class="px-6 py-5" aria-labelledby="share-groups-title" data-testid="share-groups">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center shrink-0 size-8 rounded-round bg-ink text-on-ink" aria-hidden="true"><x-ic name="users" class="size-4" /></span>
+                        <h4 id="share-groups-title" class="text-body font-bold text-ink">{{ __('folders.share.groups-title') }}</h4>
+                    </div>
+                    <p class="mt-1.5 text-small text-ink-2">{{ __('folders.share.groups-hint') }}</p>
 
                     @if ($groupShares)
-                        <ul class="mt-3 divide-y divide-line-soft border border-line-soft rounded-control">
+                        <ul class="mt-3 border divide-y divide-line-soft border-line-soft rounded-control">
                             @foreach ($groupShares as $i => $share)
                                 @php $members = $groupMembers[$i] ?? []; @endphp
-                                <li class="flex flex-wrap items-center gap-2 px-3 py-2" wire:key="group-share-{{ $share['type'] }}-{{ $share['id'] }}">
+                                <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 ps-4 pe-1" wire:key="group-share-{{ $share['type'] }}-{{ $share['id'] }}">
                                     <span class="flex-1 min-w-0">
-                                        <span class="block font-semibold text-ink truncate">{{ $groupTypes[$share['type']] ?? $share['type'] }}: {{ $share['label'] }}</span>
-                                        <span class="block text-caption text-ink-3 num">{{ trans_choice('folders.share.members-now', count($members), ['count' => count($members)]) }}</span>
+                                        <span class="block font-semibold truncate text-ink">{{ $groupTypes[$share['type']] ?? $share['type'] }}: {{ $share['label'] }}</span>
+                                        <span class="block text-caption text-ink-2 num">{{ trans_choice('folders.share.members-now', count($members), ['count' => count($members)]) }}</span>
                                     </span>
                                     <select aria-label="{{ __('folders.share.role-of', ['name' => $share['label']]) }}"
                                             wire:change="setGroupRole({{ $i }}, $event.target.value)"
@@ -517,15 +525,15 @@
                                     <button type="button" wire:click="removeGroupShare({{ $i }})"
                                             aria-label="{{ __('folders.share.remove-group', ['group' => $share['label']]) }}"
                                             class="inline-flex items-center justify-center size-11 text-ink-2 rounded-control hover:bg-hover hover:text-ink">
-                                        <svg viewBox="0 0 14 14" class="size-3.5 stroke-current" aria-hidden="true"><path d="M4 4l6 6m0-6l-6 6" stroke-width="1.6"/></svg>
+                                        <x-ic name="x" class="size-4" />
                                     </button>
                                     {{-- The people in it now, one click away: who a group share reaches. --}}
                                     @if ($members)
-                                        <details class="w-full" data-testid="group-people">
+                                        <details class="w-full pb-1" data-testid="group-people">
                                             <summary class="cursor-pointer text-small font-semibold text-ink-2 hover:text-ink">{{ __('folders.share.people-in-group', ['group' => $share['label']]) }}</summary>
                                             <ul class="flex flex-wrap gap-1.5 pt-2">
                                                 @foreach ($members as $member)
-                                                    <li class="px-2.5 py-0.5 text-small border rounded-full bg-surface border-line-soft text-ink">{{ $member['name'] }}</li>
+                                                    <li class="px-2.5 py-0.5 text-small border rounded-round bg-surface border-line-soft text-ink">{{ $member['name'] }}</li>
                                                 @endforeach
                                             </ul>
                                         </details>
@@ -534,30 +542,31 @@
                             @endforeach
                         </ul>
                     @else
-                        <p class="mt-2 text-small text-ink-3">{{ __('folders.share.no-groups') }}</p>
+                        <p class="mt-3 text-small text-ink-2">{{ __('folders.share.no-groups') }}</p>
                     @endif
 
-                    <div class="flex flex-wrap items-end gap-2 mt-3">
-                        <label class="flex-1 min-w-[9rem]">
-                            <span class="block text-caption font-semibold text-ink-2">{{ __('folders.share.group-type') }}</span>
+                    @php $chosenType = $groupTypes[$groupType] ?? null; @endphp
+                    <div class="grid gap-2 mt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_8.5rem_auto] sm:items-end">
+                        <label class="block">
+                            <span class="block mb-1 text-caption font-semibold text-ink-2">{{ __('folders.share.group-type') }}</span>
                             <select wire:model.live="groupType" class="block w-full py-2 text-body border-line rounded-control">
-                                <option value="">{{ __('general.select_category') }}</option>
+                                <option value="">{{ __('folders.share.choose-type') }}</option>
                                 @foreach ($groupTypes as $key => $label)
                                     <option value="{{ $key }}">{{ $label }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <label class="flex-1 min-w-[9rem]">
-                            <span class="block text-caption font-semibold text-ink-2">{{ __('folders.share.group-value') }}</span>
-                            <select wire:model="groupValue" @disabled(! $groupOptions) class="block w-full py-2 text-body border-line rounded-control">
-                                <option value="">{{ __('general.select_value') }}</option>
+                        <label class="block">
+                            <span class="block mb-1 text-caption font-semibold text-ink-2">{{ $chosenType ?? __('folders.share.group-value') }}</span>
+                            <select wire:model="groupValue" @disabled(! $groupOptions) class="block w-full py-2 text-body border-line rounded-control disabled:bg-soft disabled:text-ink-3">
+                                <option value="">{{ $chosenType ? __('folders.share.choose', ['type' => $chosenType]) : __('folders.share.choose-type-first') }}</option>
                                 @foreach ($groupOptions as $id => $name)
                                     <option value="{{ $id }}">{{ $name }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <label class="w-32">
-                            <span class="block text-caption font-semibold text-ink-2">{{ __('folders.share.role') }}</span>
+                        <label class="block">
+                            <span class="block mb-1 text-caption font-semibold text-ink-2">{{ __('folders.share.role') }}</span>
                             <select wire:model="groupRole" class="block w-full py-2 text-body border-line rounded-control">
                                 @foreach (\App\Services\Folders\FolderAccess::SHARE_ROLES as $role)
                                     <option value="{{ $role }}">{{ __('folders.roles.'.$role) }}</option>
@@ -567,175 +576,163 @@
                         <x-button variant="outline" wire:click="addGroupShare">{{ __('folders.share.add-group') }}</x-button>
                     </div>
                     @error('groupValue')
-                        <p class="hc-err mt-2">{{ $message }}</p>
+                        <p class="mt-2 hc-err">{{ $message }}</p>
                     @enderror
                 </section>
 
-                {{-- Share with people: one by one, each with a role. --}}
-                <h4 class="mt-5 text-body font-bold text-ink">{{ __('folders.share.people-title') }}</h4>
-                <p class="mt-0.5 text-small text-ink-2">{{ __('folders.share.people-hint') }}</p>
-                <p class="mt-0.5 text-small text-ink-3">{{ __('folders.share.people-any') }}</p>
+                {{-- People: one by one, each with a role. The filter only narrows the list. --}}
+                <section class="px-6 py-5 border-t border-line-soft" aria-labelledby="share-people-title" data-testid="share-people">
+                    <div class="flex items-center gap-2.5">
+                        <span class="inline-flex items-center justify-center shrink-0 size-8 rounded-round bg-ink text-on-ink" aria-hidden="true"><x-ic name="user" class="size-4" /></span>
+                        <h4 id="share-people-title" class="text-body font-bold text-ink">{{ __('folders.share.people-title') }}</h4>
+                    </div>
+                    <p class="mt-1.5 text-small text-ink-2">{{ __('folders.share.people-hint') }} {{ __('folders.share.people-any') }}</p>
 
-                {{-- Search --}}
-                <div class="mt-3">
-                    <div class="relative">
-                        <span class="absolute inset-y-0 flex items-center text-ink-3 pointer-events-none start-0 ps-3">
-                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z"/>
-                            </svg>
-                        </span>
-                        <input type="text" wire:model.live.debounce.300ms="userSearch"
+                    <div class="relative mt-3">
+                        <span class="absolute inset-y-0 flex items-center pointer-events-none start-0 ps-3 text-ink-3"><x-ic name="search" class="size-5" /></span>
+                        <input type="search" wire:model.live.debounce.300ms="userSearch"
+                               aria-label="{{ __('general.search_employees') }}"
                                placeholder="{{ __('general.search_employees') }}"
-                               class="block w-full border-line rounded-surface shadow-e1 ps-12 sm:text-body">
-                    </div>
-                </div>
-
-                {{-- Category filter builder --}}
-                <div class="p-4 mt-4 bg-card border border-line-soft rounded-surface shadow-e1">
-                    <div class="flex items-center justify-between">
-                        <span class="text-small font-semibold tracking-wide text-ink-2 uppercase">{{ __('general.filter_by_category') }}</span>
-                        @if (!empty($activeFilters))
-                            <button type="button" wire:click="clearFilters" class="text-small font-semibold text-ink-2 underline-offset-4 transition hover:text-ink hover:underline">
-                                {{ __('general.clear_all') }}
-                            </button>
-                        @endif
+                               class="block w-full h-[46px] border-line rounded-control ps-11">
                     </div>
 
-                    <div class="flex flex-col gap-2 mt-2 sm:flex-row">
-                        <select wire:model.live="permissionFilterType"
-                                class="block w-full py-2 text-body border-line rounded-control sm:w-1/2">
-                            <option value="">{{ __('general.select_category') }}</option>
-                            @foreach($this->permissionFilterCategories as $key => $label)
-                                <option value="{{ $key }}">{{ $label }}</option>
-                            @endforeach
-                        </select>
+                    {{-- Narrowing the list, set apart so it never reads as sharing. --}}
+                    <div class="p-3 mt-3 rounded-control bg-soft" role="group" aria-labelledby="people-filter-title" data-testid="people-filter">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <p id="people-filter-title" class="flex items-center gap-1.5 text-small font-bold text-ink">
+                                <x-ic name="filter" class="size-4 text-ink-2" />{{ __('folders.share.filter-title') }}
+                            </p>
+                            @if ($activeFilters)
+                                <button type="button" wire:click="clearFilters" class="text-small font-semibold underline text-ink-2 underline-offset-4 hover:text-ink">{{ __('general.clear_all') }}</button>
+                            @endif
+                        </div>
+                        <p class="mt-0.5 text-small text-ink-2">{{ __('folders.share.filter-hint') }}</p>
 
-                        @if (!empty($permissionFilterOptions))
-                            <select wire:model.live="permissionFilterValue"
-                                    class="block w-full py-2 text-body border-line rounded-control sm:w-1/2">
-                                <option value="">{{ __('general.select_value') }}</option>
-                                @foreach($permissionFilterOptions as $id => $name)
-                                    <option value="{{ $id }}">{{ $name }}</option>
-                                @endforeach
-                            </select>
-                        @endif
-                    </div>
-
-                    @if (!empty($activeFilters))
-                        <div class="flex flex-wrap gap-2 mt-3">
+                        @php $usedTypes = array_column($activeFilters, 'type'); @endphp
+                        <div class="flex flex-wrap items-center gap-2 mt-2.5">
                             @foreach ($activeFilters as $index => $filter)
-                            <span class="inline-flex items-center rounded-full bg-surface border border-line-soft ps-3 pe-2 py-1 text-small font-semibold text-ink">
-                                {{ $filter['type_label'] }}: {{ $filter['value_label'] }}
-                                <button type="button" wire:click="removeFilter({{ $index }})"
-                                        class="inline-flex items-center justify-center size-6 text-ink-2 transition rounded-full ms-1 hover:bg-hover hover:text-ink">
-                                    <span class="sr-only">{{ __('folders.remove-filter') }}</span>
-                                    <svg viewBox="0 0 14 14" class="w-3 h-3 stroke-current"><path d="M4 4l6 6m0-6l-6 6" stroke-width="1.6"/></svg>
-                                </button>
-                            </span>
+                                <span class="inline-flex items-center h-9 gap-1 text-small font-semibold bg-card border-[1.5px] border-ink rounded-round ps-3 pe-1 text-ink" wire:key="filter-{{ $filter['type'] }}-{{ $filter['value'] }}">
+                                    {{ $filter['type_label'] }}: {{ $filter['value_label'] }}
+                                    <button type="button" wire:click="removeFilter({{ $index }})"
+                                            aria-label="{{ __('folders.share.filter-remove', ['filter' => $filter['type_label'].': '.$filter['value_label']]) }}"
+                                            class="inline-flex items-center justify-center size-7 rounded-round text-ink-2 hover:bg-hover hover:text-ink">
+                                        <x-ic name="x" class="size-3.5" />
+                                    </button>
+                                </span>
                             @endforeach
+
+                            @if ($permissionFilterType)
+                                @php $filterLabel = $this->permissionFilterCategories[$permissionFilterType] ?? $permissionFilterType; @endphp
+                                <span class="inline-flex items-center gap-1 bg-card border-[1.5px] border-ink rounded-control ps-3 pe-1">
+                                    <label for="people-filter-value" class="text-small font-semibold text-ink">{{ $filterLabel }}:</label>
+                                    <select id="people-filter-value" wire:model.live="permissionFilterValue" class="py-1 border-0 text-small focus:ring-0 bg-transparent">
+                                        <option value="">{{ __('folders.share.choose', ['type' => $filterLabel]) }}</option>
+                                        @foreach ($permissionFilterOptions as $id => $name)
+                                            <option value="{{ $id }}">{{ $name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" wire:click="$set('permissionFilterType', '')" aria-label="{{ __('folders.share.filter-cancel') }}"
+                                            class="inline-flex items-center justify-center size-7 rounded-round text-ink-2 hover:bg-hover hover:text-ink">
+                                        <x-ic name="x" class="size-3.5" />
+                                    </button>
+                                </span>
+                            @else
+                                @foreach ($this->permissionFilterCategories as $key => $label)
+                                    @continue(in_array($key, $usedTypes, true))
+                                    <button type="button" wire:click="$set('permissionFilterType', '{{ $key }}')"
+                                            aria-label="{{ __('folders.share.filter-by', ['type' => $label]) }}"
+                                            class="inline-flex items-center h-9 gap-1 px-3 text-small font-semibold border-[1.5px] border-dashed border-line rounded-round text-ink-2 hover:border-ink hover:text-ink hover:bg-card">
+                                        <x-ic name="plus" class="size-3.5" />{{ $label }}
+                                    </button>
+                                @endforeach
+                            @endif
                         </div>
-                    @endif
-                </div>
-
-                {{-- Result count + select all --}}
-                @if ($allUsers)
-                    <div class="flex items-center justify-between mt-4">
-                        <p class="text-body text-ink-2">
-                            <span class="font-semibold text-ink">{{ $allUsers->count() }}</span> {{ trans_choice('general.employee', $allUsers->count()) }}
-                            <span class="mx-1 text-ink-3">&middot;</span>
-                            <span class="font-semibold text-ink">{{ count($selectedUsers) }}</span> {{ __('general.selected') }}
-                        </p>
-                        @if ($allUsers->isNotEmpty())
-                            <x-button variant="link" size="sm" wire:click="toggleSelectAllVisible">
-                                {{ $allVisibleUsersSelected ? __('general.deselect_all_visible') : __('general.select_all_visible') }}
-                            </x-button>
-                        @endif
                     </div>
-                @endif
-            </div>
-            <div class="relative mx-6 mt-4 overflow-y-auto border border-line-soft rounded-surface h-72" wire:loading.class="opacity-40" wire:target="permissionFilterType, permissionFilterValue, userSearch, clearFilters, removeFilter, toggleSelectAllVisible">
-                <div wire:loading wire:target="permissionFilterType, permissionFilterValue, userSearch, clearFilters, removeFilter, toggleSelectAllVisible" class="absolute inset-0 z-10 flex items-center justify-center bg-card/80 rounded-surface">
-                    <x-icons.spinner class="w-8 h-8 text-ink-2" />
-                </div>
 
-                @if($allUsers && $allUsers->isNotEmpty())
-
-                    {{-- ── HAS ACCESS ─────────────────────────────────────── --}}
-                    @if($hasAccessUsers->isNotEmpty())
-                    <div class="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 bg-card border-b border-line-soft">
-                        <svg class="size-3.5 text-ink flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd"/>
-                        </svg>
-                        <span class="text-caption font-bold tracking-widest uppercase text-ink-2">{{ __('general.has_access') }}</span>
-                        <span class="inline-flex items-center justify-center min-w-[1.25rem] h-4 px-2 text-caption font-bold text-on-ink rounded-full bg-ink">{{ $hasAccessUsers->count() }}</span>
+                    {{-- Who has access: always every one of them, whatever the search shows. --}}
+                    <div class="mt-5">
+                        <h5 class="flex items-center gap-2 text-small font-bold text-ink">
+                            {{ __('folders.share.has-access') }}
+                            <span class="inline-flex items-center justify-center h-5 px-2 text-caption font-bold rounded-round bg-ink text-on-ink num">{{ $hasAccessUsers->count() }}</span>
+                        </h5>
+                        <ul class="mt-2 border divide-y divide-line-soft border-line-soft rounded-control" data-testid="people-with-access">
+                            @foreach ($hasAccessUsers as $user)
+                                @php
+                                    $isCreator = (int) $user->id === (int) $folderForPermissions?->user_id;
+                                    $uName = optional($user->profile)->name ?? $user->email;
+                                    $initials = collect(preg_split('/\s+/u', trim($uName)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('');
+                                @endphp
+                                <li class="flex items-center gap-3 py-2 ps-3 pe-1 min-h-14" wire:key="perm-user-{{ $user->id }}">
+                                    <span class="inline-flex items-center justify-center shrink-0 size-9 rounded-round bg-surface text-caption font-bold text-ink-2" aria-hidden="true">{{ $initials }}</span>
+                                    <span class="flex-1 min-w-0">
+                                        <span class="block font-semibold truncate text-ink">{{ $uName }}@if ((int) $user->id === (int) auth()->id())<span class="font-normal text-ink-2"> {{ __('folders.share.you') }}</span>@endif</span>
+                                        @isset($viaGroups[$user->id])<span class="block text-caption text-ink-2" data-testid="via-group">{{ __('folders.share.through-group', ['group' => implode(', ', $viaGroups[$user->id])]) }}</span>@endisset
+                                    </span>
+                                    @if ($isCreator)
+                                        <x-tag variant="soft" class="me-3">{{ __('folders.roles.owner') }}</x-tag>
+                                    @else
+                                        <select aria-label="{{ __('folders.share.role-of', ['name' => $uName]) }}"
+                                                wire:change="setUserRole({{ $user->id }}, $event.target.value)"
+                                                class="py-1.5 text-small border-line rounded-control">
+                                            @foreach (\App\Services\Folders\FolderAccess::SHARE_ROLES as $role)
+                                                <option value="{{ $role }}" @selected(($userRoles[$user->id] ?? 'viewer') === $role)>{{ __('folders.roles.'.$role) }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="button" wire:click="toggleUser({{ $user->id }})"
+                                                aria-label="{{ __('folders.share.remove-person', ['name' => $uName]) }}"
+                                                class="inline-flex items-center justify-center size-11 text-ink-2 rounded-control hover:bg-hover hover:text-ink">
+                                            <x-ic name="x" class="size-4" />
+                                        </button>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
                     </div>
-                    @foreach ($hasAccessUsers as $user)
-                        @php
-                            $isCreator = $user->id === $folderForPermissions?->user_id;
-                            $uName     = optional($user->profile)->name ?? $user->email;
-                        @endphp
-                        <div class="flex items-center border-s-[3px] border-ink @if($isCreator) bg-soft/60 @else bg-card @endif" wire:key="perm-user-{{ $user->id }}">
-                            <button type="button"
-                                    @if(!$isCreator) wire:click="toggleUser({{ $user->id }})" @else aria-disabled="true" @endif
-                                    aria-pressed="true"
-                                    class="flex items-center flex-1 min-w-0 gap-3 px-4 py-2 text-start transition-colors @if($isCreator) cursor-default @else hover:bg-hover @endif">
-                                <span class="flex-shrink-0 flex items-center justify-center w-5 h-5 rounded border bg-ink border-ink text-on-ink">
-                                    <svg class="size-3" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
-                                </span>
-                                <span class="flex-1 min-w-0">
-                                    <span class="block text-body font-semibold text-ink truncate">{{ $uName }}</span>
-                                    @isset($viaGroups[$user->id])<span class="block text-caption text-ink-3" data-testid="via-group">{{ __("folders.share.through-group", ["group" => implode(", ", $viaGroups[$user->id])]) }}</span>@endisset
-                                    @if($isCreator)<span class="text-caption text-ink-3">{{ __('folders.roles.owner') }}</span>@endif
-                                </span>
-                            </button>
-                            @unless ($isCreator)
-                                <select aria-label="{{ __('folders.share.role-of', ['name' => $uName]) }}"
-                                        wire:change="setUserRole({{ $user->id }}, $event.target.value)"
-                                        class="me-3 py-1.5 text-small border-line rounded-control">
-                                    @foreach (\App\Services\Folders\FolderAccess::SHARE_ROLES as $role)
-                                        <option value="{{ $role }}" @selected(($userRoles[$user->id] ?? 'viewer') === $role)>{{ __('folders.roles.'.$role) }}</option>
+
+                    {{-- Everyone else the search and filters show, to add one by one. --}}
+                    <div class="mt-5">
+                        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            <h5 class="text-small font-bold text-ink">
+                                {{ __('folders.share.the-rest') }}
+                                <span class="font-normal text-ink-2 num">· {{ __('folders.share.showing', ['shown' => $noAccessUsers->count(), 'total' => $peopleTotal]) }}</span>
+                            </h5>
+                            @if ($noAccessUsers->isNotEmpty())
+                                <x-button variant="link" size="sm" wire:click="toggleSelectAllVisible">{{ __('folders.share.add-shown', ['count' => $noAccessUsers->count()]) }}</x-button>
+                            @endif
+                        </div>
+
+                        <div class="relative mt-2 overflow-y-auto border border-line-soft rounded-control max-h-80 overscroll-contain"
+                             wire:loading.class="opacity-40" wire:target="permissionFilterType, permissionFilterValue, userSearch, clearFilters, removeFilter, toggleSelectAllVisible">
+                            @if ($noAccessUsers->isNotEmpty())
+                                <ul class="divide-y divide-line-soft">
+                                    @foreach ($noAccessUsers as $user)
+                                        @php
+                                            $uName = optional($user->profile)->name ?? $user->email;
+                                            $initials = collect(preg_split('/\s+/u', trim($uName)))->filter()->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('');
+                                        @endphp
+                                        <li class="flex items-center gap-3 py-2 ps-3 pe-2 min-h-14" wire:key="perm-user-{{ $user->id }}">
+                                            <span class="inline-flex items-center justify-center shrink-0 size-9 rounded-round bg-soft text-caption font-bold text-ink-3" aria-hidden="true">{{ $initials }}</span>
+                                            <span class="flex-1 min-w-0">
+                                                <span class="block truncate text-ink">{{ $uName }}</span>
+                                                @isset($viaGroups[$user->id])<span class="block text-caption text-ink-2" data-testid="via-group">{{ __('folders.share.through-group', ['group' => implode(', ', $viaGroups[$user->id])]) }}</span>@endisset
+                                            </span>
+                                            <x-button variant="outline" size="sm" wire:click="toggleUser({{ $user->id }})"
+                                                      aria-label="{{ __('folders.share.add-person', ['name' => $uName]) }}">{{ __('folders.share.add') }}</x-button>
+                                        </li>
                                     @endforeach
-                                </select>
-                            @endunless
+                                </ul>
+                            @else
+                                <p class="px-4 py-10 text-center text-body text-ink-2">{{ ($activeFilters || trim($userSearch) !== '') ? __('folders.share.nobody-matches') : __('folders.share.everyone-added') }}</p>
+                            @endif
                         </div>
-                    @endforeach
-                    @endif
-
-                    {{-- ── NO ACCESS ──────────────────────────────────────── --}}
-                    @if($noAccessUsers->isNotEmpty())
-                    <div class="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 bg-card border-b border-line-soft @if($hasAccessUsers->isNotEmpty()) border-t border-line-soft @endif">
-                        <svg class="size-3.5 text-ink-3 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd"/>
-                        </svg>
-                        <span class="text-caption font-bold tracking-widest uppercase text-ink-3">{{ __('general.no_access') }}</span>
-                        <span class="inline-flex items-center justify-center min-w-[1.25rem] h-4 px-2 text-caption font-bold text-ink-2 rounded-full bg-surface">{{ $noAccessUsers->count() }}</span>
                     </div>
-                    @foreach ($noAccessUsers as $user)
-                        @php
-                            $uName = optional($user->profile)->name ?? $user->email;
-                        @endphp
-                        <button type="button"
-                                wire:key="perm-user-{{ $user->id }}"
-                                wire:click="toggleUser({{ $user->id }})"
-                                aria-pressed="false"
-                                class="flex items-center w-full gap-3 px-4 py-2 text-start transition-colors hover:bg-hover bg-card border-s-[3px] border-transparent">
-                            <span class="flex-1 min-w-0">
-                                <span class="block text-body font-medium text-ink-2 truncate">{{ $uName }}</span>
-                                @isset($viaGroups[$user->id])<span class="block text-caption text-ink-3" data-testid="via-group">{{ __("folders.share.through-group", ["group" => implode(", ", $viaGroups[$user->id])]) }}</span>@endisset
-                            </span>
-                            <span class="flex-shrink-0 flex items-center justify-center w-5 h-5 rounded border bg-card border-line"></span>
-                        </button>
-                    @endforeach
-                    @endif
-
-                @elseif($allUsers !== null)
-                    <p class="py-12 text-body text-center text-ink-3">{{ __('general.no_employees_found') }}</p>
-                @endif
+                </section>
             </div>
-            <div class="grid grid-cols-2 gap-3 px-6 py-4 mt-4 border-t border-line-soft bg-soft">
+
+            <footer class="grid grid-cols-2 gap-3 px-6 py-4 border-t border-line-soft bg-soft rounded-b-surface">
                 <x-button full wire:click="savePermissions">{{ __('general.save_permissions') }}</x-button>
                 <x-button variant="outline" full wire:click="closePermissionsModal">{{ __('general.cancel') }}</x-button>
-            </div>
+            </footer>
         </div>
     </div>
     @endif

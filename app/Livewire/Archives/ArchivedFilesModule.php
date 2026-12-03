@@ -74,6 +74,9 @@ class ArchivedFilesModule extends Component
 
     public array $selectedUsers = [];
 
+    /** Everyone the dialog could offer, before the search and the filters: "showing 14 of 196". */
+    public int $peopleTotal = 0;
+
     public string $userSearch = '';
 
     public ?int $editingFolderId = null;
@@ -698,23 +701,27 @@ class ArchivedFilesModule extends Component
         if ($this->showPermissionsModal) {
             if ($this->allUsers === null || $this->permissionUsersNeedRefresh) {
                 $this->allUsers = $this->getVisibleUsersQuery()->get();
+                $this->peopleTotal = (trim($this->userSearch) === '' && $this->activeFilters === [])
+                    ? $this->allUsers->count()
+                    : $this->activePeopleQuery()->count();
                 $this->permissionUsersNeedRefresh = false;
             }
 
             $creatorId = (int) $this->folderForPermissions?->user_id;
             $selectedIds = array_map('intval', $this->selectedUsers);
+            $byName = fn (User $u) => optional($u->profile)->name ?? $u->email;
 
-            [$creatorCollection, $otherUsers] = $this->allUsers->partition(fn ($u) => (int) $u->id === $creatorId);
-            [$withAccess, $withoutAccess] = $otherUsers->partition(fn ($u) => in_array((int) $u->id, $selectedIds, true));
+            // Who has access is listed in full, whatever the search and filters show: the
+            // filters narrow only the people still to add.
+            $withAccess = User::query()->with('profile')->whereIn('id', [$creatorId, ...$selectedIds])->get();
+            [$creatorCollection, $people] = $withAccess->partition(fn (User $u) => (int) $u->id === $creatorId);
+            $hasAccessUsers = $creatorCollection->merge($people->sortBy($byName))->values();
 
-            $hasAccessUsers = $creatorCollection->merge(
-                $withAccess->sortBy(fn ($u) => optional($u->profile)->name ?? $u->email),
-            );
-            $noAccessUsers = $withoutAccess
-                ->sortBy(fn ($u) => optional($u->profile)->name ?? $u->email)
+            $otherUsers = $this->allUsers->reject(fn (User $u) => (int) $u->id === $creatorId);
+            $noAccessUsers = $otherUsers
+                ->reject(fn (User $u) => in_array((int) $u->id, $selectedIds, true))
+                ->sortBy($byName)
                 ->values();
-
-            $this->allUsers = $hasAccessUsers->merge($noAccessUsers);
 
             $toggleable = $otherUsers->pluck('id')->map(fn ($id) => (int) $id);
             $this->allVisibleUsersSelected = $toggleable->isNotEmpty()
@@ -1375,10 +1382,15 @@ POWERSHELL;
             : null;
     }
 
+    /** People who left cannot sign in; offering them only invites sharing by mistake. */
+    private function activePeopleQuery(): Builder
+    {
+        return User::query()->whereHas('profile', fn ($q) => $q->where('is_active', true));
+    }
+
     private function getVisibleUsersQuery(): Builder
     {
-        // People who left cannot sign in; offering them only invites sharing by mistake.
-        $query = User::query()->with('profile')->whereHas('profile', fn ($q) => $q->where('is_active', true));
+        $query = $this->activePeopleQuery()->with('profile');
 
         if (trim($this->userSearch)) {
             $parts = array_filter(explode(' ', trim($this->userSearch)));

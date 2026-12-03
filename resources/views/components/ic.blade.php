@@ -10,6 +10,7 @@
         'check' => '<path d="M20 6 9 17l-5-5"/>',
         'check-circle' => '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
         'x' => '<path d="M18 6 6 18M6 6l12 12"/>',
+        'filter' => '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/>',
         'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         'play' => '<path d="M7 4.5v15L19.5 12z"/>',
         'pause' => '<path d="M9 5v14M15 5v14"/>',
