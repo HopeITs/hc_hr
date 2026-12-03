@@ -517,7 +517,10 @@ class Index extends Component
     {
         $cityIds = auth()->user()?->activeCityIds();
 
-        return $cityIds === null
+        // [] means a non-HR role (manager/employee) granted this permission
+        // directly — apply no city filter, same as null (nationwide admin).
+        // The city scope only kicks in for city-scoped HR roles (non-empty array).
+        return ($cityIds === null || $cityIds === [])
             ? $query
             : $query->whereHas('profile', fn (Builder $profile): Builder => $profile->whereIn('city_id', $cityIds));
     }
