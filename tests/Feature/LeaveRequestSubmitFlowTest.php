@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\LeaveReason;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\LeaveTypeCases;
 use App\Livewire\Employee\Leave\MyLeaveRequestModule;
@@ -464,6 +465,108 @@ class LeaveRequestSubmitFlowTest extends TestCase
             ->test(MyLeaveRequestModule::class)
             ->call('reconcileOperation')
             ->assertForbidden();
+    }
+
+    public function test_an_annual_leave_needs_a_reason_from_the_list(): void
+    {
+        $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-23')
+            ->call('confirmSave')
+            ->assertHasErrors(['form.reason_category' => 'required'])
+            ->assertHasNoErrors(['form.reason'])
+            ->assertSee(__('leaves.reasons.travel'));
+    }
+
+    public function test_an_annual_leave_far_ahead_is_sent_with_the_reason_alone(): void
+    {
+        $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-23')
+            ->set('form.reason_category', LeaveReason::Travel->value)
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $request = LeaveRequest::query()->latest('id')->firstOrFail();
+        $this->assertSame(LeaveReason::Travel, $request->reason_category);
+        $this->assertSame(__('leaves.reasons.travel'), $request->reasonText());
+    }
+
+    public function test_other_needs_the_reason_written(): void
+    {
+        $component = $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-23')
+            ->set('form.reason_category', LeaveReason::Other->value)
+            ->call('confirmSave')
+            ->assertHasErrors(['form.reason' => 'required']);
+
+        $component->set('form.reason', 'Moving to a new flat.')
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $request = LeaveRequest::query()->latest('id')->firstOrFail();
+        $this->assertSame(LeaveReason::Other, $request->reason_category);
+        $this->assertSame('Moving to a new flat.', $request->reasonText());
+    }
+
+    public function test_a_leave_starting_within_two_days_needs_the_reason_written(): void
+    {
+        // Wednesday 21 October: Thursday the 22nd starts very soon.
+        $component = $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-10-22')
+            ->set('form.end_at', '2026-10-22')
+            ->set('form.reason_category', LeaveReason::Family->value)
+            ->call('confirmSave')
+            ->assertHasErrors(['form.reason' => 'required'])
+            ->assertSee(__('leaves.reasons.details-hint-soon'));
+
+        $component->set('form.reason', 'My father has surgery.')
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $request = LeaveRequest::query()->latest('id')->firstOrFail();
+        $this->assertSame(__('leaves.reasons.family').' — My father has surgery.', $request->reasonText());
+    }
+
+    public function test_an_annual_reason_typed_without_a_choice_is_kept_as_other(): void
+    {
+        // The assistant's drafts and older clients send free text only.
+        $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-23')
+            ->set('form.reason', 'Family visit abroad.')
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $request = LeaveRequest::query()->latest('id')->firstOrFail();
+        $this->assertSame(LeaveReason::Other, $request->reason_category);
+        $this->assertSame('Family visit abroad.', $request->reason);
+    }
+
+    public function test_other_leave_types_keep_their_written_reason_and_no_list(): void
+    {
+        $this->openNewRequest()
+            ->set('form.leave_balance_id', (string) $this->sick->id)
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-23')
+            ->set('form.reason_category', LeaveReason::Travel->value)
+            ->call('confirmSave')
+            ->assertHasErrors(['form.reason' => 'required'])
+            ->assertDontSee(__('leaves.reasons.legend'));
+
+        $this->fillValidNewRequest()->call('processSave')->assertHasNoErrors();
+        $this->assertNull(LeaveRequest::query()->latest('id')->firstOrFail()->reason_category);
     }
 
     private function openNewRequest()

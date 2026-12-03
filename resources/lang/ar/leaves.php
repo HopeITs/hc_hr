@@ -1,6 +1,26 @@
 <?php
 
 return [
+    // The reason of an annual or unpaid leave, picked from a fixed list (App\Enums\LeaveReason).
+    'reasons' => [
+        'travel' => 'سفر',
+        'family' => 'التزام عائلي',
+        'home_repairs' => 'إصلاحات في المنزل',
+        'rest' => 'استراحة',
+        'overtime_compensation' => 'بدل عمل إضافي',
+        'medical_appointment' => 'موعد طبي',
+        'official_errand' => 'معاملة رسمية',
+        'study_exam' => 'دراسة أو امتحان',
+        'social_occasion' => 'مناسبة اجتماعية',
+        'other' => 'سبب آخر',
+        'legend' => 'سبب الإجازة',
+        'details' => 'تفاصيل السبب',
+        'details-optional' => 'تفاصيل (اختياري)',
+        'details-hint-other' => 'اكتب السبب بوضوح.',
+        'details-hint-soon' => 'الإجازة تبدأ قريباً جداً، فاكتب السبب بوضوح ليعرفه من يقرّر.',
+        'details-hint-optional' => 'يمكنك إضافة كلمات قليلة إن أردت. يراها مديرك وقسم الموارد البشرية.',
+    ],
+
     // My leaves: the balances nobody has used yet fold away (annual, and any type in use, stay).
     'balances' => [
         'show-others' => 'إظهار بقية الأرصدة|إظهار الرصيد الآخر|إظهار الرصيدين الآخرين|إظهار بقية الأرصدة (:count)|إظهار بقية الأرصدة (:count)|إظهار بقية الأرصدة (:count)',

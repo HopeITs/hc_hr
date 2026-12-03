@@ -88,7 +88,7 @@ use App\Enums\LeaveRequestStatus;
                 'dates' => $isHourly
                     ? filled($form->leave_date) && filled($form->start_hour) && filled($form->end_hour)
                     : filled($form->start_at) && filled($form->end_at),
-                'details' => mb_strlen(trim((string) $form->reason)) >= 3,
+                'details' => $form->reasonStepDone(),
             ];
             // An annual leave shows its dates once the unit is picked, as before.
             $visibleSteps = array_values(array_filter([
@@ -237,12 +237,7 @@ use App\Enums\LeaveRequestStatus;
                 <x-leave.request-step :number="$numberOf('details')" id="leave-step-details" :title="__('leaves.request.steps.details')"
                                       :state="$stateOf('details')" wire:key="leave-step-details">
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div class="md:col-span-2">
-                            <x-forms.input-label for="reason" required>{{__('general.reason')}}</x-forms.input-label>
-                            <x-forms.input id="reason" wire:model="form.reason" examples="examples.leave_reason"
-                                :hint="__('examples.hints.leave_reason')" :hint-always="false"/>
-                            <x-error-span>{{ $errors->first('form.reason') }}</x-error-span>
-                        </div>
+                        @include('livewire.employee.leave.partials.reason-field')
                         {{-- T5: a native select (see the employee dialog): reachable by keyboard and screen readers, and its value is kept. --}}
                         <div class="md:col-span-2" wire:key="container-alt-emp-{{ $form->employee_id }}-{{ $form->leaveRequest ? 'edit' : 'create' }}">
                             <x-forms.input-label for="alternative_employee">{{__('general.alternative-employee')}}</x-forms.input-label>
@@ -340,7 +335,7 @@ use App\Enums\LeaveRequestStatus;
 
                     <div class="rounded-xl border border-line-soft p-4 sm:col-span-2">
                         <dt class="text-small text-ink-2">{{ __('general.reason') }}</dt>
-                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reason }}</dd>
+                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reasonText() }}</dd>
                     </div>
                 </dl>
 
@@ -427,7 +422,7 @@ use App\Enums\LeaveRequestStatus;
 
                     <div class="rounded-xl border border-line-soft p-4 sm:col-span-2">
                         <dt class="text-small text-ink-2">{{ __('general.reason') }}</dt>
-                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $decisionLeave->reason }}</dd>
+                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $decisionLeave->reasonText() }}</dd>
                     </div>
                 </dl>
 

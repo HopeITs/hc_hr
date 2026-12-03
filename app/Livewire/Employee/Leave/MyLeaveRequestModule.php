@@ -735,7 +735,7 @@ class MyLeaveRequestModule extends Component
         $projected = $impact['projected'] ?? null;
         $warnings = $impact['warnings'] ?? [];
         $date = $this->form->leave_date;
-        $reason = $this->form->reason;
+        $reason = $this->form->reasonPreview();
 
         return Blade::render(
             '<x-leave.request-confirmation

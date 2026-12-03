@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Forms;
 
+use App\Enums\LeaveReason;
 use App\Enums\LeaveRequestStatus;
 use App\Exceptions\LeaveDecisionAlreadyMade;
 use App\Livewire\Employee\Leave\AllLeaveRequestModule;
@@ -36,7 +37,7 @@ class LeaveRequestForm extends Form
     /** The typed values store()/update() restore after a failed save. */
     private const INPUT_FIELDS = [
         'leave_balance_id', 'type', 'start_at', 'end_at', 'leave_date',
-        'start_hour', 'end_hour', 'reason', 'alternative_employee', 'is_exceptional',
+        'start_hour', 'end_hour', 'reason', 'reason_category', 'alternative_employee', 'is_exceptional',
     ];
 
     /** Longest single request, in days (a guard for the day-by-day pricing loop). */
@@ -67,8 +68,11 @@ class LeaveRequestForm extends Form
 
     public $end_at = '';
 
-    #[Validate('required|string|min:3')]
+    /** Annual and unpaid leave: the written details; other types: the whole reason. Rules in rules(). */
     public $reason = '';
+
+    /** Annual and unpaid leave only: a LeaveReason value. */
+    public $reason_category = null;
 
     public $alternative_employee = null;
 
@@ -119,7 +123,6 @@ class LeaveRequestForm extends Form
 
         $rules = [
             'type' => ['required', Rule::in(['day', 'hour'])],
-            'reason' => ['required', 'string', 'min:3'],
             'is_exceptional' => ['boolean'],
             'leave_balance_id' => [
                 'bail',
@@ -141,7 +144,7 @@ class LeaveRequestForm extends Form
                 'nullable',
                 Rule::in($employee ? $this->alternativeChoices()->modelKeys() : []),
             ],
-        ];
+        ] + $this->reasonRules();
 
         // Working hours, the 15-minute minimum, countable days, type maximum,
         // December and the balance are the pricing service's errors
@@ -185,6 +188,79 @@ class LeaveRequestForm extends Form
         return $rules;
     }
 
+    /** Every full validation (the confirm step, store, update) sees the reason normalized first. */
+    public function validate($rules = null, $messages = [], $attributes = [])
+    {
+        if ($rules === null) {
+            $this->normalizeReason();
+        }
+
+        return parent::validate($rules, $messages, $attributes);
+    }
+
+    /** True when the chosen leave type takes its reason from the fixed list. */
+    public function usesPresetReasons(): bool
+    {
+        if (blank($this->leave_balance_id)) {
+            return false;
+        }
+
+        return LeaveReason::appliesTo(
+            LeaveBalance::query()->whereKey($this->leave_balance_id)->value('type_id'),
+        );
+    }
+
+    /**
+     * The details must be written for "other", and for a leave starting within
+     * LeaveRequest::STARTS_SOON_DAYS (or already started, when HR records it),
+     * so whoever decides at short notice knows why.
+     */
+    public function reasonDetailsRequired(): bool
+    {
+        return $this->reason_category === LeaveReason::Other->value || $this->startsSoon();
+    }
+
+    public function startsSoon(): bool
+    {
+        $start = $this->type === 'hour' ? $this->leave_date : $this->start_at;
+
+        if (blank($start)) {
+            return false;
+        }
+
+        try {
+            $date = Carbon::parse($start)->startOfDay();
+        } catch (Throwable) {
+            return false;
+        }
+
+        return $date->lte(today()->addDays(LeaveRequest::STARTS_SOON_DAYS));
+    }
+
+    /** For the dialog's step marker: is the reason step complete? */
+    public function reasonStepDone(): bool
+    {
+        $details = mb_strlen(trim((string) $this->reason)) >= 3;
+
+        if (! $this->usesPresetReasons()) {
+            return $details;
+        }
+
+        return LeaveReason::tryFrom((string) $this->reason_category) !== null
+            && ($details || ! $this->reasonDetailsRequired());
+    }
+
+    /** The reason as the confirmation shows it, the same way LeaveRequest::reasonText() reads it back. */
+    public function reasonPreview(): string
+    {
+        $preview = new LeaveRequest([
+            'reason' => trim((string) $this->reason),
+            'reason_category' => $this->storedReasonCategory(),
+        ]);
+
+        return $preview->reasonText();
+    }
+
     /**
      * What the user can change, for the dialog's close guard (A5-M).
      *
@@ -213,6 +289,7 @@ class LeaveRequestForm extends Form
             'status',
             'type',
         ]));
+        $this->reason_category = $leaveRequest->reason_category?->value;
         $this->alternative_employee = $leaveRequest->alternative_employee_id;
         $this->is_exceptional = (bool) $leaveRequest->is_exceptional;
         // Handle hour-based requests
@@ -704,7 +781,8 @@ class LeaveRequestForm extends Form
     {
         return [
             'type' => __('leaves.unit.legend'),
-            'reason' => __('general.reason'),
+            'reason' => $this->usesPresetReasons() ? __('leaves.reasons.details') : __('general.reason'),
+            'reason_category' => __('general.reason'),
             'leave_balance_id' => trans_choice('general.leave-type', 1),
             'alternative_employee' => __('general.alternative-employee'),
             'start_at' => __('general.start-date'),
@@ -730,6 +808,7 @@ class LeaveRequestForm extends Form
             'start_at' => $this->start_at,
             'end_at' => $this->end_at,
             'reason' => $this->reason,
+            'reason_category' => $this->storedReasonCategory(),
             'alternative_employee_id' => $this->alternativeId(),
         ];
     }
@@ -757,6 +836,7 @@ class LeaveRequestForm extends Form
             'start_at',
             'end_at',
             'reason',
+            'reason_category',
             'alternative_employee',
             'approved_by',
             'approved_at',
@@ -778,6 +858,53 @@ class LeaveRequestForm extends Form
             'end_at.after_or_equal' => __('leaves.validation.end-before-start'),
             'start_at.after_or_equal' => __('leaves.validation.start-in-past'),
         ];
+    }
+
+    /**
+     * The reason: annual and unpaid leave pick one from LeaveReason and write
+     * it out when it is "other" or the leave starts soon; every other type is
+     * its own reason, so a short note is written as before.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function reasonRules(): array
+    {
+        if (! $this->usesPresetReasons()) {
+            return ['reason' => ['required', 'string', 'min:3', 'max:1000']];
+        }
+
+        return [
+            'reason_category' => ['required', Rule::enum(LeaveReason::class)],
+            'reason' => $this->reasonDetailsRequired()
+                ? ['required', 'string', 'min:3', 'max:1000']
+                : ['nullable', 'string', 'min:3', 'max:1000'],
+        ];
+    }
+
+    /**
+     * Before validating: a reason written without picking one from the list
+     * (the assistant's drafts, an older client) counts as "other"; a type
+     * without the list keeps no category.
+     */
+    private function normalizeReason(): void
+    {
+        $this->reason = trim((string) $this->reason);
+
+        if (! $this->usesPresetReasons()) {
+            $this->reason_category = null;
+
+            return;
+        }
+
+        if (blank($this->reason_category) && $this->reason !== '') {
+            $this->reason_category = LeaveReason::Other->value;
+        }
+    }
+
+    /** The category to store, or null for a type without the list. */
+    private function storedReasonCategory(): ?string
+    {
+        return $this->usesPresetReasons() ? LeaveReason::tryFrom((string) $this->reason_category)?->value : null;
     }
 
     /**
@@ -851,6 +978,7 @@ class LeaveRequestForm extends Form
                 'start_at' => $this->start_at ?? $this->combineDateTime($this->leave_date, $this->start_hour),
                 'end_at' => $this->end_at ?? $this->combineDateTime($this->leave_date, $this->end_hour),
                 'reason' => $this->reason,
+                'reason_category' => $this->storedReasonCategory(),
                 'alternative_employee_id' => $this->alternativeId(),
                 'approved_by' => null,
                 'approved_at' => null,
@@ -1443,6 +1571,7 @@ class LeaveRequestForm extends Form
             'start_at' => $this->start_at,
             'end_at' => $this->end_at,
             'reason' => $this->reason,
+            'reason_category' => $this->storedReasonCategory(),
             'alternative_employee_id' => $this->alternativeId(),
         ];
     }

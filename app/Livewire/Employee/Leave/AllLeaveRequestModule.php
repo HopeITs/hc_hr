@@ -546,7 +546,7 @@ class AllLeaveRequestModule extends Component
             ? $this->formatLeaveSplit($quote->requestedHours, $quote->hoursPerDay)
             : ($this->form->leaveRequest?->duration ?? '—');
         $date = $this->form->leave_date;
-        $reason = $this->form->reason;
+        $reason = $this->form->reasonPreview();
 
         return Blade::render(
             '<x-leave.request-confirmation
