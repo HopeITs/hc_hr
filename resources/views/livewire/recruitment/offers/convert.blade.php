@@ -27,10 +27,22 @@
         </p>
     </div>
 
+    @php
+        // One reason, said once. A blocked hire's reason is already in the
+        // "cannot go ahead yet" box (with how to fix it), so the banner keeps only
+        // an error that is not there (an unexpected failure), and the attempts
+        // line keeps the count when its reason is on screen.
+        $blockerMessages = array_map(fn ($code) => __('recruitment-applicant.conversions.errors.'.$code), $blockers);
+        $conversionError = $errors->first('conversion') ?: null;
+        $showConversionBanner = $conversionError !== null && ! in_array($conversionError, $blockerMessages, true);
+        $lastFailure = $conversion->failure_reason ? __('recruitment-applicant.conversions.errors.'.$conversion->failure_reason) : null;
+        $lastFailureOnScreen = $lastFailure !== null && (in_array($lastFailure, $blockerMessages, true) || $lastFailure === $conversionError);
+    @endphp
+
     {{-- data-inline-error: the form's error summary below must not list it a second time. --}}
-    @error('conversion')
-        <p role="alert" data-inline-error data-error-for="conversion" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
-    @enderror
+    @if ($showConversionBanner)
+        <p role="alert" data-inline-error data-error-for="conversion" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $conversionError }}</p>
+    @endif
 
     @if ($converted)
         {{-- Done: what was created, and by whom --}}
@@ -57,7 +69,8 @@
 
         {{-- What stops the hire right now; checked again on the locked rows when HR confirms --}}
         @if ($blockers !== [])
-            <section role="alert" class="space-y-2 rounded-surface border border-primary bg-primary/5 p-4 text-sm">
+            {{-- data-inline-error: it carries the failed hire's message, so the summary does not repeat it. --}}
+            <section role="alert" data-inline-error data-blockers class="space-y-2 rounded-surface border border-primary bg-primary/5 p-4 text-sm">
                 <p class="font-semibold text-primary">{{ __('recruitment-applicant.conversions.blockers_title') }}</p>
                 <ul class="list-disc space-y-1 ps-5">
                     @foreach ($blockers as $code)
@@ -70,7 +83,11 @@
 
         @if ($conversion->status === \App\Models\RecruitmentHiringConversion::STATUS_FAILED && $conversion->failure_reason)
             <p class="rounded-control bg-secondary-soft/30 p-3 text-sm">
-                {{ __('recruitment-applicant.conversions.last_failure', ['count' => $conversion->attempt_count, 'reason' => __('recruitment-applicant.conversions.errors.'.$conversion->failure_reason)]) }}
+                @if ($lastFailureOnScreen)
+                    {{ __('recruitment-applicant.conversions.last_failure_count', ['count' => $conversion->attempt_count]) }}
+                @else
+                    {{ __('recruitment-applicant.conversions.last_failure', ['count' => $conversion->attempt_count, 'reason' => $lastFailure]) }}
+                @endif
             </p>
         @endif
 
