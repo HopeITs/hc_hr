@@ -1416,42 +1416,6 @@ select.public-career-select option:checked {
     }
 }
 
-/* A dialog's own scroll area: a slim pill with no arrow buttons. Chrome on Windows
-   draws ▲▼ at both ends of a `scrollbar-width: thin` bar, and setting that property
-   makes it ignore the ::-webkit-scrollbar styles below, so the standard properties
-   go only to browsers without them (Firefox, which draws no arrows). Pair with
-   data-csb-exclude so the overlay scrollbar does not draw a second one on top. */
-.calm-scroll::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-}
-
-.calm-scroll::-webkit-scrollbar-button {
-    display: none;
-}
-
-.calm-scroll::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.calm-scroll::-webkit-scrollbar-thumb {
-    background-color: var(--color-line);
-    background-clip: padding-box;
-    border: 3px solid transparent;
-    border-radius: 999px;
-}
-
-.calm-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-ink-3);
-}
-
-@supports not selector(::-webkit-scrollbar) {
-    .calm-scroll {
-        scrollbar-width: thin;
-        scrollbar-color: var(--color-line) transparent;
-    }
-}
-
 /* Press feedback: instant, on pointer-down — not on release. */
 .nav-press {
     transition:

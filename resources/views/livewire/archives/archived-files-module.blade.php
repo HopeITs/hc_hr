@@ -502,11 +502,14 @@
             </header>
 
             {{-- Two panes: who has access (the result) beside how to add (the means).
-                 On a phone they stack and the whole body scrolls. --}}
-            <div class="flex-1 min-h-0 overflow-y-auto calm-scroll overscroll-contain md:overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-csb-exclude>
+                 On a phone they stack and the whole body scrolls. One scroller per pane, each
+                 with the app's overlay bar; wire:ignore.self keeps Livewire from writing the
+                 class back on every update, which dropped the bar's has-csb class and brought
+                 the native bar (with its arrows) back. --}}
+            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain md:overflow-hidden md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" wire:ignore.self>
 
                 {{-- Who has access: the owner, then groups, then people, every one of them whatever the filters show. --}}
-                <section class="px-5 py-5 sm:px-6 md:min-h-0 md:overflow-y-auto calm-scroll overscroll-contain" aria-labelledby="access-title" data-testid="share-access" data-csb-exclude>
+                <section class="px-5 py-5 sm:px-6 md:min-h-0 md:overflow-y-auto overscroll-contain" aria-labelledby="access-title" data-testid="share-access" wire:ignore.self>
                     <h4 id="access-title" class="flex items-center gap-2 text-body font-extrabold text-ink">
                         {{ __('folders.share.access-title') }}
                         <span class="inline-flex items-center justify-center h-6 px-2 text-caption font-bold rounded-round bg-ink text-on-ink num">{{ $accessCount }}</span>
@@ -595,7 +598,7 @@
                 </section>
 
                 {{-- Adding: people one by one from a list the filters narrow, or a whole group. --}}
-                <section class="px-5 py-5 sm:px-6 border-t md:border-t-0 md:border-s border-line-soft bg-soft md:min-h-0 md:overflow-y-auto calm-scroll overscroll-contain" aria-labelledby="add-title" data-testid="share-add" data-csb-exclude>
+                <section class="px-5 py-5 sm:px-6 border-t md:border-t-0 md:border-s border-line-soft bg-soft md:min-h-0 md:overflow-y-auto overscroll-contain" aria-labelledby="add-title" data-testid="share-add" wire:ignore.self>
                     <h4 id="add-title" class="text-body font-extrabold text-ink">{{ __('folders.share.add-title') }}</h4>
 
                     <div class="grid grid-cols-2 gap-1 p-1 mt-3 border rounded-control bg-surface border-line-soft" role="tablist" aria-labelledby="add-title">
@@ -696,8 +699,10 @@
                                                     <span class="block truncate text-ink">{{ $uName }}</span>
                                                     @isset($viaGroups[$user->id])<span class="block text-caption text-ink-2" data-testid="via-group">{{ __('folders.share.through-group', ['group' => implode(', ', $viaGroups[$user->id])]) }}</span>@endisset
                                                 </span>
-                                                <x-button variant="outline" size="sm" wire:click="toggleUser({{ $user->id }})"
-                                                          aria-label="{{ __('folders.share.add-person', ['name' => $uName]) }}">{{ __('folders.share.add') }}</x-button>
+                                                {{-- A plain button: <x-button> ties a wire:loading spinner to every row, and one
+                                                     click then set ~200 rows loading at once and froze the page for seconds. --}}
+                                                <button type="button" class="hc-btn hc-btn--outline hc-btn--sm" wire:click="toggleUser({{ $user->id }})"
+                                                        aria-label="{{ __('folders.share.add-person', ['name' => $uName]) }}">{{ __('folders.share.add') }}</button>
                                             </li>
                                         @endforeach
                                     </ul>
