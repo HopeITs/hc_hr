@@ -106,6 +106,8 @@
                 <!-- Actions -->
                 <div class="flex items-center flex-shrink-0 gap-2 ms-4">
 
+                    <x-chat.message-button :employee-id="$member->id" :name="$memberName" variant="inline" />
+
                     @if ($phone)
                         <a href="tel:{{ $phone }}" title="{{ __('dashboard.call') }}" aria-label="{{ __('dashboard.call') }}">
                             <x-icons.phone class="text-ink-3 ms-1 hover:text-ink transition" />

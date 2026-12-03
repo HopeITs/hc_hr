@@ -78,6 +78,7 @@
                                 <x-icons.edit class="h-4 w-4" /> <span class="hidden min-[701px]:inline">@lang('general.edit')</span>
                             </x-button>
                         @endif
+                        <x-chat.message-button :employee="$employee" />
                         <x-message-template-menu :employee="$employee" />
                         {{-- Their attendance timesheet, for whoever may see it (their own, their team's, their city's). --}}
                         @if (auth()->user()->hasActivePermission('attendance.view-own') && app(\App\Services\Attendance\Roster::class)->covers(auth()->user(), $employee))
