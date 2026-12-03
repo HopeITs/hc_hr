@@ -45,6 +45,7 @@
         'file' => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
         // Dashboard header (prompt 7): the decision carousel's arrows and "open". They point to the inline end: flip them in RTL (rtl:-scale-x-100).
         'chevron' => '<path d="m9 6 6 6-6 6"/>',
+        'chevron-down' => '<path d="m6 9 6 6 6-6"/>',
         'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>',
         'more' => '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
         'expand' => '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',

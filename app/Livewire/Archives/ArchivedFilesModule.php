@@ -95,6 +95,12 @@ class ArchivedFilesModule extends Component
 
     public array $activeFilters = [];
 
+    /** The share dialog's add panel: 'people' or 'groups'. */
+    public string $shareTab = 'people';
+
+    /** The role a person gets when added from the list (changeable afterwards in "Who has access"). */
+    public string $personRole = FolderAccess::VIEWER;
+
     public bool $allVisibleUsersSelected = false;
 
     public bool $showPreviewModal = false;
@@ -250,6 +256,41 @@ class ArchivedFilesModule extends Component
         $this->permissionFilterOptions = [];
         $this->allVisibleUsersSelected = false;
         $this->permissionUsersNeedRefresh = true;
+    }
+
+    /**
+     * One filter per kind, set from its own list: a value replaces that kind's filter,
+     * an empty one removes it. A value that is not one of the kind's groups is ignored.
+     */
+    public function setFilter(string $type, string $value = ''): void
+    {
+        if (! in_array($type, FolderAccess::GROUP_TYPES, true)) {
+            return;
+        }
+
+        $filters = array_values(array_filter($this->activeFilters, fn (array $f) => $f['type'] !== $type));
+        $options = $value !== '' ? $this->groupOptionsFor($type) : [];
+
+        if (isset($options[(int) $value])) {
+            $filters[] = [
+                'type' => $type,
+                'value' => (string) (int) $value,
+                'type_label' => $this->permissionFilterCategories[$type],
+                'value_label' => $options[(int) $value],
+            ];
+        }
+
+        $this->activeFilters = $filters;
+        $this->allVisibleUsersSelected = false;
+        $this->permissionUsersNeedRefresh = true;
+    }
+
+    /** @return array<string, array<int|string, string>> every filter kind's choices, for the filter lists */
+    public function getFilterChoicesProperty(): array
+    {
+        return collect(FolderAccess::GROUP_TYPES)
+            ->mapWithKeys(fn (string $type) => [$type => $this->groupOptionsFor($type)])
+            ->all();
     }
 
     public function removeFilter($index)
@@ -443,6 +484,8 @@ class ArchivedFilesModule extends Component
         $this->permissionFilterValue = '';
         $this->permissionFilterOptions = [];
         $this->activeFilters = [];
+        $this->shareTab = 'people';
+        $this->personRole = FolderAccess::VIEWER;
         $this->allVisibleUsersSelected = false;
         $this->permissionUsersNeedRefresh = false;
         $this->allUsers = null;
@@ -653,7 +696,7 @@ class ArchivedFilesModule extends Component
             unset($this->userRoles[$userId]);
         } else {
             $selected[] = $userId;
-            $this->userRoles[$userId] ??= FolderAccess::VIEWER;
+            $this->userRoles[$userId] ??= $this->newPersonRole();
         }
 
         // array_values keeps a sequential list so Livewire serializes it as a JSON array.
@@ -679,7 +722,7 @@ class ArchivedFilesModule extends Component
         } else {
             $this->selectedUsers = array_values(array_unique(array_merge($current, $toggleableUserIds)));
             foreach ($toggleableUserIds as $id) {
-                $this->userRoles[$id] ??= FolderAccess::VIEWER;
+                $this->userRoles[$id] ??= $this->newPersonRole();
             }
         }
     }
@@ -891,6 +934,11 @@ class ArchivedFilesModule extends Component
     }
 
     /** The groups of one type, by id, with their names (departments, cities, mailing lists ...). */
+    private function newPersonRole(): string
+    {
+        return in_array($this->personRole, FolderAccess::SHARE_ROLES, true) ? $this->personRole : FolderAccess::VIEWER;
+    }
+
     private function groupOptionsFor(string $type): array
     {
         $collection = match ($type) {
