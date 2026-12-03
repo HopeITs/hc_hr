@@ -25,6 +25,7 @@ return [
         'notify-hint' => 'At most one notification a day, only about colleagues who share their space.',
     ],
     'sharing' => [
+        'label' => 'Sharing "About me" with colleagues',
         'on' => 'Shared with your colleagues.',
         'off' => 'Only you and HR see this. Edit it to share with colleagues.',
         'hr-only' => 'This person has not shared this space with colleagues. You see it as HR.',

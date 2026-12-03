@@ -243,6 +243,28 @@ class AboutMeTest extends TestCase
         $this->assertStringContainsString('Chess', $notification->data['body']['en']);
     }
 
+    public function test_city_hr_is_told_when_the_owner_edits_their_space(): void
+    {
+        $hr = $this->makeUser($this->city, 'HR-ALP', ['employees.update']);
+        [$employee, $user] = $this->person('edited');
+
+        Livewire::actingAs($user)->test(AboutMe::class, ['employee' => $employee])
+            ->call('edit')
+            ->set('aboutMe', 'New words')
+            ->set('newTag', 'Chess')
+            ->call('addTag')
+            ->call('save');
+
+        $notification = $hr->notifications()->firstOrFail();
+        $this->assertStringContainsString('Chess', $notification->data['body']['en']);
+        $this->assertStringContainsString('A few lines about me', $notification->data['body']['en']);
+
+        // Saving again with nothing changed tells nobody.
+        Livewire::actingAs($user)->test(AboutMe::class, ['employee' => $employee->fresh()])
+            ->call('edit')->call('save');
+        $this->assertCount(1, $hr->fresh()->notifications()->get());
+    }
+
     public function test_the_interest_page_lists_who_shares_it(): void
     {
         [, $viewer] = $this->person('viewer');

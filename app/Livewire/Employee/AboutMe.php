@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AboutMe\AboutMeMatchNotifier;
 use App\Services\AboutMe\InterestMatches;
 use App\Services\AboutMe\InterestSync;
+use App\Services\ProfileEditNotifier;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -133,6 +134,14 @@ class AboutMe extends Component
             'notifyMatches' => ['boolean'],
         ]);
 
+        $before = [
+            'about_me' => (string) $employee->about_me,
+            'ask_me_about' => (string) $employee->ask_me_about,
+            'fun_fact' => (string) $employee->fun_fact,
+            'about_shared' => $employee->about_shared ? 'on' : 'off',
+            'interests' => $employee->interestTags->sortBy('id')->map->label->implode(', '),
+        ];
+
         $employee->forceFill([
             'about_me' => trim((string) $data['aboutMe']) ?: null,
             'ask_me_about' => trim((string) $data['askMeAbout']) ?: null,
@@ -143,8 +152,27 @@ class AboutMe extends Component
 
         $added = $sync->set($employee, $this->tags);
 
+        // The employee's own edit is reported to HR of their city, like the other profile sections.
+        $employee->load('interestTags');
+        $after = [
+            'about_me' => (string) $employee->about_me,
+            'ask_me_about' => (string) $employee->ask_me_about,
+            'fun_fact' => (string) $employee->fun_fact,
+            'about_shared' => $employee->about_shared ? 'on' : 'off',
+            'interests' => $employee->interestTags->sortBy('id')->map->label->implode(', '),
+        ];
+        $changes = [];
+
+        foreach ($after as $column => $value) {
+            if ($value !== $before[$column]) {
+                $changes[$column] = [$before[$column], $value];
+            }
+        }
+
+        app(ProfileEditNotifier::class)->fieldsChanged(Auth::user(), $employee, $changes);
+
         // Newly shared counts as everything being new; otherwise only what was added.
-        if ($employee->wasChanged('about_shared') && $employee->about_shared) {
+        if ($before['about_shared'] === 'off' && $employee->about_shared) {
             $added = $employee->interestTags()->get();
         }
 

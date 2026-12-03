@@ -19,7 +19,7 @@
                     <x-error-span>{{ $errors->first('aboutMe') }}</x-error-span>
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid items-end gap-4 sm:grid-cols-2">
                     <div>
                         <x-forms.input-label for="askMeAbout">{{ __('about-me.fields.ask') }}</x-forms.input-label>
                         <input id="askMeAbout" type="text" class="hc-field" wire:model="askMeAbout" maxlength="200"

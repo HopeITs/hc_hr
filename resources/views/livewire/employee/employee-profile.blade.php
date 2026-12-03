@@ -131,6 +131,9 @@
         {{-- grid-cols-1 (minmax(0, 1fr)): an implicit column grew to its widest content and pushed the page sideways on a phone. --}}
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <main class="space-y-4 xl:col-span-2">
+                {{-- "About me": the person's own space, first in the main column. --}}
+                <livewire:employee.about-me :employee="$employee" :key="'about-me-'.$employee->id" />
+
                 {{-- D1 timeline (profile-contract.md section 4, Q1 = B): career and badges,
                      built on the server for this viewer; a Directory-only viewer gets none. --}}
                 @if ($canViewRecords)
@@ -395,8 +398,6 @@
                         </div>
                     </x-profile-section>
                 @endif
-
-                <livewire:employee.about-me :employee="$employee" :key="'about-me-'.$employee->id" />
 
                 @if ($canViewRecords)
                     <x-profile-section data-section="skills" :title="__('general.skills-and-interests')" icon="icons.statistics">
