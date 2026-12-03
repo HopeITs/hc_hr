@@ -12,6 +12,7 @@ use App\Models\LeaveRequest;
 use App\Services\LeaveAlternativeEmployees;
 use App\Services\LeaveDecisionAuthority;
 use App\Services\LeaveEligibility;
+use App\Services\LeaveNotificationService;
 use App\Services\LeaveRequestPricing;
 use App\Support\Leave\LeaveQuote;
 use App\Support\Leave\LeaveWindow;
@@ -915,7 +916,10 @@ class LeaveRequestForm extends Form
             $this->end_at = Carbon::parse($this->end_at)->startOfDay();
         }
 
-        DB::transaction(function () use ($balance, $window): void {
+        // An edit of an accepted leave the alternative was already told about.
+        $acceptedEdit = null;
+
+        DB::transaction(function () use ($balance, $window, &$acceptedEdit): void {
             // Lock order: request, then employee, then balance(s). The
             // decision path locks request then balance, and store() employee
             // then balance, so no two paths wait on each other in reverse.
@@ -943,6 +947,16 @@ class LeaveRequestForm extends Form
             }
 
             $accepted = (int) $original->status === LeaveRequestStatus::Accepted;
+
+            if ($accepted) {
+                $acceptedEdit = [
+                    'id' => (int) $original->id,
+                    'from' => $original->alternative_employee_id !== null ? (int) $original->alternative_employee_id : null,
+                    'period_changed' => $original->type !== $this->type
+                        || ! $original->start_at?->equalTo($this->start_at)
+                        || ! $original->end_at?->equalTo($this->end_at),
+                ];
+            }
 
             if ($accepted && ! $this->windowDiffersFrom($original, $balance, $window)) {
                 $original->update($this->requestData());
@@ -979,6 +993,17 @@ class LeaveRequestForm extends Form
                 $this->adjustUsed($balance, $quote->requestedHours);
             }
         });
+
+        // After the commit: the alternative of an accepted leave hears when
+        // they were replaced, newly named, or the period they cover moved.
+        if ($acceptedEdit !== null) {
+            app(LeaveNotificationService::class)->sendAcceptedLeaveEdited(
+                LeaveRequest::query()->findOrFail($acceptedEdit['id']),
+                $acceptedEdit['from'],
+                $acceptedEdit['period_changed'],
+                auth()->user(),
+            );
+        }
 
         $this->resetForm();
     }
