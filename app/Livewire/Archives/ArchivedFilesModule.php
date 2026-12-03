@@ -770,8 +770,9 @@ class ArchivedFilesModule extends Component
             'hasAccessUsers' => $hasAccessUsers,
             'noAccessUsers' => $noAccessUsers,
             'canManageCurrentFolder' => $canManage = $this->userCanManageFolder($this->currentFolder),
-            // The same two checks updatedFilesToUpload() makes.
-            'canUpload' => $this->currentFolder !== null && $canManage && $this->user->hasActivePermission('archives.create'),
+            // The same checks createFolder() and updatedFilesToUpload() make.
+            'canCreateFolder' => $canCreate = $canManage && $this->user->hasActivePermission('archives.create'),
+            'canUpload' => $this->currentFolder !== null && $canCreate,
             'inPolicyFolder' => $inPolicyFolder = app(PolicyFolder::class)->contains($this->currentFolder),
             // Each file of the Policies folder with the policy read from it (status, link).
             'policiesByMedia' => $inPolicyFolder

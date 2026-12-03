@@ -36,7 +36,7 @@
             </nav>
 
             <div class="flex items-center gap-2 ms-auto shrink-0">
-                @if ($canManageCurrentFolder)
+                @if ($canCreateFolder)
                     <x-button icon="plus" :loading="false" wire:click="$set('showCreateFolderModal', true)" class="max-sm:min-w-11 max-sm:px-3">
                         <span class="max-sm:sr-only">{{ __('general.new_folder') }}</span>
                     </x-button>

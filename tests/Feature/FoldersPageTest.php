@@ -116,7 +116,11 @@ class FoldersPageTest extends TestCase
         $folder = Folder::query()->create(['name' => 'Mine', 'user_id' => $owner->id, 'is_shared' => false]);
         $folder->users()->attach($owner->id);
 
+        Livewire::actingAs($owner)->test(ArchivedFilesModule::class)
+            ->assertDontSeeHtml("\$set('showCreateFolderModal', true)");
+
         Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->assertDontSeeHtml("\$set('showCreateFolderModal', true)")
             ->assertDontSeeHtml('id="file-upload"')
             ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
             ->assertForbidden();
@@ -133,6 +137,7 @@ class FoldersPageTest extends TestCase
         $folder->users()->attach($owner->id);
 
         Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->assertSeeHtml("\$set('showCreateFolderModal', true)")
             ->assertSeeHtml('id="file-upload"')
             ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
             ->assertHasNoErrors();
