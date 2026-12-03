@@ -30,6 +30,13 @@ trait ValidatesArchiveUploads
         'docm', 'xlsm', 'pptm',
     ];
 
+    /**
+     * Formats whose bytes are text. Only there is "<?=" searched for: three bytes
+     * turn up by chance in compressed data (about 6% of 1 MB images and PDFs,
+     * 27% of 5 MB ones), while "<?php" practically never does.
+     */
+    private const TEXT_EXTENSIONS = ['svg', 'txt'];
+
     /** The form field the rejection message is attached to. */
     protected function uploadErrorKey(): string
     {
@@ -52,7 +59,7 @@ trait ValidatesArchiveUploads
         }
 
         $this->rejectSuspiciousFileName($originalName);
-        $this->rejectEmbeddedPhp($path, $originalName);
+        $this->rejectEmbeddedPhp($path, $originalName, in_array($extension, self::TEXT_EXTENSIONS, true));
 
         match ($extension) {
             'jpg', 'jpeg' => $this->validateJpeg($path, $originalName),
@@ -89,7 +96,7 @@ trait ValidatesArchiveUploads
         }
     }
 
-    private function rejectEmbeddedPhp(string $path, string $originalName): void
+    private function rejectEmbeddedPhp(string $path, string $originalName, bool $isText): void
     {
         $handle = fopen($path, 'rb');
 
@@ -97,19 +104,44 @@ trait ValidatesArchiveUploads
             $this->rejectUpload($originalName, 'The file could not be inspected safely.');
         }
 
-        // Scan the full file in 1 MB chunks; keep an 8-byte tail so a tag
-        // split across two chunks is still caught.
-        $tail = '';
-        while (! feof($handle)) {
-            $chunk = fread($handle, 1024 * 1024) ?: '';
-            $window = $tail.$chunk;
-            if (stripos($window, '<?php') !== false || stripos($window, '<?=') !== false) {
-                fclose($handle);
-                $this->rejectUpload($originalName, 'The file contains executable PHP code.');
-            }
-            $tail = substr($chunk, -8);
-        }
+        $found = $this->streamHasPhpTag($handle, $isText);
         fclose($handle);
+
+        if ($found) {
+            $this->rejectUpload($originalName, 'The file contains executable PHP code.');
+        }
+    }
+
+    /**
+     * Reads the whole stream in 1 MB chunks, keeping an 8-byte tail so a tag
+     * split across two chunks is still found. "<?=" only when the bytes are text.
+     *
+     * @param  resource  $handle
+     */
+    private function streamHasPhpTag($handle, bool $isText): bool
+    {
+        $tags = $isText ? ['<?php', '<?='] : ['<?php'];
+        $tail = '';
+
+        while (! feof($handle)) {
+            $chunk = fread($handle, 1024 * 1024);
+
+            if ($chunk === false || $chunk === '') {
+                break;
+            }
+
+            $window = $tail.$chunk;
+
+            foreach ($tags as $tag) {
+                if (stripos($window, $tag) !== false) {
+                    return true;
+                }
+            }
+
+            $tail = substr($window, -8);
+        }
+
+        return false;
     }
 
     private function validateJpeg(string $path, string $originalName): void
@@ -303,6 +335,25 @@ trait ValidatesArchiveUploads
             ) {
                 $zip->close();
                 $this->rejectUpload($originalName, 'The Office file contains macros, embedded objects, or unsafe payloads.');
+            }
+
+            // The raw scan sees only compressed bytes; read each part as it unzips.
+            // Its XML is text, so "<?=" counts there; a picture inside is not.
+            if (! str_ends_with($entryName, '/')) {
+                $stream = $zip->getStream($entryName);
+
+                if ($stream === false) {
+                    $zip->close();
+                    $this->rejectUpload($originalName, 'The Office archive could not be inspected safely.');
+                }
+
+                $found = $this->streamHasPhpTag($stream, str_ends_with($lowerEntry, '.xml') || str_ends_with($lowerEntry, '.rels'));
+                fclose($stream);
+
+                if ($found) {
+                    $zip->close();
+                    $this->rejectUpload($originalName, 'The file contains executable PHP code.');
+                }
             }
         }
 
