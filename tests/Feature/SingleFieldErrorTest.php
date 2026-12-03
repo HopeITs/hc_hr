@@ -57,4 +57,54 @@ class SingleFieldErrorTest extends TestCase
 
         $this->assertSame([], $doubled, 'These fields print their validation message twice.');
     }
+
+    /**
+     * <x-forms.errors-validation-list> lists only the messages it cannot see on screen,
+     * and it sees a message by its data-inline-error mark. An @error block of such a form
+     * (or of a partial it includes) printed without the mark is shown twice.
+     */
+    public function test_a_form_with_an_error_summary_marks_every_inline_message(): void
+    {
+        $views = resource_path('views');
+        $unmarked = [];
+
+        foreach (File::allFiles($views) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php') || $file->getFilename() === 'errors-validation-list.blade.php') {
+                continue;
+            }
+            if (! str_contains($file->getContents(), '<x-forms.errors-validation-list')) {
+                continue;
+            }
+
+            $queue = [$file->getPathname()];
+            $seen = [];
+            while ($queue) {
+                $path = array_shift($queue);
+                if (isset($seen[$path])) {
+                    continue;
+                }
+                $seen[$path] = true;
+                $src = file_get_contents($path);
+
+                preg_match_all('/@error\([^)]*\)(.*?)@enderror/s', $src, $blocks);
+                foreach ($blocks[1] as $block) {
+                    // <x-error-span> carries the mark itself.
+                    $marked = str_contains($block, 'data-inline-error') || str_contains($block, '<x-error-span');
+                    if (preg_match('/\{\{\s*\$message\s*\}\}/', $block) && ! $marked) {
+                        $unmarked[] = str_replace($views.DIRECTORY_SEPARATOR, '', $path).': '.trim(substr($block, 0, 80));
+                    }
+                }
+
+                preg_match_all("/@include(?:If|When|Unless)?\\(\\s*'([^']+)'/", $src, $includes);
+                foreach ($includes[1] as $name) {
+                    $included = $views.'/'.str_replace('.', '/', $name).'.blade.php';
+                    if (is_file($included)) {
+                        $queue[] = $included;
+                    }
+                }
+            }
+        }
+
+        $this->assertSame([], $unmarked, 'These messages would also appear in the form\'s error summary.');
+    }
 }

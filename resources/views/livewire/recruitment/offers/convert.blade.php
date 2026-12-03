@@ -27,8 +27,9 @@
         </p>
     </div>
 
+    {{-- data-inline-error: the form's error summary below must not list it a second time. --}}
     @error('conversion')
-        <p role="alert" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
+        <p role="alert" data-inline-error data-error-for="conversion" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
     @enderror
 
     @if ($converted)
