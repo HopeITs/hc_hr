@@ -130,10 +130,11 @@ class ArchivedFilesModule extends Component
         $this->isShared = request()->query('scope') === self::SHARED_SCOPE;
 
         if ($folderId) {
+            // A folder that is gone and one this person may not open answer alike:
+            // opening the top instead hid a dead link, and a 403 told a stranger the
+            // folder exists.
             $folder = Folder::query()->find($folderId);
-            if ($folder && ! $this->access()->canView($this->user, $folder)) {
-                abort(403, 'You do not have permission to access this folder.');
-            }
+            abort_unless($folder && $this->access()->canView($this->user, $folder), 404);
             $this->currentFolder = $folder;
         }
         $this->loadContent();

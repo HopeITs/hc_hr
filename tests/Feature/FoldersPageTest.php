@@ -144,4 +144,28 @@ class FoldersPageTest extends TestCase
 
         $this->assertSame(1, $folder->fresh()->getMedia('archived_files')->count());
     }
+
+    /**
+     * A folder that is gone and one this person may not open answer alike, with
+     * 404: the top of the page hid a dead link, and a 403 told that it exists.
+     */
+    public function test_a_missing_or_forbidden_folder_is_not_found(): void
+    {
+        $user = $this->makeUser($this->aleppo, 'employee', ['archives.view']);
+        $other = $this->makeUser($this->aleppo, 'employee', ['archives.view']);
+        $private = Folder::query()->create(['name' => 'Private', 'user_id' => $other->id, 'is_shared' => false]);
+        $gone = Folder::query()->create(['name' => 'Gone', 'user_id' => $user->id, 'is_shared' => false]);
+        $goneId = $gone->id;
+        $gone->delete();
+
+        foreach ([$goneId, $private->id, 999999] as $id) {
+            $this->actingAs($user)->get(ArchivedFilesModule::folderUrl($id))->assertNotFound();
+            $this->actingAs($user)->get(ArchivedFilesModule::folderUrl($id, true))->assertNotFound();
+            Livewire::actingAs($user)->test(ArchivedFilesModule::class, ['folderId' => $id])->assertNotFound();
+        }
+
+        // The owner still opens their own, and the top of the page opens as before.
+        $this->actingAs($other)->get(ArchivedFilesModule::folderUrl($private->id))->assertOk()->assertSee('Private');
+        $this->actingAs($user)->get(ArchivedFilesModule::folderUrl())->assertOk();
+    }
 }

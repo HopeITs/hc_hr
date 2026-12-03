@@ -258,7 +258,7 @@ class FolderDriveSharingTest extends TestCase
 
         $this->assertNull($this->access()->role($hrSyria, $folder));
         $this->doesNotSee($hrSyria, 'Fadi');
-        Livewire::actingAs($hrSyria)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])->assertForbidden();
+        Livewire::actingAs($hrSyria)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])->assertNotFound();
 
         $this->assertSame(FolderAccess::OWNER, $this->access()->role($superAdmin, $folder));
         $this->sees($superAdmin, 'Fadi');
