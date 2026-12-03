@@ -65,8 +65,9 @@
         </button>
     </div>
 
-    {{-- Error --}}
-    @if ($hasModel)
+    {{-- Error: printed here, once. A page must not add its own <x-forms.input-error>
+         for the same field (it showed every message twice). --}}
+    @if ($errorField)
         <x-forms.input-error :field="$errorField" :input-id="$inputId" />
     @endif
 </div>
