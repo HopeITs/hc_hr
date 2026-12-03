@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Folder;
+use App\Services\Folders\FolderActivity;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -26,9 +27,11 @@ class ArchiveFileController extends Controller
 
     public function download(Media $media): BinaryFileResponse
     {
-        $this->authorizeMediaAccess($media);
+        $folder = $this->authorizeMediaAccess($media);
 
         abort_unless($this->isAllowedStoredFile($media), 404);
+
+        app(FolderActivity::class)->downloaded($folder, $media);
 
         return response()->download($media->getPath(), $this->safeDownloadName($media), [
             'Content-Type' => 'application/octet-stream',
@@ -55,7 +58,7 @@ class ArchiveFileController extends Controller
         ]);
     }
 
-    private function authorizeMediaAccess(Media $media): void
+    private function authorizeMediaAccess(Media $media): Folder
     {
         abort_if($media->model_type !== Folder::class, 404);
 
@@ -64,6 +67,8 @@ class ArchiveFileController extends Controller
 
         // The folders page's own rule: by name, through a group, or from a parent folder.
         abort_unless($user && app(\App\Services\Folders\FolderAccess::class)->canView($user, $folder), 403);
+
+        return $folder;
     }
 
     private function officePreviewFileName(Media $media): string

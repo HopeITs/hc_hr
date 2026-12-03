@@ -117,8 +117,8 @@
             <div x-show="dragging" x-transition class="absolute inset-3 z-10 flex items-center justify-center border-2 border-dashed rounded-surface pointer-events-none border-ink bg-card/80" style="display: none;">
                 <div class="text-center">
                     <x-icons.upload class="mx-auto size-10 text-ink-3" />
-                    <p class="mt-2 text-body font-semibold text-ink">Drop files here to upload</p>
-                    <p class="text-small text-ink-2">JPG, PNG, SVG, PDF, DOCX, XLSX, PPTX and TXT files are supported</p>
+                    <p class="mt-2 text-body font-semibold text-ink">{{ __('folders.drop.title') }}</p>
+                    <p class="text-small text-ink-2">{{ __('folders.drop.types') }}</p>
                 </div>
             </div>
         @endif
@@ -384,7 +384,7 @@
                         Download
                     </x-button>
                     <button type="button" wire:click="closePreviewModal" class="inline-flex items-center justify-center text-ink-2 transition rounded-control size-11 hover:bg-hover hover:text-ink">
-                        <span class="sr-only">Close</span>
+                        <span class="sr-only">{{ __('folders.close') }}</span>
                         <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
                         </svg>
@@ -628,7 +628,7 @@
                                 {{ $filter['type_label'] }}: {{ $filter['value_label'] }}
                                 <button type="button" wire:click="removeFilter({{ $index }})"
                                         class="inline-flex items-center justify-center size-6 text-ink-2 transition rounded-full ms-1 hover:bg-hover hover:text-ink">
-                                    <span class="sr-only">Remove</span>
+                                    <span class="sr-only">{{ __('folders.remove-filter') }}</span>
                                     <svg viewBox="0 0 14 14" class="w-3 h-3 stroke-current"><path d="M4 4l6 6m0-6l-6 6" stroke-width="1.6"/></svg>
                                 </button>
                             </span>

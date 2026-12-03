@@ -66,4 +66,12 @@ return [
         'office_macros' => 'The Office file contains macros, embedded objects, or unsafe payloads.',
         'office_external' => 'The Office file contains external links or remote content.',
     ],
+
+    // Drop area and dialog buttons of the folders page.
+    'drop' => [
+        'title' => 'Drop files here to upload',
+        'types' => 'JPG, PNG, SVG, PDF, DOCX, XLSX, PPTX and TXT files are supported',
+    ],
+    'close' => 'Close',
+    'remove-filter' => 'Remove filter',
 ];

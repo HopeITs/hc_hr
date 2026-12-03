@@ -66,4 +66,12 @@ return [
         'office_macros' => 'ملف Office يحوي ماكرو أو كائنات مضمّنة أو محتوى غير آمن.',
         'office_external' => 'ملف Office يحوي روابط خارجية أو محتوى من مصدر بعيد.',
     ],
+
+    // Drop area and dialog buttons of the folders page.
+    'drop' => [
+        'title' => 'أفلت الملفات هنا لرفعها',
+        'types' => 'الصيغ المدعومة: JPG وPNG وSVG وPDF وDOCX وXLSX وPPTX وTXT',
+    ],
+    'close' => 'إغلاق',
+    'remove-filter' => 'إزالة الفلتر',
 ];

@@ -9,6 +9,7 @@ use App\Models\MailListMember;
 use App\Models\User;
 use App\Services\Policies\PolicyFolder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Who may do what with a folder: the one rule the folders page, its files, the
@@ -50,8 +51,64 @@ final class FolderAccess
     /** @var array<int, array<string, list<int>>> groups per user id, for this request */
     private array $groups = [];
 
+    /**
+     * One person's own shares (folder id => role), read once while roles() works
+     * through a list; null otherwise, so a single check always reads the table.
+     *
+     * @var array{user: int, roles: array<int, string>}|null
+     */
+    private ?array $direct = null;
+
+    /**
+     * The roles roles() worked out in this request (user id => folder id => role), so
+     * the checks the same page makes again on each listed folder (its dashboard
+     * button) read them instead of the tables. Dropped by forget() when sharing changes.
+     *
+     * @var array<int, array<int, string|null>>
+     */
+    private array $known = [];
+
+    /**
+     * The role on each of a list of folders: one query for the person's own shares
+     * instead of one per folder and per folder above it.
+     *
+     * @param  iterable<Folder>  $folders
+     * @return array<int, string|null> folder id => role
+     */
+    public function roles(User $user, iterable $folders): array
+    {
+        $this->direct = [
+            'user' => (int) $user->id,
+            'roles' => DB::table('folder_user')->where('user_id', $user->id)->pluck('role', 'folder_id')
+                ->mapWithKeys(fn ($role, $folderId) => [(int) $folderId => $role])->all(),
+        ];
+
+        try {
+            $roles = [];
+
+            foreach ($folders as $folder) {
+                unset($this->known[(int) $user->id][(int) $folder->id]);
+                $roles[$folder->id] = $this->known[(int) $user->id][(int) $folder->id] = $this->role($user, $folder);
+            }
+
+            return $roles;
+        } finally {
+            $this->direct = null;
+        }
+    }
+
+    /** Sharing changed in this request: what roles() kept may be out of date. */
+    public function forget(): void
+    {
+        $this->known = [];
+    }
+
     public function role(User $user, Folder $folder): ?string
     {
+        if (array_key_exists((int) $folder->id, $this->known[(int) $user->id] ?? [])) {
+            return $this->known[(int) $user->id][(int) $folder->id];
+        }
+
         if ($user->isActiveAdministrator()) {
             return self::OWNER;
         }
@@ -72,7 +129,9 @@ final class FolderAccess
                 return self::OWNER;
             }
 
-            $direct = $current->users()->whereKey($user->id)->first()?->pivot?->role;
+            $direct = $this->direct !== null && $this->direct['user'] === (int) $user->id
+                ? ($this->direct['roles'][(int) $current->id] ?? null)
+                : $current->users()->whereKey($user->id)->first()?->pivot?->role;
             $best = $this->better($best, $direct);
 
             foreach ($current->groupShares as $share) {

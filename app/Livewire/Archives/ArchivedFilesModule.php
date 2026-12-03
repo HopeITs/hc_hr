@@ -16,6 +16,7 @@ use App\Models\Program;
 use App\Models\User;
 use App\Notifications\FolderShared;
 use App\Services\Folders\FolderAccess;
+use App\Services\Folders\FolderActivity;
 use App\Services\Policies\PolicyFolder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -268,8 +269,10 @@ class ArchivedFilesModule extends Component
             $folders = Folder::query()->withCount('media as files_count')->with($with)
                 ->where('parent_id', $this->currentFolder->id)
                 ->orderBy('name')->get()
-                ->filter(fn (Folder $folder) => $access->canView($this->user, $folder))
-                ->values();
+                // Their parent is the folder open now: no query for it on each one.
+                ->each(fn (Folder $folder) => $folder->setRelation('parent', $this->currentFolder));
+            $roles = $access->roles($this->user, $folders);
+            $folders = $folders->filter(fn (Folder $folder) => $roles[$folder->id] !== null)->values();
         } elseif (! $this->isShared) {
             // My folders: only the ones I made. The Policies folder is Hope Center's, not mine:
             // it is under "Shared with me" (decided 2026-11-26).
@@ -354,13 +357,23 @@ class ArchivedFilesModule extends Component
         $folder = $this->authorizePermissionsFolder();
         $owner = (int) $folder->user_id;
 
-        // People, each with a role; the owner is the owner, not a share.
-        $people = collect($this->selectedUsers)->map(fn ($id) => (int) $id)->unique()
-            ->reject(fn (int $id) => $id === $owner)
+        $beforeRoles = $folder->users()->pluck('folder_user.role', 'users.id')->mapWithKeys(fn ($role, $id) => [(int) $id => $role]);
+        $before = $beforeRoles->keys();
+
+        // People, each with a role; the owner is the owner, not a share. The ids come from
+        // the browser: only someone the dialog offers (still working here) is added, and a
+        // number that is no one is dropped. Someone shared with before keeps the share.
+        $wantedIds = collect($this->selectedUsers)->map(fn ($id) => (int) $id)->unique()
+            ->reject(fn (int $id) => $id === $owner);
+        $allowed = User::query()->whereIn('id', $wantedIds->all())
+            ->where(fn (Builder $q) => $q->whereHas('profile', fn ($p) => $p->where('is_active', true))->orWhereIn('id', $before->all()))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $people = $wantedIds->filter(fn (int $id) => in_array($id, $allowed, true))
             ->mapWithKeys(fn (int $id) => [$id => ['role' => $this->shareRole($this->userRoles[$id] ?? null)]]);
 
-        $before = $folder->users()->pluck('users.id')->map(fn ($id) => (int) $id);
         $folder->users()->sync($people->all());
+        $this->access()->forget();
 
         // Groups, kept as groups: whoever is in one later has access too.
         $wanted = collect($this->groupShares)
@@ -398,6 +411,14 @@ class ArchivedFilesModule extends Component
             );
             $this->dispatch('notification-created');
         }
+
+        app(FolderActivity::class)->shared(
+            $folder,
+            $beforeRoles->all(),
+            $people->map(fn (array $pivot) => $pivot['role'])->all(),
+            $existing->map(fn (FolderGroupShare $share) => $share->role)->all(),
+            $wanted->map(fn (array $share) => $this->shareRole($share['role'] ?? null))->all(),
+        );
 
         $this->closePermissionsModal();
         $this->loadContent();
@@ -488,7 +509,9 @@ class ArchivedFilesModule extends Component
         if (($payload['type'] ?? null) === 'file') {
             $folder = $this->folderForMedia($id);
             $this->authorizeFolderDeletion($folder);
-            Media::findOrFail($id)->delete();
+            $media = Media::findOrFail($id);
+            $media->delete();
+            app(FolderActivity::class)->deleted($folder, $media);
         } elseif (($payload['type'] ?? null) === 'folder') {
             $folder = Folder::findOrFail($id);
             $this->authorizeFolderDeletion($folder);
@@ -549,7 +572,12 @@ class ArchivedFilesModule extends Component
             ->withCustomProperties(['validated_upload' => true, 'replaces_policy' => $document->id])
             ->toMediaCollection('archived_files', 'local');
 
+        $old = Media::query()->find($this->replacingMediaId);
         app(\App\Services\Policies\PolicySync::class)->replace($document, $new);
+
+        if ($old) {
+            app(FolderActivity::class)->replaced($folder, $old, $new);
+        }
 
         $this->cancelReplacePolicyFile();
         $this->loadContent();
@@ -738,7 +766,7 @@ class ArchivedFilesModule extends Component
             'policyFolderId' => app(PolicyFolder::class)->library()->id,
             'canDeleteInCurrentFolder' => $this->currentFolder !== null && $this->access()->canDelete($this->user, $this->currentFolder),
             // Each listed folder's role for this person: what its menu offers.
-            'folderRoles' => $this->folders->mapWithKeys(fn (Folder $folder) => [$folder->id => $this->access()->role($this->user, $folder)])->all(),
+            'folderRoles' => $this->access()->roles($this->user, $this->folders),
             // Who each group in the dialog holds now (names), and which group reaches each person.
             'groupMembers' => $groupMembers,
             'viaGroups' => $viaGroups,
@@ -831,11 +859,13 @@ class ArchivedFilesModule extends Component
                     ? $this->currentFolder->addMediaFromString($safeFile['contents'])
                     : $this->currentFolder->addMedia($file->getRealPath());
 
-                $media
+                $saved = $media
                     ->usingName($safeFile['displayName'])
                     ->usingFileName($safeFile['storedName'])
                     ->withCustomProperties(['validated_upload' => true])
                     ->toMediaCollection('archived_files', 'local');
+
+                app(FolderActivity::class)->uploaded($this->currentFolder, $saved);
             } catch (Throwable $e) {
                 report($e);
                 $failed[] = $safeFile['displayName'];
