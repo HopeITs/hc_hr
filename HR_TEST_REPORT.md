@@ -488,7 +488,7 @@ Data available: only **2 checklist rows** (both Aleppo) and 3 default deliverabl
 | Employee (celine) | Mail lists, folders, news items (via dashboard / link) | 26 mail lists with addresses and member counts. Own and shared folders | Own folders | `/news` (list) 403. **Another user's folder file: download / preview / office-preview all 403. `/folders/3` 403.** Forged `downloadFile`, `previewFile`, `editPermissions`, `startEditingFolder`, `confirmFolderDeletion`, `confirmFileDeletion` all **403** ✔ | |
 | Manager (adonis) | + News management | Own news | **Create and publish news to any audience, including "All employees"** (HR-040) | Badges, templates 403 | Edit/delete limited to own items (`NewsAccess::canManage`) |
 | HR city | All above + badges, templates | Badges scoped to visible employees | Badges CRUD, templates, mail-list members | — | |
-| HR-SYR | All | **Every user's private folders and files** (HR-039) | All | — | |
+| HR-SYR | All | Folders it owns or was given, like anyone (only the super-admin opens every private folder, HR-039) | All | — | |
 | GM | News, badges (read-only) | All | News CRUD | Templates 403 | |
 
 ### 3. Modal inventory

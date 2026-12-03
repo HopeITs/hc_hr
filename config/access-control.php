@@ -10,6 +10,12 @@
 $closeGuard = ['requestClose', 'discardChanges'];
 
 return [
+    /*
+     * Roles that hold every permission (User::hasActivePermission). A ceiling,
+     * not access to other people's things: in folders HR-SYR is a person like
+     * any other, and only the super-admin opens every private folder, for
+     * support (User::isActiveAdministrator, FolderAccess; HR-039).
+     */
     'administrator_roles' => ['super-admin', 'HR-SYR'],
 
     /*

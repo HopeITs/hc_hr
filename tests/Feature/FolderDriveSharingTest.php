@@ -244,6 +244,26 @@ class FolderDriveSharingTest extends TestCase
             ->assertSee(__('folders.share.people-any'));
     }
 
+    /**
+     * HR-039, kept: the super-admin opens any private folder for support, and the
+     * folders page says so. HR-SYR is in administrator_roles, which lifts the
+     * archives.* permissions only; in folders it is a person like any other.
+     */
+    public function test_only_the_super_admin_opens_someone_elses_private_folder(): void
+    {
+        $owner = $this->person();
+        $folder = $this->folder($owner, 'Fadi');
+        $hrSyria = $this->makeUser($this->aleppo, 'HR-SYR', self::ARCHIVES);
+        $superAdmin = $this->makeUser($this->aleppo, 'super-admin');
+
+        $this->assertNull($this->access()->role($hrSyria, $folder));
+        $this->doesNotSee($hrSyria, 'Fadi');
+        Livewire::actingAs($hrSyria)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])->assertForbidden();
+
+        $this->assertSame(FolderAccess::OWNER, $this->access()->role($superAdmin, $folder));
+        $this->sees($superAdmin, 'Fadi');
+    }
+
     private function person(?Department $department = null): User
     {
         $user = $this->makeUser($this->aleppo, 'employee', self::ARCHIVES);
