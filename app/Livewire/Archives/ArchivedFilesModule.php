@@ -769,7 +769,9 @@ class ArchivedFilesModule extends Component
         return view('livewire.archives.archived-files-module', [
             'hasAccessUsers' => $hasAccessUsers,
             'noAccessUsers' => $noAccessUsers,
-            'canManageCurrentFolder' => $this->userCanManageFolder($this->currentFolder),
+            'canManageCurrentFolder' => $canManage = $this->userCanManageFolder($this->currentFolder),
+            // The same two checks updatedFilesToUpload() makes.
+            'canUpload' => $this->currentFolder !== null && $canManage && $this->user->hasActivePermission('archives.create'),
             'inPolicyFolder' => $inPolicyFolder = app(PolicyFolder::class)->contains($this->currentFolder),
             // Each file of the Policies folder with the policy read from it (status, link).
             'policiesByMedia' => $inPolicyFolder

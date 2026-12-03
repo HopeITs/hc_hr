@@ -117,6 +117,7 @@ class FoldersPageTest extends TestCase
         $folder->users()->attach($owner->id);
 
         Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->assertDontSeeHtml('id="file-upload"')
             ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
             ->assertForbidden();
 
@@ -132,6 +133,7 @@ class FoldersPageTest extends TestCase
         $folder->users()->attach($owner->id);
 
         Livewire::actingAs($owner)->test(ArchivedFilesModule::class, ['folderId' => $folder->id])
+            ->assertSeeHtml('id="file-upload"')
             ->set('filesToUpload', [UploadedFile::fake()->createWithContent('notes.txt', 'hello')])
             ->assertHasNoErrors();
 

@@ -12,7 +12,7 @@
          sets the row's height, so a mode without actions (Shared with me, for a
          non-admin) does not move the folders. Phones: the actions are icon-only. --}}
     <div class="mt-6"
-        @if ($currentFolder && $canManageCurrentFolder)
+        @if ($canUpload)
         x-data="{ uploading: false, progress: 0 }"
         x-on:livewire-upload-start="uploading = true"
         x-on:livewire-upload-finish="uploading = false; progress = 0"
@@ -42,7 +42,7 @@
                     </x-button>
                 @endif
 
-                @if ($currentFolder && $canManageCurrentFolder)
+                @if ($canUpload)
                     <label for="file-upload" class="hc-btn hc-btn--outline cursor-pointer max-sm:min-w-11 max-sm:px-3">
                         <x-icons.upload class="size-5" />
                         <span class="max-sm:sr-only">{{ __('general.upload_files') }}</span>
@@ -57,7 +57,7 @@
             <p class="mt-3 text-small text-ink-2">{{ __('general.folders-admin-access-note') }}</p>
         @endunless
 
-        @if ($currentFolder && $canManageCurrentFolder)
+        @if ($canUpload)
             <div x-show="uploading" x-cloak class="mt-3 w-full bg-surface rounded-full h-2.5">
                 <div class="bg-ink h-2.5 rounded-full" :style="`width: ${progress}%`"></div>
             </div>
@@ -96,7 +96,7 @@
     @endif
 
     <div
-        @if ($currentFolder && $canManageCurrentFolder)
+        @if ($canUpload)
         x-data="{ dragging: false }"
         x-on:dragover.prevent="dragging = true"
         x-on:dragleave.prevent="dragging = false"
@@ -110,9 +110,9 @@
         "
         @endif
         class="relative p-4 mt-4 transition border border-line-soft shadow-e1 bg-soft/80 sm:rounded-surface"
-        @if ($currentFolder && $canManageCurrentFolder) :class="dragging ? 'border-ink bg-surface' : ''" @endif
+        @if ($canUpload) :class="dragging ? 'border-ink bg-surface' : ''" @endif
     >
-        @if ($currentFolder && $canManageCurrentFolder)
+        @if ($canUpload)
             <div x-show="dragging" x-transition class="absolute inset-3 z-10 flex items-center justify-center border-2 border-dashed rounded-surface pointer-events-none border-ink bg-card/80" style="display: none;">
                 <div class="text-center">
                     <x-icons.upload class="mx-auto size-10 text-ink-3" />
