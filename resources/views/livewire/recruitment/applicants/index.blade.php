@@ -105,17 +105,17 @@
         <div class="grid auto-rows-fr gap-3 lg:grid-cols-2">
             @if ($endorsementCounts !== null)
                 <section aria-labelledby="endorsement-title" class="{{ $filterPanel }}">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
+                    <div>
+                        <div class="flex min-h-8 items-center justify-between gap-3">
                             <h2 id="endorsement-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.endorsement.groups_label') }}</h2>
-                            <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.endorsement.groups_hint') }}</p>
+                            @if ($activeEndorsementGroup !== null)
+                                <button type="button" wire:click="filterByEndorsementGroup(null)"
+                                        class="{{ $clearFilter }}">
+                                    {{ __('recruitment-applicant.endorsement.clear_group') }}
+                                </button>
+                            @endif
                         </div>
-                        @if ($activeEndorsementGroup !== null)
-                            <button type="button" wire:click="filterByEndorsementGroup(null)"
-                                    class="{{ $clearFilter }}">
-                                {{ __('recruitment-applicant.endorsement.clear_group') }}
-                            </button>
-                        @endif
+                        <p class="min-h-[2lh] text-small text-secondary-medium">{{ __('recruitment-applicant.endorsement.groups_hint') }}</p>
                     </div>
                     <div class="mt-auto flex flex-wrap gap-1.5">
                         @foreach (['preferred', 'alternative', 'unvoted'] as $group)
@@ -137,17 +137,17 @@
 
             @if ($mayViewEvaluationDashboard && $evaluationCounts !== null)
                 <section aria-labelledby="evaluation-title" class="{{ $filterPanel }}">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
+                    <div>
+                        <div class="flex min-h-8 items-center justify-between gap-3">
                             <h2 id="evaluation-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.dashboard.title') }}</h2>
-                            <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
+                            @if ($activeEvaluationRecommendation !== null)
+                                <button type="button" wire:click="filterByEvaluationRecommendation(null)"
+                                        class="{{ $clearFilter }}">
+                                    {{ __('recruitment-applicant.dashboard.clear') }}
+                                </button>
+                            @endif
                         </div>
-                        @if ($activeEvaluationRecommendation !== null)
-                            <button type="button" wire:click="filterByEvaluationRecommendation(null)"
-                                    class="{{ $clearFilter }}">
-                                {{ __('recruitment-applicant.dashboard.clear') }}
-                            </button>
-                        @endif
+                        <p class="min-h-[2lh] text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
                     </div>
                     <div class="mt-auto flex flex-wrap gap-1.5">
                         @foreach ($evaluationCounts as $recommendation => $count)
