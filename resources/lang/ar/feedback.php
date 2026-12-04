@@ -2,7 +2,7 @@
 
 // D3 in-app feedback (DEC-08). Not the toast/confirmation "feedback" of WithFeedback.
 return [
-    'menu' => 'إرسال ملاحظة إلى فريق تقنية المعلومات',
+    'menu' => 'إرسال ملاحظة',
 
     'categories' => [
         'problem' => 'مشكلة',
