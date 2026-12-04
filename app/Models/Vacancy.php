@@ -66,6 +66,7 @@ class Vacancy extends Model
     protected function casts(): array
     {
         return [
+            'automatic_selection_tie' => 'array',
             'needed_count' => 'integer',
             'filled_count' => 'integer',
             'open_at' => 'datetime',

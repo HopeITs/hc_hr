@@ -348,8 +348,7 @@ class RecruitmentApplicantProfileTest extends TestCase
         $this->assertFalse(Gate::allows('manageReviewParticipants', $application));
 
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
-            ->call('endorse', $application->id)
-            ->assertForbidden();
+            ->assertDontSee(__('recruitment-applicant.endorsement.title'));
 
         $this->assertSame(0, $application->endorsements()->count());
         $this->assertSame(0, $application->decisions()->count());
@@ -432,7 +431,7 @@ class RecruitmentApplicantProfileTest extends TestCase
             ->assertDontSee('Hidden Damascus answer');
     }
 
-    public function test_managers_see_and_endorse_applicants_for_their_own_campaign_requests(): void
+    public function test_managers_see_only_applicants_for_their_own_campaign_requests(): void
     {
         $manager = $this->managerWithPosition($this->homs);
         $ownCampaign = $this->makeCampaignForRequester($manager, $this->homs, 'Manager Campaign');
@@ -444,75 +443,10 @@ class RecruitmentApplicantProfileTest extends TestCase
 
         Livewire::test(ApplicationTable::class)
             ->assertSee('Own Candidate')
-            ->assertDontSee('Hidden Candidate')
-            ->assertSee(__('recruitment-applicant.endorsement.group_unvoted'));
+            ->assertDontSee('Hidden Candidate');
 
         Livewire::test(Show::class, ['applicantId' => $ownApplication->applicant_id])
-            ->call('endorse', $ownApplication->id)
-            ->assertHasNoErrors();
-
-        $this->assertDatabaseHas('recruitment_application_endorsements', [
-            'application_id' => $ownApplication->id,
-            'user_id' => $manager->id,
-            'voter_role' => 'manager',
-        ]);
-    }
-
-    public function test_campaign_applicants_are_filtered_by_distinct_hr_and_manager_shortlist_votes(): void
-    {
-        $manager = $this->managerWithPosition($this->homs);
-        $hr = $this->hr($this->homs);
-        $secondHr = $this->hr($this->homs);
-        $campaign = $this->makeCampaignForRequester($manager, $this->homs, 'Vote Campaign');
-
-        $preferred = $this->applyTo($campaign, $this->makeApplicant('Preferred Paula'), ['status' => Status::Shortlisted]);
-        $alternative = $this->applyTo($campaign, $this->makeApplicant('Alternative Amir'), ['status' => Status::Shortlisted]);
-        $hrOnlyDuplicate = $this->applyTo($campaign, $this->makeApplicant('HR Only Hana'), ['status' => Status::Shortlisted]);
-        $unvoted = $this->applyTo($campaign, $this->makeApplicant('No Vote Noor'), ['status' => Status::Shortlisted]);
-
-        Livewire::actingAs($manager)->test(Show::class, ['applicantId' => $preferred->applicant_id])->call('endorse', $preferred->id);
-        Livewire::actingAs($hr)->test(Show::class, ['applicantId' => $preferred->applicant_id])->call('endorse', $preferred->id);
-        Livewire::actingAs($manager)->test(Show::class, ['applicantId' => $alternative->applicant_id])->call('endorse', $alternative->id);
-        Livewire::actingAs($hr)->test(Show::class, ['applicantId' => $hrOnlyDuplicate->applicant_id])->call('endorse', $hrOnlyDuplicate->id);
-        Livewire::actingAs($secondHr)->test(Show::class, ['applicantId' => $hrOnlyDuplicate->applicant_id])->call('endorse', $hrOnlyDuplicate->id);
-
-        $this->actingAs($hr);
-
-        Livewire::test(Index::class)
-            ->set('activeCampaignId', $campaign->id)
-            ->assertSee(__('recruitment-applicant.endorsement.group_preferred'))
-            ->assertSee(__('recruitment-applicant.endorsement.group_alternative'))
-            ->assertSee(__('recruitment-applicant.endorsement.group_unvoted'));
-
-        Livewire::test(ApplicationTable::class, [
-            'campaignFilter' => $campaign->id,
-            'endorsementGroup' => 'preferred',
-        ])
-            ->assertSee('Preferred Paula')
-            ->assertSee(__('recruitment-applicant.interviews.schedule'))
-            ->assertDontSee('Alternative Amir')
-            ->assertDontSee('HR Only Hana')
-            ->assertDontSee('No Vote Noor');
-
-        Livewire::test(ApplicationTable::class, [
-            'campaignFilter' => $campaign->id,
-            'endorsementGroup' => 'alternative',
-        ])
-            ->assertSee('Alternative Amir')
-            ->assertSee('HR Only Hana')
-            ->assertDontSee('Preferred Paula')
-            ->assertDontSee('No Vote Noor');
-
-        Livewire::test(ApplicationTable::class, [
-            'campaignFilter' => $campaign->id,
-            'endorsementGroup' => 'unvoted',
-        ])
-            ->assertSee('No Vote Noor')
-            ->assertDontSee('Preferred Paula')
-            ->assertDontSee('Alternative Amir')
-            ->assertDontSee('HR Only Hana');
-
-        $this->assertSame(0, $unvoted->endorsements()->count());
+            ->assertDontSee(__('recruitment-applicant.endorsement.title'));
     }
 
     // ------------------------------------------------------------------
@@ -781,7 +715,6 @@ class RecruitmentApplicantProfileTest extends TestCase
     {
         $manager = $this->makeUser($city, 'manager', [
             'recruitment-applicants.view',
-            'recruitment-applicants.endorse',
             'recruitment-campaigns.view',
         ]);
         $program = Program::query()->forceCreate([

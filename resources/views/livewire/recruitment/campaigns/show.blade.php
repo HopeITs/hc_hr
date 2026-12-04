@@ -456,5 +456,6 @@
     </div>
 
         <x-recruitment.confirmation-modal scope="campaign-actions" />
+
     </div>
 </div>

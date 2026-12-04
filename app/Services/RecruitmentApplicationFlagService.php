@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentApplicationFlag;
 use App\Models\User;
+use App\Notifications\RecruitmentAssessmentChanged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -27,8 +28,8 @@ class RecruitmentApplicationFlagService
             throw ValidationException::withMessages(['flagIndicator' => __('recruitment-evaluation-indicators.invalid')]);
         }
 
-        if ($type === RecruitmentApplicationFlag::TYPE_RED && $note === '') {
-            throw ValidationException::withMessages(['flagNote' => __('recruitment-evaluation-indicators.red_note_required')]);
+        if ($note === '') {
+            throw ValidationException::withMessages(['flagNote' => __('recruitment-automatic-selection.assessment_source_required')]);
         }
 
         if (mb_strlen($note) > 1000) {
@@ -54,6 +55,12 @@ class RecruitmentApplicationFlagService
             $this->activity->log('recruitment_flag.created', subject: $application, causer: $actor, properties: [
                 'flag_id' => $flag->getKey(), 'type' => $type, 'indicator' => $indicator->key,
             ], logName: 'recruitment-flags');
+
+            $before = $application->status;
+            DB::afterCommit(function () use ($application, $actor, $before, $note, $flag): void {
+                app(RecruitmentAutomaticSelectionService::class)->checkAfterFlag($application, $actor);
+                RecruitmentAssessmentChanged::sendToReviewers($actor, $application, 'flag_added', $before, $note, $flag->indicator_snapshot);
+            });
 
             return $flag;
         });

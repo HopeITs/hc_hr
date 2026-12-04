@@ -44,7 +44,7 @@
                 <p class="mt-4 text-sm text-ink-2">{{ __('recruitment-evaluation-indicators.legacy') }}</p>
                 @include('livewire.recruitment.interviews.partials.evaluation-content', ['evaluation' => $own])
             @else
-                <form wire:submit="save" class="mt-4 space-y-4" x-on:input="dirty = true" x-on:change="dirty = true">
+                <form wire:submit="{{ $expectedVersion === null ? 'save' : 'reviewRevision' }}" class="mt-4 space-y-4" x-on:input="dirty = true" x-on:change="dirty = true">
                     <x-forms.input-error field="indicatorAnswers" />
                     @foreach ($indicators as $indicator)
                         @php $field = 'indicatorAnswers.'.$indicator->key; @endphp
@@ -83,6 +83,18 @@
                         </x-button>
                     </div>
                 </form>
+                <x-modal.dialog id="confirm-evaluation-revision-{{ $interviewId }}"
+                    :title="__('recruitment-automatic-selection.assessment_confirm_title')" wire:model.live="confirmRevision">
+                    @if ($applicationStatus !== null)
+                        <p>{{ __('recruitment-automatic-selection.assessment_confirm_status', [
+                            'status' => __('recruitment-applicant.statuses.'.$applicationStatus),
+                        ]) }}</p>
+                    @endif
+                    <p class="mt-2">{{ __('recruitment-automatic-selection.assessment_revision_impact') }}</p>
+                    <div class="mt-4 flex justify-end">
+                        <x-button type="button" wire:click="save" wire:target="save">{{ __('recruitment-applicant.evaluations.update') }}</x-button>
+                    </div>
+                </x-modal.dialog>
             @endif
 
             @if ($own && $own->revisions->count() > 1)

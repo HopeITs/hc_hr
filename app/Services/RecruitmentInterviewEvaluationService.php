@@ -11,6 +11,7 @@ use App\Models\RecruitmentInterviewEvaluation as Evaluation;
 use App\Models\RecruitmentInterviewEvaluationNote as EvaluationNote;
 use App\Models\RecruitmentInterviewEvaluationRevision as Revision;
 use App\Models\User;
+use App\Notifications\RecruitmentAssessmentChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -114,6 +115,8 @@ class RecruitmentInterviewEvaluationService
 
                     $this->record($reviewer, $locked, $evaluation, Evaluation::ACTION_CREATED, array_keys($content), null);
 
+                    DB::afterCommit(fn () => app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer));
+
                     return $evaluation;
                 }
 
@@ -123,7 +126,21 @@ class RecruitmentInterviewEvaluationService
 
                 $this->assertVersion($evaluation, $expectedVersion);
 
-                return $this->change($reviewer, $locked, $evaluation, $content, Evaluation::ACTION_UPDATED, null);
+                $version = $evaluation->version;
+                $previousIndicators = $evaluation->indicator_answers;
+                $evaluation = $this->change($reviewer, $locked, $evaluation, $content, Evaluation::ACTION_UPDATED, null);
+                $revised = $evaluation->version !== $version;
+                $indicatorsChanged = $previousIndicators !== $evaluation->indicator_answers;
+                $before = $locked->application?->status;
+
+                DB::afterCommit(function () use ($locked, $reviewer, $revised, $indicatorsChanged, $before): void {
+                    app(RecruitmentAutomaticSelectionService::class)->check($locked, $reviewer, $revised);
+                    if ($indicatorsChanged && $before !== null) {
+                        RecruitmentAssessmentChanged::sendToReviewers($reviewer, $locked->application, 'indicators_revised', $before);
+                    }
+                });
+
+                return $evaluation;
             });
         } catch (UniqueConstraintViolationException) {
             // Two first saves raced past the lookup: the other one won.
@@ -192,6 +209,16 @@ class RecruitmentInterviewEvaluationService
 
             if ($locked->evaluations_closed_at !== null) {
                 throw ValidationException::withMessages(['evaluation' => __('recruitment-applicant.evaluations.errors.already_closed')]);
+            }
+
+            $baseline = $locked->application?->vacancy?->automatic_selection_tie['candidates'][$locked->application_id] ?? null;
+            if ($baseline !== null && $locked->id > $baseline) {
+                $panel = $locked->currentParticipants()
+                    ->whereIn('role', (array) config('recruitment.evaluations.reviewer_roles', []))
+                    ->pluck('user_id');
+                if ($panel->diff($locked->evaluations()->active()->pluck('reviewer_user_id'))->isNotEmpty()) {
+                    throw ValidationException::withMessages(['evaluation' => __('recruitment-automatic-selection.panel_pending')]);
+                }
             }
 
             $locked->forceFill(['evaluations_closed_at' => now(), 'evaluations_closed_by_user_id' => $actor->getKey()])->save();
