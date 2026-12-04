@@ -37,15 +37,30 @@
         </div>
 
         {{-- The campaign is the widest lens on the page, so it sits with the title rather than inside a filter card. --}}
-        <div class="w-full sm:w-72">
-            <label for="applicant-campaign-filter" class="mb-1 block text-caption font-semibold text-secondary-dark">{{ __('recruitment-applicant.filters.campaign') }}</label>
-            <select id="applicant-campaign-filter" wire:model.live="activeCampaignId"
-                    class="min-h-11 w-full cursor-pointer rounded-control border border-neutral-300 bg-card ps-3 pe-8 text-body text-neutral-900 shadow-e1 focus:border-ink focus:ring-ink sm:min-h-10">
-                <option value="">{{ __('recruitment-applicant.filters.all_campaigns') }}</option>
-                @foreach ($campaignOptions as $campaignId => $campaignLabel)
-                    <option value="{{ $campaignId }}">{{ $campaignLabel }}</option>
-                @endforeach
-            </select>
+        <div class="flex w-full flex-wrap gap-3 sm:w-auto">
+            @if ($campaignGovernorateOptions !== [])
+                <div class="min-w-0 flex-1 basis-full sm:w-44 sm:flex-none">
+                    <label for="applicant-campaign-governorate" class="mb-1 block text-caption font-semibold text-secondary-dark">{{ __('recruitment-applicant.filters.city') }}</label>
+                    <select id="applicant-campaign-governorate" wire:model.live="campaignGovernorate"
+                            class="min-h-11 w-full cursor-pointer rounded-control border border-neutral-300 bg-card ps-3 pe-8 text-body text-neutral-900 shadow-e1 focus:border-ink focus:ring-ink sm:min-h-10">
+                        <option value="">{{ __('recruitment-applicant.filters.all_governorates') }}</option>
+                        @foreach ($campaignGovernorateOptions as $id => $label)
+                            <option value="{{ $id }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
+            <div class="min-w-0 flex-1 basis-full sm:w-72 sm:flex-none">
+                <label for="applicant-campaign-filter" class="mb-1 block text-caption font-semibold text-secondary-dark">{{ __('recruitment-applicant.filters.campaign') }}</label>
+                <select id="applicant-campaign-filter" wire:model.live="activeCampaignId"
+                        wire:key="applicant-campaign-filter-{{ $campaignGovernorate }}"
+                        class="min-h-11 w-full cursor-pointer rounded-control border border-neutral-300 bg-card ps-3 pe-8 text-body text-neutral-900 shadow-e1 focus:border-ink focus:ring-ink sm:min-h-10">
+                    <option value="">{{ $campaignPlaceholder }}</option>
+                    @foreach ($campaignOptions as $campaignId => $campaignLabel)
+                        <option value="{{ $campaignId }}">{{ $campaignLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
     </div>
 

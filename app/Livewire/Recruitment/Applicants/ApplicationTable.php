@@ -459,7 +459,8 @@ class ApplicationTable extends LivewireTable
                             .e(__('recruitment-applicant.evaluations.recommendations.'.$recommendation))
                             .' <span class="tabular-nums text-secondary-medium">'.(int) $counts->get($recommendation).'</span></span>')
                         ->implode('').'</span>';
-                })->asHtml()->clickable(false),
+                })->asHtml()->clickable(false)
+                    ->setMeta('headerHint', __('recruitment-applicant.dashboard.evaluation_column_hint')),
             ] : []),
 
             Column::make(__('recruitment-applicant.source'), 'applicant.source')
@@ -492,7 +493,8 @@ class ApplicationTable extends LivewireTable
                 return '<span class="flex flex-wrap gap-1">'.$application->flags
                     ->map(fn (RecruitmentApplicationFlag $flag): string => '<span class="inline-flex whitespace-nowrap rounded-control px-2 py-0.5 text-caption font-semibold '.($flag->type === RecruitmentApplicationFlag::TYPE_RED ? 'border border-primary bg-white text-primary' : 'bg-neutral-100 text-secondary-dark').'">'.e($flag->typeLabel()).': '.e($flag->reasonLabel()).'</span>')
                     ->implode('').'</span>';
-            })->asHtml(),
+            })->asHtml()
+                ->setMeta('headerHint', __('recruitment-applicant.flags.column_hint')),
 
             Column::make(__('recruitment-applicant.indicators.column'), function (RecruitmentApplication $application): string {
                 return $this->indicatorSummary($application);

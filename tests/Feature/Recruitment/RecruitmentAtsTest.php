@@ -127,6 +127,32 @@ class RecruitmentAtsTest extends TestCase
             ->assertSee($options[$damascusCampaign->id]);
     }
 
+    public function test_hr_syr_can_narrow_the_page_campaign_picker_by_governorate(): void
+    {
+        $homsCampaign = $this->makeCampaignIn($this->homs);
+        $damascusCampaign = $this->makeCampaignIn($this->damascus);
+        $this->applyTo($homsCampaign, $this->makeApplicant());
+        $this->applyTo($damascusCampaign, $this->makeApplicant());
+        $hrSyr = $this->makeUser($this->homs, 'HR-SYR');
+        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($hrSyr);
+
+        Livewire::actingAs($hrSyr)->test(Index::class)
+            ->assertSeeHtml('id="applicant-campaign-governorate"')
+            ->assertViewHas('campaignOptions', $options)
+            ->set('activeCampaignId', $homsCampaign->id)
+            ->set('campaignGovernorate', $this->homs->id)
+            ->assertSet('activeCampaignId', $homsCampaign->id)
+            ->assertViewHas('campaignOptions', [$homsCampaign->id => $options[$homsCampaign->id]])
+            ->set('campaignGovernorate', $this->damascus->id)
+            ->assertSet('activeCampaignId', null)
+            ->assertViewHas('campaignOptions', [$damascusCampaign->id => $options[$damascusCampaign->id]])
+            ->set('campaignGovernorate', '')
+            ->assertViewHas('campaignOptions', $options);
+
+        Livewire::actingAs($this->hr($this->homs))->test(Index::class)
+            ->assertDontSeeHtml('id="applicant-campaign-governorate"');
+    }
+
     public function test_malformed_filter_values_are_dropped_not_obeyed(): void
     {
         $campaign = $this->makeCampaignIn($this->homs);
@@ -285,6 +311,8 @@ class RecruitmentAtsTest extends TestCase
         $this->actingAs($hr);
         Livewire::test(ApplicationTable::class)
             ->assertSee('show-applicant-indicators')
+            ->assertSee(__('recruitment-applicant.dashboard.evaluation_column_hint'))
+            ->assertSee(__('recruitment-applicant.flags.column_hint'))
             ->assertDontSee('General red review note');
 
         Livewire::test(Index::class)

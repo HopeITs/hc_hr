@@ -400,6 +400,7 @@ return [
         'hint' => 'A candidate can match multiple indicator filters. General red indicators also count as red indicators.',
         'evaluation_filter' => 'Evaluation indicators',
         'evaluation_column' => 'Evaluation',
+        'evaluation_column_hint' => 'Counts interview marks and indicator-based flags.',
         'green' => 'Green indicators',
         'red' => 'Red indicators',
         'general_red' => 'General red indicators',
@@ -485,6 +486,7 @@ return [
 
     'flags' => [
         'title' => 'Applicant assessment flags',
+        'column_hint' => 'Flags added on the applicant’s profile for this application.',
         'hint' => 'Use structured observations for hiring discussions. Flags do not change the application status.',
         'type' => 'Flag type',
         'category' => 'Category',

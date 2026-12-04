@@ -25,6 +25,8 @@ class Index extends Component
     #[Url(as: 'campaign')]
     public int|string|null $activeCampaignId = null;
 
+    public int|string|null $campaignGovernorate = null;
+
     /** 'preferred' | 'alternative' | 'unvoted' | null (null = no group filter) */
     public ?string $activeEndorsementGroup = null;
 
@@ -65,6 +67,18 @@ class Index extends Component
         $this->activeEvaluationRecommendation = $recommendation;
     }
 
+    public function updatedCampaignGovernorate(RecruitmentApplicationFilters $filters): void
+    {
+        $user = auth()->user();
+
+        if ($user->activeRoleIs('HR-SYR') && filled($this->campaignGovernorate) && filled($this->activeCampaignId)
+            && ! array_key_exists($this->activeCampaignId, $filters->campaignOptions($user, $this->campaignGovernorate))) {
+            $this->activeCampaignId = null;
+            $this->activeEndorsementGroup = null;
+            $this->activeEvaluationRecommendation = null;
+        }
+    }
+
     /** M5: a candidate was added; the stage counts are read again on render. */
     #[On('recruitment-decisions-changed')]
     public function refreshCounts(): void {}
@@ -92,6 +106,9 @@ class Index extends Component
         Gate::authorize('viewAny', RecruitmentApplicant::class);
 
         $user = auth()->user();
+        $showCampaignGovernorate = $user->activeRoleIs('HR-SYR');
+        $campaignGovernorate = $showCampaignGovernorate ? $this->campaignGovernorate : null;
+        $campaignOptions = $filters->campaignOptions($user, $campaignGovernorate);
 
         $countQuery = RecruitmentApplication::query()->profileVisibleTo($user);
         $filters->campaign($countQuery, $this->activeCampaignId);
@@ -164,7 +181,14 @@ class Index extends Component
                 : [],
             'counts' => $counts,
             'allCount' => $allCount,
-            'campaignOptions' => $filters->campaignOptions($user),
+            'campaignOptions' => $campaignOptions,
+            'campaignGovernorate' => $campaignGovernorate,
+            'campaignGovernorateOptions' => $showCampaignGovernorate ? $filters->cityOptions($user) : [],
+            'campaignPlaceholder' => __(match (true) {
+                blank($campaignGovernorate) => 'recruitment-applicant.filters.all_campaigns',
+                $campaignOptions === [] => 'recruitment-applicant.filters.no_campaigns_in_governorate',
+                default => 'recruitment-applicant.filters.all_campaigns_in_governorate',
+            }),
             'endorsementCounts' => $endorsementCounts,
             'evaluationCounts' => $evaluationCounts,
             'mayViewEvaluationDashboard' => $user->hasActivePermission('recruitment-applicants.view-evaluations'),
