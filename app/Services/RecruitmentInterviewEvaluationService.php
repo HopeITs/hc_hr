@@ -246,7 +246,7 @@ class RecruitmentInterviewEvaluationService
     }
 
     /** @return array<string, array{label_en: string, label_ar: string, green: int, red: int, red_in_general: bool, notes: list<string>}> */
-    public function indicatorSummary(RecruitmentApplication $application, ?User $viewer = null): array
+    public function indicatorSummary(RecruitmentApplication $application, ?User $viewer = null, ?string $category = null): array
     {
         $interviews = $application->interviews();
 
@@ -264,18 +264,40 @@ class RecruitmentInterviewEvaluationService
 
         foreach ($evaluations as $evaluation) {
             foreach ($evaluation->indicator_answers as $key => $answer) {
-                $this->tallyIndicator($rows, $key, $answer, $answer['mark'], $answer['note']);
+                if ($this->matchesIndicatorCategory($category, $answer['mark'], $answer['scope'])) {
+                    $this->tallyIndicator($rows, $key, $answer, $answer['mark'], $answer['note']);
+                }
             }
         }
 
         if ($viewer === null || Gate::forUser($viewer)->allows('view', $application)) {
             foreach ($application->flags()->whereNotNull('indicator_snapshot')->oldest('id')->get() as $flag) {
                 $snapshot = $flag->indicator_snapshot;
-                $this->tallyIndicator($rows, $snapshot['key'], $snapshot, $flag->type, $flag->note);
+                if ($this->matchesIndicatorCategory($category, $flag->type, $snapshot['scope'])) {
+                    $this->tallyIndicator($rows, $snapshot['key'], $snapshot, $flag->type, $flag->note);
+                }
             }
         }
 
         return $rows;
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, RecruitmentEvaluationIndicator> */
+    public function applicableIndicators(RecruitmentInterview $interview): \Illuminate\Database\Eloquent\Collection
+    {
+        $interview->loadMissing('application');
+        $application = $interview->application;
+
+        return $application === null ? new \Illuminate\Database\Eloquent\Collection : $this->indicators->forApplication($application);
+    }
+
+    private function matchesIndicatorCategory(?string $category, string $mark, string $scope): bool
+    {
+        return match ($category) {
+            null => true,
+            'general_red' => $mark === 'red' && $scope === 'general',
+            default => $category === $mark,
+        };
     }
 
     private function tallyIndicator(array &$rows, string $key, array $snapshot, string $mark, ?string $note): void
@@ -366,15 +388,6 @@ class RecruitmentInterviewEvaluationService
         }
 
         return ['notes' => $notes !== '' ? $notes : null, 'recommendation' => '', 'indicator_answers' => $answers];
-    }
-
-    /** @return \Illuminate\Database\Eloquent\Collection<int, RecruitmentEvaluationIndicator> */
-    public function applicableIndicators(RecruitmentInterview $interview): \Illuminate\Database\Eloquent\Collection
-    {
-        $interview->loadMissing('application');
-        $application = $interview->application;
-
-        return $application === null ? new \Illuminate\Database\Eloquent\Collection : $this->indicators->forApplication($application);
     }
 
     /** Applies $content, bumps the version and records the revision. */
