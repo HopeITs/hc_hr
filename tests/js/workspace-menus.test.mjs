@@ -89,6 +89,21 @@ test('search, profile, notification and mobile navigation menus close when a wor
     }
 });
 
+test('the notification menu closes on a click inside an open workspace tab, and only there', () => {
+    const source = view('components/layouts/app/notification');
+    const state = { open: true };
+    runInNewContext('with (state) { ' + source.match(/x-on:hc-workspace-frame-click.window="([^"]+)"/)[1] + ' }', { state });
+    assert.equal(state.open, false);
+    for (const path of ['livewire/layout/header', 'components/layouts/app/sidebar/profile-card']) {
+        const menu = { open: true, rolesOpen: true };
+        runInNewContext('with (state) { ' + view(path).match(/x-on:hc-workspace-frame-click.window="([^"]+)"/)[1] + ' }', { state: menu });
+        assert.deepEqual(menu, { open: false, rolesOpen: false }, path);
+    }
+    // Inside the menu and on the bell nothing but the bell's own toggle and the panel's outside click decide.
+    assert.match(source, /@click="open = !open;/);
+    assert.match(source, /@click\.outside="open = false"/);
+});
+
 test('desktop and mobile New menus retain their Cancel return URL and close before navigating', () => {
     for (const path of ['livewire/layout/partials/new-menu', 'livewire/layout/bottom-nav']) {
         const source = view(path);
