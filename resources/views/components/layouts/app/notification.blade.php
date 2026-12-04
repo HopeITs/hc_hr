@@ -1,6 +1,8 @@
 <div
     x-data="{ open: false, ring: false }"
     x-on:hc-workspace-opened.window="open = false"
+    {{-- A click inside an open tab happens in its frame and never reaches @click.outside (workspace.js). --}}
+    x-on:hc-workspace-frame-click.window="open = false"
     @keydown.escape.window="open = false"
     @notif-arrived.window="ring = false; $nextTick(() => { ring = true; setTimeout(() => ring = false, 850) })"
     class="relative">

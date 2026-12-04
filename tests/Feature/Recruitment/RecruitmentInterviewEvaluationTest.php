@@ -1125,7 +1125,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
     private function scheduleInterview(RecruitmentApplication $application, string $startsAt = '2026-10-06T10:00'): RecruitmentInterview
     {
         return $this->scheduling()->schedule($this->hr, $application, [
-            'type' => 'hr',
+            'objective' => 'hr_evaluation',
             'startsAt' => $startsAt,
             'duration' => 60,
             'locationType' => 'in_person',
@@ -1142,7 +1142,7 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         $interview = $this->interview->fresh();
 
         $this->scheduling()->update($this->hr, $interview, $interview->status, $interview->scheduled_at->toIso8601String(), array_merge([
-            'type' => $interview->interview_type,
+            'objective' => $interview->objective,
             'startsAt' => $interview->scheduled_at->format('Y-m-d\TH:i'),
             'duration' => 60,
             'locationType' => $interview->location_type,

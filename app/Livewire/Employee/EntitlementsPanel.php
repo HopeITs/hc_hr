@@ -9,6 +9,7 @@ use App\Models\Entitlement;
 use App\Models\User;
 use App\Services\Entitlements;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Lazy;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -19,9 +20,16 @@ use Livewire\Component;
  * (Entitlements::canAssign); for anyone else it renders nothing. Every action
  * re-checks on the server through the service.
  */
+#[Lazy]
 class EntitlementsPanel extends Component
 {
     use WithFeedback;
+
+    /** Most viewers get nothing from this panel, so the page does not wait for it or reserve room. */
+    public function placeholder(): string
+    {
+        return '<div></div>';
+    }
 
     #[Locked]
     public int $employeeId;

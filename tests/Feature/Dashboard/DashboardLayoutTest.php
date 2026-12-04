@@ -229,6 +229,8 @@ class DashboardLayoutTest extends TestCase
 
         Role::findByName('HR-ALP', 'web')->revokePermissionTo(Permission::findByName('employees.view', 'web'));
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        // A new request: the catalogue is worked out once per request, not once per test.
+        app()->forgetScopedInstances();
 
         $this->actingAs($user = $user->fresh());
 

@@ -120,7 +120,7 @@ class RecruitmentDecisionTest extends TestCase
         $statuses->applyAutomaticSelection($hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         $this->assertSame(Status::Selected, $application->status);
-        $this->assertSame([], $statuses->targetsFor($hr, $application));
+        $this->assertSame([Status::Withdrawn], $statuses->targetsFor($hr, $application));
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->assertSee(__('recruitment-applicant.offers.create'))
             ->assertSee(route('recruitment.offers.create', ['applicationId' => $application->id]))

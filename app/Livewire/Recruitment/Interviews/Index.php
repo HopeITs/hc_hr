@@ -55,7 +55,7 @@ class Index extends Component
         $week = RecruitmentInterview::query()->visibleTo($user)
             ->whereBetween('scheduled_at', [$weekStart, $weekStart->copy()->addDays(7)->subSecond()])
             ->orderBy('scheduled_at')
-            ->get(['id', 'status', 'scheduled_at', 'interview_type'])
+            ->get(['id', 'status', 'scheduled_at', 'interview_number', 'objective'])
             ->groupBy(fn (RecruitmentInterview $interview) => $interview->scheduled_at->toDateString());
 
         return view('livewire.recruitment.interviews.index', [

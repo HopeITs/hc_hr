@@ -227,7 +227,9 @@ class ApplicationTable extends LivewireTable
 
         $filters->status($query, $this->stageStatus);
         $filters->campaign($query, $this->campaignFilter);
-        $filters->evaluationRecommendation($query, $this->evaluationRecommendation);
+        if ($this->canViewEvaluationDashboard()) {
+            $filters->evaluationRecommendation($query, $this->evaluationRecommendation);
+        }
 
         return $query;
     }
@@ -381,12 +383,35 @@ class ApplicationTable extends LivewireTable
 
             ...($this->canViewEvaluationDashboard() ? [
                 Column::make(__('recruitment-applicant.dashboard.evaluation_column'), function (RecruitmentApplication $application): string {
-                    $counts = $application->interviews
-                        ->flatMap->evaluations
-                        ->countBy('recommendation');
+                    $evaluations = $application->interviews->flatMap->evaluations;
+                    $marks = $evaluations->flatMap(fn ($evaluation) => array_values($evaluation->indicator_answers ?? []))
+                        ->concat($application->flags->whereNotNull('indicator_snapshot')->map(fn ($flag) => [
+                            'mark' => $flag->type,
+                            'scope' => $flag->indicator_snapshot['scope'] ?? null,
+                        ]));
 
-                    if ($counts->isEmpty()) {
+                    if ($evaluations->isEmpty() && $marks->isEmpty()) {
                         return '<span class="whitespace-nowrap text-small text-secondary-medium">'.e(__('recruitment-applicant.dashboard.not_evaluated')).'</span>';
+                    }
+
+                    $indicatorCounts = collect([
+                        'green' => $marks->where('mark', 'green')->count(),
+                        'red' => $marks->where('mark', 'red')->count(),
+                        'general_red' => $marks->where('mark', 'red')->where('scope', 'general')->count(),
+                    ])->filter();
+                    if ($indicatorCounts->isNotEmpty()) {
+                        return '<span class="flex flex-wrap gap-1">'.$indicatorCounts
+                            ->map(fn (int $count, string $indicator): string => view('livewire.recruitment.applicants.indicator-badge', [
+                                'applicationId' => $application->getKey(),
+                                'indicator' => $indicator,
+                                'count' => $count,
+                            ])->render())
+                            ->implode('').'</span>';
+                    }
+
+                    $counts = $evaluations->countBy('recommendation');
+                    if ($counts->except('')->isEmpty()) {
+                        return e(__('recruitment-applicant.dashboard.no_marked_indicators'));
                     }
 
                     return '<span class="flex flex-wrap gap-1">'.collect(RecruitmentEvaluationRecommendation::values())
@@ -395,7 +420,7 @@ class ApplicationTable extends LivewireTable
                             .e(__('recruitment-applicant.evaluations.recommendations.'.$recommendation))
                             .' <span class="tabular-nums text-secondary-medium">'.(int) $counts->get($recommendation).'</span></span>')
                         ->implode('').'</span>';
-                })->asHtml(),
+                })->asHtml()->clickable(false),
             ] : []),
 
             Column::make(__('recruitment-applicant.source'), 'applicant.source')

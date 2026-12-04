@@ -1184,6 +1184,26 @@ class RecruitmentHiringConversionTest extends TestCase
             ->assertDontSee(__('recruitment-applicant.conversions.open'));
     }
 
+    /** A blocked hire says its reason once: in the "cannot go ahead yet" box, not again in a banner or the attempts line. */
+    public function test_a_blocked_hire_says_its_reason_once(): void
+    {
+        [, $offer] = $this->accepted('Legacy One');
+        DB::table('recruitment_job_offer_versions')->where('id', $offer->current_version_id)->update(['end_date' => '2028-11-01']);
+        $reason = __('recruitment-applicant.conversions.errors.contract_term_invalid');
+
+        $html = Livewire::actingAs($this->hr)->test(Convert::class, ['offerId' => $offer->id])
+            ->set('employee', $this->person())
+            ->call('save')
+            ->assertHasErrors('conversion')
+            ->html();
+
+        // The box, marked so the error summary does not list the reason again.
+        $this->assertMatchesRegularExpression('/<section role="alert" data-inline-error data-blockers[^>]*>.*?'.preg_quote(e($reason), '/').'/s', $html);
+        $this->assertStringNotContainsString('data-error-for="conversion"', $html);
+        $this->assertStringContainsString(e(__('recruitment-applicant.conversions.last_failure_count', ['count' => 1])), $html);
+        $this->assertStringNotContainsString(e(__('recruitment-applicant.conversions.last_failure', ['count' => 1, 'reason' => $reason])), $html);
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------

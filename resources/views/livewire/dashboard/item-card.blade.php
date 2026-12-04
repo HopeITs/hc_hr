@@ -90,7 +90,7 @@
                         <bdi class="num">{{ $data['start']?->locale($locale)->translatedFormat('D j M') }} · {{ $data['start']?->format('H:i') }}@if ($data['end'])–{{ $data['end']->format('H:i') }}@endif</bdi>
                     </p>
                     <p class="text-small text-ink-2">
-                        @if ($data['position']){{ $data['position'] }} · @endif{{ __('recruitment-applicant.interviews.types.'.$model->interview_type) }}
+                        @if ($data['position']){{ $data['position'] }} · @endif{{ $model->title() }}
                     </p>
                     <x-tag variant="soft">{{ __('recruitment-applicant.interviews.statuses.'.$model->status) }}</x-tag>
                     <dl class="hc-me-kv">

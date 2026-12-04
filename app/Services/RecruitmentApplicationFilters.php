@@ -75,7 +75,9 @@ class RecruitmentApplicationFilters
         $this->cv($query, $filters['cv'] ?? null);
         $this->previousApplicant($query, $filters['previous'] ?? null);
         $this->aiSuggestion($query, $filters['ai_suggestion'] ?? null);
-        $this->evaluationRecommendation($query, $filters['evaluation'] ?? null);
+        if ($user->hasActivePermission('recruitment-applicants.view-evaluations')) {
+            $this->evaluationRecommendation($query, $filters['evaluation'] ?? null);
+        }
         $this->matchScore($query, $filters['match'] ?? null);
         $this->submittedBetween($query, $filters['submitted_from'] ?? null, $filters['submitted_to'] ?? null);
         $this->search($query, $filters['search'] ?? null);
@@ -243,13 +245,12 @@ class RecruitmentApplicationFilters
     }
 
     /**
-     * Applications with at least one active reviewer recommendation of the
-     * selected value, or with no active evaluation at all. Conflicting
-     * reviewers remain visible under each recommendation they submitted.
+     * Match M6 indicator marks from active evaluations and application flags.
+     * Historical recommendation values remain valid for existing filter links.
      */
     public function evaluationRecommendation(Builder $query, mixed $value): Builder
     {
-        $allowed = [...RecruitmentEvaluationRecommendation::values(), 'none'];
+        $allowed = [...RecruitmentEvaluationRecommendation::values(), 'green', 'red', 'general_red', 'none'];
 
         if (! is_string($value) || ! in_array($value, $allowed, true)) {
             return $query;
@@ -257,11 +258,52 @@ class RecruitmentApplicationFilters
 
         $evaluations = $this->activeEvaluations($query);
 
-        if ($value === 'none') {
-            return $query->whereNotExists($evaluations);
+        if (in_array($value, RecruitmentEvaluationRecommendation::values(), true)) {
+            return $query->whereExists($evaluations->where('evaluations.recommendation', $value));
         }
 
-        return $query->whereExists($evaluations->where('evaluations.recommendation', $value));
+        $flags = DB::table('recruitment_application_flags as evaluation_flags')
+            ->selectRaw('1')
+            ->whereColumn('evaluation_flags.application_id', $query->qualifyColumn('id'))
+            ->whereNotNull('evaluation_flags.indicator_snapshot');
+
+        $marks = $value === 'none' ? RecruitmentApplicationFlag::types() : [$value === 'general_red' ? 'red' : $value];
+        $flags->whereIn('evaluation_flags.type', $marks);
+        if ($value === 'general_red') {
+            $flags->where('evaluation_flags.indicator_snapshot->scope', 'general');
+        }
+
+        $grammar = $evaluations->getGrammar();
+        $indicatorAnswers = $grammar->wrap('evaluations.indicator_answers');
+
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            $answerAlias = $grammar->wrapTable('answers');
+            $evaluations->whereExists(function (QueryBuilder $answers) use ($marks, $value, $indicatorAnswers, $answerAlias): void {
+                $answers->selectRaw('1')
+                    ->fromRaw("json_each({$indicatorAnswers}) as {$answerAlias}")
+                    ->whereIn('answers.value->mark', $marks);
+                if ($value === 'general_red') {
+                    $answers->where('answers.value->scope', 'general');
+                }
+            });
+        } else {
+            $evaluations->where(function (QueryBuilder $matches) use ($marks, $value, $indicatorAnswers): void {
+                foreach ($marks as $mark) {
+                    $answer = ['mark' => $mark];
+                    if ($value === 'general_red') {
+                        $answer['scope'] = 'general';
+                    }
+
+                    $matches->orWhereRaw("json_contains(json_extract({$indicatorAnswers}, '$.*'), ?) = 1", [json_encode($answer, JSON_THROW_ON_ERROR)]);
+                }
+            });
+        }
+
+        if ($value === 'none') {
+            return $query->whereNotExists($evaluations)->whereNotExists($flags);
+        }
+
+        return $query->where(fn (Builder $applications) => $applications->whereExists($evaluations)->orWhereExists($flags));
     }
 
     public function submittedBetween(Builder $query, mixed $from, mixed $to): Builder
@@ -421,11 +463,11 @@ class RecruitmentApplicationFilters
     /** @return array<string, string> */
     public function evaluationRecommendationOptions(): array
     {
-        return collect(RecruitmentEvaluationRecommendation::values())
-            ->mapWithKeys(fn (string $recommendation): array => [
-                $recommendation => __('recruitment-applicant.evaluations.recommendations.'.$recommendation),
+        return collect(['green', 'red', 'general_red'])
+            ->mapWithKeys(fn (string $indicator): array => [
+                $indicator => __('recruitment-applicant.dashboard.'.$indicator),
             ])
-            ->put('none', __('recruitment-applicant.dashboard.not_evaluated'))
+            ->put('none', __('recruitment-applicant.dashboard.no_marked_indicators'))
             ->all();
     }
 

@@ -24,9 +24,9 @@
           <div class="border-t border-neutral-100 p-5">
             <form wire:submit="create" class="grid gap-3 rounded-control bg-neutral-50 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                 <div class="sm:col-span-2 lg:col-span-1">
-                    <x-forms.input-label for="tagName" required>{{ __('recruitment-applicant.tags.new_name') }}</x-forms.input-label>
-                    <input id="tagName" type="text" wire:model="tagName" maxlength="{{ config('recruitment.tags.max_length') }}" aria-required="true"
-                        @error('tagName') aria-invalid="true" aria-describedby="tagName-error" @enderror
+                    <x-forms.input-label for="applicant-tag-name" required>{{ __('recruitment-applicant.tags.new_name') }}</x-forms.input-label>
+                    <input id="applicant-tag-name" type="text" wire:model="tagName" maxlength="{{ config('recruitment.tags.max_length') }}" aria-required="true"
+                        @error('tagName') aria-invalid="true" aria-describedby="applicant-tag-name-error" @enderror
                         class="{{ $field }}">
                 </div>
                 <div>
@@ -51,7 +51,7 @@
                 </div>
                 <x-button type="submit" wire:loading.attr="disabled" wire:target="create">{{ __('recruitment-applicant.tags.create') }}</x-button>
             </form>
-            <x-forms.input-error field="tagName" input-id="tagName" />
+            <x-forms.input-error field="tagName" input-id="applicant-tag-name" />
             <x-forms.input-error field="tagKind" input-id="tagKind" />
             <x-forms.input-error field="tagColor" input-id="tagColor" />
 

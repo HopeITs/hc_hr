@@ -25,7 +25,7 @@
                 @php $timezone = \App\Services\RecruitmentInterviewSchedulingService::TIMEZONE; @endphp
                 <li class="flex flex-wrap items-center justify-between gap-2 py-2" wire:key="application-interview-{{ $interview->id }}">
                     <a href="{{ route('recruitment.interviews.show', ['interviewId' => $interview->id]) }}" wire:navigate class="hover:underline">
-                        <span class="font-medium">{{ __('recruitment-applicant.interviews.types.'.$interview->interview_type) }}</span>
+                        <span class="font-medium">{{ $interview->title() }}</span>
                         <span class="text-secondary-medium">
                             &middot; {{ $interview->scheduled_at->copy()->setTimezone($timezone)->format('Y-m-d H:i') }}
                             &middot; {{ __('recruitment-applicant.interviews.location_types.'.$interview->location_type) }}

@@ -4,7 +4,6 @@ namespace App\Livewire\Recruitment\Interviews;
 
 use App\Enums\RecruitmentApplicationStatus;
 use App\Enums\RecruitmentInterviewLocationType;
-use App\Enums\RecruitmentInterviewType;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentInterviewParticipant;
@@ -31,6 +30,8 @@ use Livewire\Component;
  */
 class Form extends Component
 {
+    public const OBJECTIVE_OTHER = 'other';
+
     #[Locked]
     public ?int $applicationId = null;
 
@@ -43,7 +44,14 @@ class Form extends Component
     #[Locked]
     public ?string $expectedStartsAt = null;
 
-    public string $type = RecruitmentInterviewType::Hr;
+    /**
+     * A preset key from config recruitment.interviews.objectives, OBJECTIVE_OTHER,
+     * or none ('' or null: the select sends null for its empty option).
+     */
+    public ?string $objective = null;
+
+    /** HR's own words, when $objective is OBJECTIVE_OTHER. */
+    public string $objectiveOther = '';
 
     /** Local wall-clock time, Y-m-d\TH:i, in the application timezone. */
     public string $startsAt = '';
@@ -92,7 +100,7 @@ class Form extends Component
             $this->applicationId = $interview->application_id;
             $this->expectedStatus = $interview->status;
             $this->expectedStartsAt = $interview->scheduled_at->toIso8601String();
-            $this->type = $interview->interview_type;
+            $this->fillObjective($interview->objective);
             $this->startsAt = $interview->scheduled_at->copy()->setTimezone($timezone)->format('Y-m-d\TH:i');
             $this->duration = $interview->ends_at ? (int) $interview->scheduled_at->diffInMinutes($interview->ends_at) : 60;
             $this->locationType = $interview->location_type;
@@ -124,7 +132,7 @@ class Form extends Component
         $this->requiredParticipants = collect($assignments)->mapWithKeys(fn (array $assignment, string $seat): array => [$seat => $assignment['attendee_id']])->all();
 
         if ($application->status === RecruitmentApplicationStatus::Finalist) {
-            $this->type = RecruitmentInterviewType::Final;
+            $this->fillObjective('final_interview');
         }
     }
 
@@ -156,8 +164,14 @@ class Form extends Component
         // Errors from a previous attempt must not outlive the fix.
         $this->resetErrorBag();
 
+        if ($this->objective === self::OBJECTIVE_OTHER && trim($this->objectiveOther) === '') {
+            $this->addError('objective', __('recruitment-applicant.interviews.errors.objective_other_required'));
+
+            return;
+        }
+
         $input = [
-            'type' => $this->type,
+            'objective' => $this->objectiveValue(),
             'startsAt' => $this->startsAt,
             'duration' => $this->duration,
             'locationType' => $this->locationType,
@@ -222,6 +236,9 @@ class Form extends Component
         return view('livewire.recruitment.interviews.form', [
             'application' => $application->loadMissing('applicant', 'campaign.vacancy.position'),
             'interview' => $interview,
+            // Shown before saving; the service assigns the real one under the lock.
+            'interviewNumber' => $interview?->interview_number ?? RecruitmentInterview::nextNumberFor($application->getKey()),
+            'objectivePresets' => RecruitmentInterview::objectivePresets(),
             'chosen' => $chosen,
             'requiredOwners' => User::query()->whereKey(array_values($this->requiredParticipantOwners))->with('profile')->get()->keyBy('id'),
             'requiredAttendees' => User::query()->whereKey(array_values($this->requiredParticipants))->with('profile')->get()->keyBy('id'),
@@ -240,6 +257,29 @@ class Form extends Component
                 && $newTime->lt(now()->addHours($shortNoticeHours)),
             'isReopenable' => $application->status === RecruitmentApplicationStatus::Rejected,
         ]);
+    }
+
+    /** What is stored: a preset key, HR's own words, or null. */
+    private function objectiveValue(): ?string
+    {
+        $value = $this->objective === self::OBJECTIVE_OTHER ? $this->objectiveOther : (string) $this->objective;
+
+        return trim($value) ?: null;
+    }
+
+    private function fillObjective(?string $stored): void
+    {
+        $stored = trim((string) $stored);
+
+        if ($stored === '' || in_array($stored, RecruitmentInterview::objectivePresets(), true)) {
+            $this->objective = $stored;
+            $this->objectiveOther = '';
+
+            return;
+        }
+
+        $this->objective = self::OBJECTIVE_OTHER;
+        $this->objectiveOther = $stored;
     }
 
     private function resolveApplication(int $applicationId): RecruitmentApplication
