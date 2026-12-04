@@ -2,6 +2,7 @@
 
 namespace App\Support\Dashboard;
 
+use App\Models\SavedDashboardLayout;
 use App\Livewire\Archives\ArchivedFilesModule;
 use App\Livewire\Dashboard\AttentionCard;
 use App\Livewire\Dashboard\BadgesCard;
@@ -357,6 +358,12 @@ class DashboardLayout
     /** @var array<string, array<string, array<string, mixed>>> shortcuts per user and role, for this request */
     private array $apps = [];
 
+    /** The catalogue per person and role, worked out once per request (a profile page asks it a dozen times). */
+    private array $availableMemo = [];
+
+    /** The saved layout row per person and role, read once per request. */
+    private array $storedMemo = [];
+
     /** @var array<int, ?Employee> the employees record cards are about, for this request */
     private array $records = [];
 
@@ -414,11 +421,40 @@ class DashboardLayout
     }
 
     /** @return array<int, string> keys this person may use, in default order */
+    /** @return array<int, array<string, mixed>>|null the saved layout, or null when none is saved */
+    public function stored(User $user): ?array
+    {
+        $memo = $user->getKey().'|'.self::roleKey($user);
+
+        if (! array_key_exists($memo, $this->storedMemo)) {
+            $stored = SavedDashboardLayout::query()
+                ->where('user_id', $user->getKey())
+                ->where('role', self::roleKey($user))
+                ->value('layout');
+
+            $this->storedMemo[$memo] = is_string($stored) ? json_decode($stored, true) : $stored;
+        }
+
+        return $this->storedMemo[$memo];
+    }
+
+    /** After a write in this request, so the next read sees it. */
+    public function forgetStored(User $user): void
+    {
+        unset($this->storedMemo[$user->getKey().'|'.self::roleKey($user)]);
+    }
+
     public function available(User $user): array
     {
+        $memo = $user->getKey().'|'.self::roleKey($user);
+
+        if (isset($this->availableMemo[$memo])) {
+            return $this->availableMemo[$memo];
+        }
+
         $widgets = array_values(array_filter(array_keys(self::WIDGETS), fn (string $key): bool => $this->allowed($user, $key)));
 
-        return [...$widgets, ...array_keys($this->apps($user))];
+        return $this->availableMemo[$memo] = [...$widgets, ...array_keys($this->apps($user))];
     }
 
     /**

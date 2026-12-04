@@ -30,14 +30,25 @@
             <div
                 class="relative flex flex-col items-start gap-3 p-4 pt-4 sm:gap-6 sm:p-8 min-[900px]:flex-row min-[900px]:items-center">
                 <div class="shrink-0 self-start">
-                    @if ($canAdd)
-                        <div class="mb-2">@include('livewire.employee.partials.entry-slot', ['section' => 'photo'])</div>
-                    @endif
-                    <div class="relative inline-block">
+                    <div class="relative inline-block" @if ($canAdd) data-entry="photo" @endif>
                         <img src="{{ $employee->avatar_url }}" alt="{{ $employee->name }}"
-                            class="h-20 w-20 rounded-surface border-2 border-card object-fit shadow-e2 ring-1 ring-line-soft sm:h-40 sm:w-40 sm:rounded-surface sm:border-4 sm:shadow-e3">
+                            class="h-20 w-20 rounded-surface border-2 border-card object-cover shadow-e2 ring-1 ring-line-soft sm:h-40 sm:w-40 sm:rounded-surface sm:border-4 sm:shadow-e3">
                         <x-presence :status="$presence" on-avatar size="lg" class="-translate-x-1 -translate-y-1 rtl:translate-x-1" />
+                        {{-- The owner changes the photo from the photo itself: a camera on its corner. --}}
+                        @if ($canAdd)
+                            <button type="button" wire:click="openEntry('photo')" data-testid="add-photo"
+                                title="{{ __('employees.profile.change.photo-tip') }}"
+                                class="absolute -bottom-2 -end-2 grid size-9 place-items-center rounded-full border-2 border-card bg-ink text-on-ink shadow-e2 hover:bg-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 sm:size-10">
+                                <x-ic name="camera" class="size-5" />
+                                <span class="sr-only">{{ __('employees.profile.change.propose-photo') }}</span>
+                            </button>
+                        @endif
                     </div>
+                    @if ($canAdd && ($proposals['photo']['pending'] ?? false))
+                        <x-status class="mt-3" tone="wait" icon="clock" data-testid="proposal-pending-photo" :label="__('employees.profile.change.pending', ['what' => __('employees.profile.change.sections.photo')])" />
+                    @elseif ($canAdd && ($proposals['photo']['rejected'] ?? null))
+                        <p class="mt-3 max-w-40 text-caption text-ink-2" data-testid="proposal-rejected-photo">{{ __('employees.profile.change.last-rejected', ['reason' => $proposals['photo']['rejected']]) }}</p>
+                    @endif
                 </div>
 
                 <div class="min-w-0 w-full flex-1 min-[900px]:basis-[calc(100%-11.5rem)]">
@@ -100,33 +111,43 @@
                     </div>
                 </div>
             </div>
-        </section>
 
-        {{-- Length of service comes from the career history, so it is only
-             there for viewers who get that tier ($yearsOfService is null otherwise). --}}
-        @php
-            $summary = array_values(array_filter([
-                $yearsOfService !== null ? [__('general.years-of-service'), $yearsOfService, 'icons.clock'] : null,
-                [trans_choice('general.department', 1), $currentPosition?->department?->name ?? $notSpecified, 'icons.homepage'],
-                [trans_choice('general.center', 1), $currentPosition?->center?->name ?? $notSpecified, 'icons.map-pin'],
-                [__('general.contract-status'), $upcomingContract
-                    ? __('general.contract-starts-on', ['date' => $formatDate($upcomingContract->start_date)])
-                    : ($currentContract ? __('general.active') : __('general.inactive')), 'icons.contracts'],
-            ]));
-        @endphp
-        <section data-tour="profile.summary" @class(['grid grid-cols-2 gap-2 sm:gap-3', 'lg:grid-cols-4' => count($summary) === 4, 'lg:grid-cols-3' => count($summary) === 3])>
-            @foreach ($summary as [$label, $value, $icon])
-                <div class="rounded-surface border border-line-soft bg-card p-3 shadow-e1 sm:rounded-surface sm:p-4">
-                    <div
-                        class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-surface bg-surface text-ink sm:mb-3 sm:h-9 sm:w-9 sm:rounded-surface">
-                        <x-dynamic-component :component="$icon" class="block h-3.5 w-3.5 sm:h-5 sm:w-5" />
+            {{-- Length of service comes from the career history, so it is only
+                 there for viewers who get that tier ($yearsOfService is null otherwise). --}}
+            @php
+                $summary = array_values(array_filter([
+                    $yearsOfService !== null ? [__('general.years-of-service'), $yearsOfService, 'icons.clock'] : null,
+                    [trans_choice('general.center', 1), $currentPosition?->center?->name ?? $notSpecified, 'icons.map-pin'],
+                    [__('general.contract-status'), $upcomingContract
+                        ? __('general.contract-starts-on', ['date' => $formatDate($upcomingContract->start_date)])
+                        : ($currentContract ? __('general.active') : __('general.inactive')), 'icons.contracts'],
+                ]));
+            @endphp
+            <dl data-tour="profile.summary" class="relative grid grid-cols-1 divide-line-soft border-t border-line-soft bg-soft/60 sm:grid-cols-3 sm:divide-x rtl:sm:divide-x-reverse">
+                @foreach ($summary as [$label, $value, $icon])
+                    <div class="flex min-w-0 items-center gap-3 px-4 py-3 sm:px-8">
+                        <x-dynamic-component :component="$icon" class="size-5 shrink-0 text-ink-3" />
+                        <div class="min-w-0">
+                            <dt class="truncate text-caption font-semibold text-ink-2">{{ $label }}</dt>
+                            <dd class="truncate text-body font-bold text-ink">{{ $value }}</dd>
+                        </div>
                     </div>
-                    <p
-                        class="truncate text-caption font-semibold uppercase text-ink-2 sm:text-small">
-                        {{ $label }}</p>
-                    <p class="mt-1 truncate text-small font-bold text-ink sm:text-body">{{ $value }}</p>
+                @endforeach
+            </dl>
+
+            {{-- The owner's own file: how much is filled in, and what is left. --}}
+            @if ($completeness && $completeness['percent'] < 100)
+                <div class="relative border-t border-line-soft px-4 py-3 sm:px-8" data-testid="profile-completeness">
+                    <div class="flex items-center justify-between gap-3 text-small">
+                        <span class="font-semibold text-ink">@lang('employees.profile.completeness')</span>
+                        <span class="num font-bold text-ink">{{ $completeness['percent'] }}%</span>
+                    </div>
+                    <div class="mt-2 h-2 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $completeness['percent'] }}">
+                        <div class="h-full rounded-full bg-ink" style="width: {{ $completeness['percent'] }}%"></div>
+                    </div>
+                    <p class="mt-2 text-small text-ink-2">@lang('employees.profile.completeness-missing') {{ implode(app()->getLocale() === 'ar' ? '، ' : ', ', $completeness['missing']) }}</p>
                 </div>
-            @endforeach
+            @endif
         </section>
 
         {{-- grid-cols-1 (minmax(0, 1fr)): an implicit column grew to its widest content and pushed the page sideways on a phone. --}}
@@ -262,7 +283,9 @@
                     <div class="grid gap-4 lg:grid-cols-2">
                         <x-profile-section data-section="education" :title="__('general.education')" icon="icons.education">
                         <x-slot:action><livewire:dashboard.add-to-dashboard :tile="\App\Support\Dashboard\DashboardLayout::recordKey('education', $employee->id)" :compact="true" :key="'atd-education-'.$employee->id" /></x-slot:action>
-                        @include('livewire.employee.partials.entry-slot', ['section' => 'education'])
+                        @if ($employee->educations->isNotEmpty())
+                            @include('livewire.employee.partials.entry-slot', ['section' => 'education'])
+                        @endif
                             <div class="space-y-4">
                                 @forelse($employee->educations as $education)
                                     <div class="border-s-2 border-line ps-4">
@@ -278,14 +301,20 @@
                                         @endif
                                     </div>
                                 @empty
-                                    <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                    @if ($canAdd)
+                                        @include('livewire.employee.partials.entry-slot', ['section' => 'education', 'empty' => true])
+                                    @else
+                                        <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                    @endif
                                 @endforelse
                             </div>
                         </x-profile-section>
 
                         <x-profile-section data-section="experience" :title="__('general.experience')" icon="icons.experience">
                         <x-slot:action><livewire:dashboard.add-to-dashboard :tile="\App\Support\Dashboard\DashboardLayout::recordKey('experience', $employee->id)" :compact="true" :key="'atd-experience-'.$employee->id" /></x-slot:action>
-                        @include('livewire.employee.partials.entry-slot', ['section' => 'experience'])
+                        @if ($employee->experiences->isNotEmpty())
+                            @include('livewire.employee.partials.entry-slot', ['section' => 'experience'])
+                        @endif
                             <div class="space-y-4">
                                 @forelse($employee->experiences as $experience)
                                     <div class="border-s-2 border-line ps-4">
@@ -298,7 +327,11 @@
                                             <bdi>{{ $formatDate($experience->end_date) }}</bdi></p>
                                     </div>
                                 @empty
-                                    <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                    @if ($canAdd)
+                                        @include('livewire.employee.partials.entry-slot', ['section' => 'experience', 'empty' => true])
+                                    @else
+                                        <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                    @endif
                                 @endforelse
                             </div>
                         </x-profile-section>
@@ -438,7 +471,9 @@
                 @if ($canViewRecords)
                     <x-profile-section data-section="courses" :title="__('general.courses')" icon="icons.courses">
                         <x-slot:action><livewire:dashboard.add-to-dashboard :tile="\App\Support\Dashboard\DashboardLayout::recordKey('courses', $employee->id)" :compact="true" :key="'atd-courses-'.$employee->id" /></x-slot:action>
-                        @include('livewire.employee.partials.entry-slot', ['section' => 'course'])
+                        @if ($employee->courses->isNotEmpty())
+                            @include('livewire.employee.partials.entry-slot', ['section' => 'course'])
+                        @endif
                         <div class="space-y-4">
                             @forelse($employee->courses->take(5) as $course)
                                 <div class="border-s-2 border-line ps-3">
@@ -448,7 +483,11 @@
                                         {{ $course->organization ? ($courseOrganizations[$course->organization] ?? $course->organization) : ($course->granted_by ?? $notSpecified) }}</p>
                                 </div>
                             @empty
-                                <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                @if ($canAdd)
+                                    @include('livewire.employee.partials.entry-slot', ['section' => 'course', 'empty' => true])
+                                @else
+                                    <p class="text-body text-ink-2">@lang('general.no-available-data')</p>
+                                @endif
                             @endforelse
                         </div>
                     </x-profile-section>

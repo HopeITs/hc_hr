@@ -70,6 +70,7 @@
         'send' => '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
         'chat' => '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.2A8 8 0 1 1 21 12z"/>',
         'external' => '<path d="M14 4h6v6M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
+        'camera' => '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
     ];
     $fill = in_array($name, ['play', 'bolt', 'dot'], true) ? 'currentColor' : 'none';
 @endphp
