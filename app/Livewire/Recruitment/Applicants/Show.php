@@ -104,7 +104,7 @@ class Show extends Component
             if ($this->statusTarget === RecruitmentApplicationStatus::Withdrawn && $this->statusFrom === RecruitmentApplicationStatus::Selected) {
                 $outcome = $selection->withdrawAndReplace($application, auth()->user(), $this->statusReason);
             } else {
-                $statuses->change(
+                $decision = $statuses->change(
                     auth()->user(),
                     $application,
                     $this->statusFrom,
@@ -113,6 +113,9 @@ class Show extends Component
                     $this->statusReasonCode,
                     $this->statusNotify,
                 );
+
+                // Closing a refused offer frees its seat for a replacement.
+                $outcome = $selection->replaceAfterRefusal($decision, auth()->user());
             }
         } catch (ValidationException $exception) {
             $this->addErrors($exception);
@@ -123,7 +126,7 @@ class Show extends Component
         $this->closeStatusPanel();
         $this->toast($outcome === null
             ? __('recruitment-applicant.status_change.changed')
-            : __('recruitment-automatic-selection.'.($outcome === 'replacement_tie' ? 'replacement_pending_tie' : $outcome)));
+            : __('recruitment-automatic-selection.'.(str_ends_with($outcome, 'replacement_tie') ? $outcome.'_pending' : $outcome)));
 
         // The button that confirmed is gone, and the one that opened the panel
         // may be too once the status has moved: the application itself is next.
