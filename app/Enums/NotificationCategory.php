@@ -17,7 +17,10 @@ use App\Notifications\CriticalPositionNeedsReplacement;
 use App\Notifications\DigitalIdReportedLost;
 use App\Notifications\FolderShared;
 use App\Notifications\HRSawLeaveRequest;
+use App\Notifications\InterestMatched;
+use App\Notifications\LeaveAlternativeAssigned;
 use App\Notifications\LeaveAlternativeChanged;
+use App\Notifications\LeaveAlternativeReleased;
 use App\Notifications\LeaveDecisionReminder;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
@@ -69,6 +72,8 @@ enum NotificationCategory: string
         LeaveRequestObjected::class => self::LeaveUpdates,
         LeaveRequestCancelled::class => self::LeaveUpdates,
         LeaveAlternativeChanged::class => self::LeaveUpdates,
+        LeaveAlternativeAssigned::class => self::LeaveUpdates,
+        LeaveAlternativeReleased::class => self::LeaveUpdates,
         ActionLeaveBalance::class => self::LeaveUpdates,
         BirthdayChoiceDecided::class => self::LeaveUpdates,
         ContractsAutoRenewedSummary::class => self::Contracts,
@@ -83,6 +88,7 @@ enum NotificationCategory: string
         AttendanceMonthReminder::class => self::Employees,
         ProfileChangeDecided::class => self::Employees,
         ProfileUpdatedByEmployee::class => self::Employees,
+        InterestMatched::class => self::Employees,
         ChecklistAssigned::class => self::Checklists,
         FolderShared::class => self::Files,
         NewCenterCreated::class => self::Organization,

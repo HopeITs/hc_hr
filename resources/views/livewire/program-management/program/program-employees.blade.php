@@ -107,6 +107,7 @@
                         <article wire:key="program-employee-{{ $employee->id }}" class="group flex h-full min-w-0 flex-col items-center rounded-surface border border-line bg-card px-4 pb-5 pt-3 text-center shadow-e1 transition hover:-translate-y-0.5 hover:shadow-e3">
                             {{-- Actions in their own row, so an opened "Add to dashboard" never covers the person. --}}
                             <div class="flex min-h-11 w-full items-center justify-end gap-1">
+                                <x-chat.message-button :employee="$employee" variant="icon" />
                                 @if ($profileUrl)
                                     <a href="{{ $profileUrl }}" wire:navigate
                                        aria-label="{{ __('general.view-profile') }}: {{ $employee->name }}" title="{{ __('general.view-profile') }}"

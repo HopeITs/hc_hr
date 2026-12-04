@@ -14,6 +14,20 @@ const live = () => window.Echo?.connector?.pusher?.connection?.state === 'connec
 
 window.hcChatLive = live;
 
+// "Message" beside a person anywhere in the app (<x-chat.message-button>): the
+// dock opens their private chat as a tab, on top of the page. In the capture
+// phase, like a person's name (person-link.js), so the click never also opens
+// the card, row or search result around the button. Drawers and the search box
+// close themselves on the same window event ('chat-start').
+document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element && event.target.closest('[data-chat-with]');
+    if (!button) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    window.Livewire?.dispatch('chat-start', { employeeId: Number(button.dataset.chatWith) });
+}, true);
+
 let subscribed = false;
 
 function subscribe() {

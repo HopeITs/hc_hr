@@ -5,6 +5,9 @@ return [
     'ui' => [
         'chats' => 'Chats',
         'unread_chats' => '{1} 1 chat with unread messages|[2,*] :count chats with unread messages',
+        'message_in_chat' => 'Message in chat',
+        'message_person' => 'Message',
+        'message_person_named' => 'Message :name in chat',
         'new_chat' => 'New chat',
         'search_chats' => 'Search chats',
         'search_people' => 'Search colleagues by name',

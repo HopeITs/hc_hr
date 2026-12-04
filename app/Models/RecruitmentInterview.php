@@ -15,7 +15,10 @@ use Spatie\MediaLibrary\InteractsWithMedia;
 
 /**
  * One interview of one application (Phase 2 Task 7). An application can have
- * any number of them — an HR screening, a technical one, a final one.
+ * any number of them, numbered 1, 2, 3 … in the order they were scheduled
+ * (interview_number, fixed at creation), each with an optional objective.
+ * interview_type is the old manual type: kept on interviews scheduled before
+ * the numbering, null on the rest.
  *
  * Written only by RecruitmentInterviewSchedulingService, which validates each
  * status move, keeps the reschedule history and queues the candidate emails.
@@ -270,8 +273,58 @@ class RecruitmentInterview extends Model implements HasMedia
         };
     }
 
+    /**
+     * The number the next interview of this application gets: one past the
+     * highest ever given, cancelled interviews included, so a number is never
+     * reused. Read under the application's row lock (the scheduling service
+     * holds it); the unique key (application_id, interview_number) refuses a
+     * duplicate from any path that does not.
+     */
+    public static function nextNumberFor(int $applicationId): int
+    {
+        return (int) static::query()->where('application_id', $applicationId)->max('interview_number') + 1;
+    }
+
+    /** The objective in the reader's language: a preset's label, or HR's own words. */
+    public function objectiveLabel(?string $locale = null): ?string
+    {
+        if ($this->objective === null || $this->objective === '') {
+            return null;
+        }
+
+        return in_array($this->objective, self::objectivePresets(), true)
+            ? __('recruitment-applicant.interviews.objectives.'.$this->objective, [], $locale)
+            : $this->objective;
+    }
+
+    /** "Interview 2 · Technical assessment", or just "Interview 2" with no objective. */
+    public function title(?string $locale = null): string
+    {
+        $number = __('recruitment-applicant.interviews.number_label', ['number' => $this->interview_number], $locale);
+        $objective = $this->objectiveLabel($locale);
+
+        return $objective === null ? $number : $number.' · '.$objective;
+    }
+
+    /** @return array<int, string> */
+    public static function objectivePresets(): array
+    {
+        return (array) config('recruitment.interviews.objectives', []);
+    }
+
     protected static function booted(): void
     {
+        // The number is fixed at creation and never changes afterwards.
+        static::creating(function (self $interview): void {
+            $interview->interview_number ??= static::nextNumberFor((int) $interview->application_id);
+        });
+
+        static::updating(function (self $interview): void {
+            if ($interview->isDirty('interview_number')) {
+                throw new LogicException('An interview keeps the number it was created with.');
+            }
+        });
+
         // "Do not delete an interview instead of cancelling it" — enforced
         // here so no future screen or script can do it by accident.
         static::deleting(function (): void {
@@ -289,6 +342,7 @@ class RecruitmentInterview extends Model implements HasMedia
             'outcome_recorded_at' => 'datetime',
             'evaluations_closed_at' => 'datetime',
             'reschedule_count' => 'integer',
+            'interview_number' => 'integer',
         ];
     }
 }

@@ -1,9 +1,7 @@
 @php
-    use App\Enums\RecruitmentInterviewType;
-
     $focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
-    // How many cards each candidate has on the board, so a thread can say how many other rounds it links.
+    // How many cards each candidate has on the board, so a thread can say how many other interviews it links.
     $threadCounts = collect($lanes)->flatMap(fn (array $lane) => $lane['items'])->countBy('application_id');
 
     $allEmpty = collect($lanes)->every(fn (array $lane) => $lane['count'] === 0);
@@ -15,27 +13,13 @@
 <div x-data="{ lane: $wire.entangle('lane'), thread: null, more: @js($advanced) }" class="space-y-5">
     {{-- Filters. Each one narrows every lane at once; none of them widens what the user may see. --}}
     <div class="space-y-3">
-      <div class="grid items-stretch gap-3 xl:grid-cols-[minmax(18rem,1fr)_auto_auto_auto]">
+      <div class="grid items-stretch gap-3 xl:grid-cols-[minmax(18rem,1fr)_auto_auto]">
         <div class="relative min-w-48 flex-1">
             <label for="board-search" class="sr-only">{{ __('recruitment-applicant.interviews.board.search') }}</label>
             <flux:icon.magnifying-glass variant="micro" class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary-medium" />
             <input id="board-search" type="search" wire:model.live.debounce.400ms="search"
                    placeholder="{{ __('recruitment-applicant.interviews.board.search') }}"
                    class="min-h-11 w-full rounded-control border border-neutral-300 bg-card ps-9 pe-3 text-body text-neutral-900 placeholder:text-secondary-medium {{ $focusRing }}">
-        </div>
-
-        <div role="group" aria-label="{{ __('recruitment-applicant.interviews.board.round') }}" class="inline-flex items-center gap-1 rounded-control border border-neutral-200 bg-card p-1">
-            @foreach (array_merge([''], RecruitmentInterviewType::values()) as $round)
-                <button type="button" wire:click="$set('type', '{{ $round }}')" aria-pressed="{{ $type === $round ? 'true' : 'false' }}"
-                        @class([
-                            'inline-flex py-2 cursor-pointer items-center rounded-control px-3 text-body transition duration-150 motion-reduce:transition-none',
-                            $focusRing,
-                            'bg-secondary-dark font-semibold text-white' => $type === $round,
-                            'text-secondary-medium hover:text-secondary-dark' => $type !== $round,
-                        ])>
-                    {{ $round === '' ? __('recruitment-applicant.interviews.board.all_rounds') : __('recruitment-applicant.interviews.board.rounds_short.'.$round) }}
-                </button>
-            @endforeach
         </div>
 
         @if ($canFilterMine)

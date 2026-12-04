@@ -17,6 +17,8 @@
         </a>
     @endif
 
+    <x-chat.message-button :employee-id="$employee->getKey()" :name="$name" variant="icon" />
+
     @if($hasMore)
         <div class="relative"
             x-data="{

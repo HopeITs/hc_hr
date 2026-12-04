@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ContractType as ContractTypeEnum;
 use App\Enums\LeaveRequestStatus;
+use App\Services\AboutMe\InterestSync;
 use App\Services\DigitalIdManager;
 use App\Services\LeaveEligibility;
 use App\Services\LeaveRequestPricing;
@@ -79,6 +80,11 @@ class Employee extends Model implements HasMedia
         'address_ar',
         'skills',
         'interests',
+        'about_me',
+        'ask_me_about',
+        'fun_fact',
+        'about_shared',
+        'about_notify_matches',
         'is_active',
         'is_board_member',
         'board_member_started_at',
@@ -120,6 +126,8 @@ class Employee extends Model implements HasMedia
         'welcomed_at' => 'datetime',
         'is_active' => 'boolean',
         'is_board_member' => 'boolean',
+        'about_shared' => 'boolean',
+        'about_notify_matches' => 'boolean',
         'children' => 'integer',
         'digital_id_enabled' => 'boolean',
         'digital_id_rotated_at' => 'datetime',
@@ -687,6 +695,20 @@ class Employee extends Model implements HasMedia
                 $employee->digital_id_token ??= Str::random(64);
             }
         });
+
+        // The older interests list was edited (HR's form, the skills card): the
+        // shared tags on "About me" follow it. About me itself writes both.
+        static::saved(function (Employee $employee): void {
+            if ($employee->wasChanged('interests')) {
+                app(InterestSync::class)->fromColumn($employee);
+            }
+        });
+    }
+
+    /** @return BelongsToMany<Interest, $this> the interests and hobbies shared on "About me" */
+    public function interestTags(): BelongsToMany
+    {
+        return $this->belongsToMany(Interest::class, 'employee_interest')->withTimestamps();
     }
 
     protected function long_fullname(): Attribute

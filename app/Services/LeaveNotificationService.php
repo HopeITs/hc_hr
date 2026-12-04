@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\LeaveRequestStatus;
 use App\Models\City;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
@@ -9,7 +10,9 @@ use App\Models\User;
 use App\Notifications\ActionLeaveRequest;
 use App\Notifications\ExceptionalLeaveAwaitsHr;
 use App\Notifications\HRSawLeaveRequest;
+use App\Notifications\LeaveAlternativeAssigned;
 use App\Notifications\LeaveAlternativeChanged;
+use App\Notifications\LeaveAlternativeReleased;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
 use App\Notifications\NewLeaveRequest;
@@ -88,6 +91,15 @@ class LeaveNotificationService
             $hrRecipients,
             new ActionLeaveRequest($leaveRequest, 'hr'),
         );
+
+        // The colleague named to cover is told once the leave is accepted,
+        // whether the requester named them or the decider did.
+        if ((int) $leaveRequest->status === LeaveRequestStatus::Accepted) {
+            Notification::send(
+                $this->alternativeRecipients($leaveRequest, $excludedIds),
+                new LeaveAlternativeAssigned($leaveRequest),
+            );
+        }
     }
 
     public function sendHrReview(LeaveRequest $leaveRequest, ?User $actor = null): void
@@ -159,6 +171,9 @@ class LeaveNotificationService
         );
         Notification::send($managerRecipients, new LeaveRequestCancelled($leaveRequest, 'manager'));
 
+        // Only an accepted leave is cancelled, so its alternative was told.
+        $this->sendAlternativeReleased($leaveRequest, LeaveAlternativeReleased::CANCELLED, $actor);
+
         $hr = $this->hrRecipients($leaveRequest);
 
         if ($actor !== null && $hr->contains('id', $actor->id)) {
@@ -195,6 +210,76 @@ class LeaveNotificationService
             $fromId !== null ? $names->get($fromId) : null,
             $toId !== null ? $names->get($toId) : null,
         ));
+    }
+
+    /**
+     * The alternative of a leave that WAS accepted no longer covers it:
+     * cancelled, or sent back to the manager by HR. Callers send it only for a
+     * request that had been accepted, so only someone told
+     * LeaveAlternativeAssigned hears that it no longer holds.
+     */
+    public function sendAlternativeReleased(LeaveRequest $leaveRequest, string $reason, ?User $actor = null): void
+    {
+        $leaveRequest = $this->loadContext($leaveRequest);
+
+        Notification::send(
+            $this->alternativeRecipients($leaveRequest, [$actor?->id]),
+            new LeaveAlternativeReleased($leaveRequest, $reason),
+        );
+    }
+
+    /**
+     * An accepted leave was edited (HR, or a deciding manager). Its alternative
+     * was told on acceptance, so: a replaced one hears they no longer cover
+     * it, a newly named one is told as on acceptance, and one who stays is
+     * told the new period when it moved. Nothing for a content-only edit.
+     */
+    public function sendAcceptedLeaveEdited(LeaveRequest $leaveRequest, ?int $fromId, bool $periodChanged, ?User $actor = null): void
+    {
+        $leaveRequest = $this->loadContext($leaveRequest);
+        $toId = $leaveRequest->alternative_employee_id !== null ? (int) $leaveRequest->alternative_employee_id : null;
+
+        if ($fromId !== $toId) {
+            if ($fromId !== null) {
+                $previous = Employee::query()->with('account')->find($fromId);
+
+                Notification::send(
+                    $this->eligibleUniqueUsers(collect([$previous?->account]), [$actor?->id]),
+                    new LeaveAlternativeReleased($leaveRequest, LeaveAlternativeReleased::REPLACED),
+                );
+            }
+
+            Notification::send(
+                $this->alternativeRecipients($leaveRequest, [$actor?->id]),
+                new LeaveAlternativeAssigned($leaveRequest),
+            );
+
+            return;
+        }
+
+        if ($periodChanged) {
+            Notification::send(
+                $this->alternativeRecipients($leaveRequest, [$actor?->id]),
+                new LeaveAlternativeAssigned($leaveRequest, periodChanged: true),
+            );
+        }
+    }
+
+    /**
+     * The alternative's account, when the request names one who has an account.
+     *
+     * @param  array<int, int|null>  $excludedIds
+     * @return Collection<int, User>
+     */
+    private function alternativeRecipients(LeaveRequest $leaveRequest, array $excludedIds = []): Collection
+    {
+        // Read by id, not through a loaded relation: the decision may just
+        // have named someone else than the relation loaded before it.
+        $alternative = $leaveRequest->alternative_employee_id === null
+            ? null
+            : Employee::query()->with('account')->find($leaveRequest->alternative_employee_id);
+
+        return $this->eligibleUniqueUsers(collect([$alternative?->account]), $excludedIds);
     }
 
     private function loadContext(LeaveRequest $leaveRequest): LeaveRequest

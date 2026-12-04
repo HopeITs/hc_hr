@@ -163,9 +163,22 @@
                         <x-forms.input-label for="p_file" :required="$adding === 'photo'">
                             {{ $adding === 'photo' ? __('employees.profile.change.photo-file') : __('employees.profile.change.file') }}
                         </x-forms.input-label>
+                        @if ($adding === 'photo')
+                            {{-- A round preview of the chosen photo, and the whole box is the file button. --}}
+                            <label for="p_file" class="flex cursor-pointer flex-col items-center gap-3 rounded-surface border border-dashed border-line bg-soft p-6 text-center hover:bg-surface">
+                                @if ($entryFile && method_exists($entryFile, 'isPreviewable') && $entryFile->isPreviewable())
+                                    <img src="{{ $entryFile->temporaryUrl() }}" alt="{{ __('employees.profile.change.photo-chosen') }}" class="size-32 rounded-full border-2 border-card object-cover shadow-e2">
+                                @else
+                                    <span class="grid size-16 place-items-center rounded-full bg-card text-ink-2"><x-ic name="camera" class="size-7" /></span>
+                                @endif
+                                <span class="text-small font-semibold text-ink">{{ __('employees.profile.change.photo-drop') }}</span>
+                            </label>
+                            <input id="p_file" type="file" wire:model="entryFile" accept="image/jpeg,image/png,image/webp" class="sr-only">
+                        @else
                         <input id="p_file" type="file" wire:model="entryFile"
-                               accept="{{ $adding === 'photo' ? 'image/jpeg,image/png,image/webp' : 'image/jpeg,image/png,application/pdf' }}"
+                               accept="image/jpeg,image/png,application/pdf"
                                class="block w-full text-small file:me-3 file:min-h-11 file:rounded-control file:border-0 file:bg-surface file:px-4 file:font-semibold">
+                        @endif
                         <x-forms.input-error field="entryFile" input-id="p_file" />
                     </div>
                 @endif

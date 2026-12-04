@@ -23,6 +23,8 @@ Route::prefix('employees')
 
     });
 Route::get('employees/{employee:username}/show', EmployeeProfile::class)->name('employees.show');
+// "About me": who shares an interest. Any signed-in user; only people who share their space are listed.
+Route::get('employees/interests/{interest?}', App\Livewire\Employee\InterestPeople::class)->name('employees.interests');
 // Last-third review of a trial: the policy (direct manager, city HR) is the gate, not a permission.
 Route::get('probation/{review}', ProbationReviewPage::class)->name('probation.show');
 // Onboarding (track 7): the manager's session (gated by OnboardingJourneys::canRunManagerOrientation), the volunteer's own policies, and HR's list of required ones.

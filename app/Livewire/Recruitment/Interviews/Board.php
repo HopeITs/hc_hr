@@ -3,7 +3,6 @@
 namespace App\Livewire\Recruitment\Interviews;
 
 use App\Enums\RecruitmentInterviewStatus;
-use App\Enums\RecruitmentInterviewType;
 use App\Models\HiringCampaign;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentInterview;
@@ -25,8 +24,8 @@ use Livewire\Component;
  * and cancelled or no-show.
  *
  * Every lane comes through RecruitmentInterview::visibleTo(), and filters
- * only narrow it. A card's round track shows the candidate's other rounds
- * only when those interviews are visible to the user too. Nobody's
+ * only narrow it. A card's track shows the candidate's other interviews,
+ * by number, only when those interviews are visible to the user too. Nobody's
  * evaluation is shown here except the user's own pending/submitted state,
  * and no meeting link or internal note ever reaches a card.
  */
@@ -38,9 +37,6 @@ class Board extends Component
 
     #[Url(except: '')]
     public string $search = '';
-
-    #[Url(except: '')]
-    public string $type = '';
 
     #[Url(except: '')]
     public string $vacancy = '';
@@ -94,13 +90,13 @@ class Board extends Component
 
     public function clearFilters(): void
     {
-        $this->reset('search', 'type', 'vacancy', 'campaign', 'applicant', 'participant', 'dateFrom', 'dateTo', 'mine');
+        $this->reset('search', 'vacancy', 'campaign', 'applicant', 'participant', 'dateFrom', 'dateTo', 'mine');
         $this->resetLimits();
     }
 
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'type', 'vacancy', 'campaign', 'applicant', 'participant', 'dateFrom', 'dateTo', 'mine'], true)) {
+        if (in_array($property, ['search', 'vacancy', 'campaign', 'applicant', 'participant', 'dateFrom', 'dateTo', 'mine'], true)) {
             $this->resetLimits();
         }
     }
@@ -144,7 +140,6 @@ class Board extends Component
             'canFilterMine' => $user->hasActivePermission('recruitment-applicants.view'),
             'filtering' => collect([
                 $this->search,
-                $this->type,
                 $this->vacancy,
                 $this->campaign,
                 $this->applicant,
@@ -180,7 +175,6 @@ class Board extends Component
 
         return RecruitmentInterview::query()
             ->visibleTo($user)
-            ->when(in_array($this->type, RecruitmentInterviewType::values(), true), fn (Builder $q) => $q->where('interview_type', $this->type))
             ->when(ctype_digit($this->vacancy), fn (Builder $q) => $q->whereHas('application', fn (Builder $a) => $a->where('vacancy_id', (int) $this->vacancy)))
             ->when(ctype_digit($this->campaign), fn (Builder $q) => $q->whereHas('application', fn (Builder $a) => $a->where('campaign_id', (int) $this->campaign)))
             ->when(ctype_digit($this->applicant), fn (Builder $q) => $q->whereHas('application', fn (Builder $a) => $a->where('applicant_id', (int) $this->applicant)))
@@ -207,10 +201,10 @@ class Board extends Component
             'application.applicant',
             'application.vacancy.position',
             'currentParticipants.user.profile',
-            // The candidate's other rounds — only the ones this user may see.
+            // The candidate's other interviews — only the ones this user may see.
             'application.interviews' => fn ($q) => $q->visibleTo($user)
-                ->select('id', 'application_id', 'interview_type', 'status', 'scheduled_at')
-                ->orderBy('scheduled_at'),
+                ->select('id', 'application_id', 'interview_number', 'status', 'scheduled_at')
+                ->orderBy('interview_number'),
         ];
     }
 

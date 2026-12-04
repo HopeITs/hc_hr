@@ -1,6 +1,8 @@
 <div
     x-data="{ open: false, ring: false }"
     x-on:hc-workspace-opened.window="open = false"
+    {{-- A click inside an open tab happens in its frame and never reaches @click.outside (workspace.js). --}}
+    x-on:hc-workspace-frame-click.window="open = false"
     @keydown.escape.window="open = false"
     @notif-arrived.window="ring = false; $nextTick(() => { ring = true; setTimeout(() => ring = false, 850) })"
     class="relative">
@@ -53,11 +55,21 @@
             <livewire:notifications.dropdown />
         </div>
 
-        <!-- Footer -->
-        <a href="{{ route('notifications.index') }}" wire:navigate
-           class="flex items-center justify-center gap-2 border-t border-line-soft bg-soft py-[6.2px] text-small leading-5 font-semibold
-                  text-ink transition hover:bg-hover">
-            @lang('general.view-all')
-        </a>
+        <!-- Footer: every notification, and (gear) the settings of what reaches you and where. -->
+        <div class="flex items-stretch border-t border-line-soft bg-soft">
+            <a href="{{ route('notifications.index') }}" wire:navigate
+               class="flex flex-1 items-center justify-center gap-2 py-[6.2px] text-small leading-5 font-semibold
+                      text-ink transition hover:bg-hover">
+                @lang('general.view-all')
+            </a>
+            <a href="{{ route('settings.notifications') }}" wire:navigate data-notification-settings-link
+               title="{{ __('notification-settings.menu') }}" aria-label="{{ __('notification-settings.menu') }}"
+               class="inline-grid w-11 place-items-center border-s border-line-soft text-ink-2 transition hover:bg-hover hover:text-ink">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                </svg>
+            </a>
+        </div>
     </div>
 </div>
