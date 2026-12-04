@@ -1,6 +1,6 @@
 @php
     use App\Enums\RecruitmentInterviewLocationType;
-    use App\Enums\RecruitmentInterviewType;
+    use App\Livewire\Recruitment\Interviews\Form;
     use App\Models\RecruitmentInterviewParticipant;
     use App\Models\RecruitmentInterviewRequiredParticipant;
     use App\Services\RecruitmentInterviewSchedulingService;
@@ -18,11 +18,7 @@
     <div>
         <a href="{{ $backUrl }}"
            wire:navigate class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-secondary-dark transition hover:text-secondary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-0"><svg class="size-4 rtl:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15 7.5 10l5-5"/></svg> {{ __('recruitment-applicant.interviews.back') }}</a>
-        <p class="mt-1 text-sm text-secondary-medium">
-            {{ $application->applicant?->full_name }}
-            &middot; {{ $application->campaign?->vacancy?->position?->title ?? __('recruitment-applicant.no_vacancy') }}
-            &middot; {{ __('recruitment-applicant.statuses.'.$application->status) }}
-        </p>
+        <p class="mt-1 text-sm text-secondary-medium">{{ $interview ? __('recruitment-applicant.interviews.edit_intro') : __('recruitment-applicant.interviews.schedule_intro') }}</p>
     </div>
 
     @error('interview')
@@ -30,21 +26,50 @@
     @enderror
 
     <form wire:submit="save" class="space-y-6">
-        <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-6 shadow-e1">
-            <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.interviews.details') }}</h2>
+        <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-4 shadow-e1 sm:p-6" aria-labelledby="interview-info-heading">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 id="interview-info-heading" class="text-h4 font-semibold">{{ __('recruitment-applicant.interviews.information') }}</h2>
+                    <p class="mt-1 text-sm text-secondary-medium">
+                        <span class="font-medium text-ink">{{ $application->applicant?->full_name }}</span>
+                        &middot; {{ $application->campaign?->vacancy?->position?->title ?? __('recruitment-applicant.no_vacancy') }}
+                        &middot; {{ __('recruitment-applicant.statuses.'.$application->status) }}
+                    </p>
+                </div>
+                <x-tag variant="soft" class="num" data-testid="interview-number">{{ __('recruitment-applicant.interviews.number_label', ['number' => $interviewNumber]) }}</x-tag>
+            </div>
+            <p class="text-small text-secondary-medium">{{ $interview ? __('recruitment-applicant.interviews.number_kept_hint') : __('recruitment-applicant.interviews.number_auto_hint') }}</p>
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
-                    <x-forms.input-label for="type" required :value="__('recruitment-applicant.interviews.type')" />
-                    <x-forms.select2-input id="type" wire:model="type">
-                        @foreach (RecruitmentInterviewType::values() as $value)
-                            <option value="{{ $value }}">{{ __('recruitment-applicant.interviews.types.'.$value) }}</option>
+                    <x-forms.input-label for="objective" :value="__('recruitment-applicant.interviews.objective')" />
+                    <x-forms.select2-input id="objective" wire:model.live="objective">
+                        <option value="">{{ __('recruitment-applicant.interviews.objective_none') }}</option>
+                        @foreach ($objectivePresets as $preset)
+                            <option value="{{ $preset }}">{{ __('recruitment-applicant.interviews.objectives.'.$preset) }}</option>
                         @endforeach
+                        <option value="{{ Form::OBJECTIVE_OTHER }}">{{ __('recruitment-applicant.interviews.objective_other') }}</option>
                     </x-forms.select2-input>
-                    <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.type_hint') }}</p>
-                    <x-forms.input-error field="type" input-id="type" />
+                    <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.objective_hint') }}</p>
+                    @if ($objective !== Form::OBJECTIVE_OTHER)
+                        <x-forms.input-error field="objective" input-id="objective" />
+                    @endif
                 </div>
 
+                @if ($objective === Form::OBJECTIVE_OTHER)
+                    <div>
+                        <x-forms.input-label for="objectiveOther" :value="__('recruitment-applicant.interviews.objective_other_label')" />
+                        <x-forms.input id="objectiveOther" model="objectiveOther" maxlength="{{ (int) config('recruitment.interviews.objective_max_length', 120) }}" :placeholder="__('recruitment-applicant.interviews.objective_other_placeholder')" />
+                        <x-forms.input-error field="objective" input-id="objectiveOther" />
+                    </div>
+                @endif
+            </div>
+        </section>
+
+        <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-4 shadow-e1 sm:p-6">
+            <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.interviews.scheduling') }}</h2>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <x-forms.input-label for="startsAt" required :value="__('recruitment-applicant.interviews.starts_at')" />
                     <x-forms.input id="startsAt" type="datetime-local" model="startsAt" update="live.change" required />

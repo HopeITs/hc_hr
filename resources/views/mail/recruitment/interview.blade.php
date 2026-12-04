@@ -1,14 +1,15 @@
-{{-- Public facts only: name, position, interview type, time, place / link.
+{{-- Public facts only: name, position, the interview's number, time, place / link.
+     Not its objective: HR may write their own words there, meant for staff.
      Never pass a reason, a note, a participant or an evaluation into this view. --}}
 @php
-    $lines = function (string $locale) use ($kind, $name, $positionAr, $positionEn, $type) {
+    $lines = function (string $locale) use ($kind, $name, $positionAr, $positionEn, $number) {
         $position = $locale === 'ar' ? ($positionAr ?: $positionEn) : ($positionEn ?: $positionAr);
 
         return [
             'greeting' => __('recruitment-applicant.interviews.mail.greeting', ['name' => $name], $locale),
             'body' => __('recruitment-applicant.interviews.mail.body.'.$kind, [
                 'position' => $position,
-                'type' => __('recruitment-applicant.interviews.types.'.$type, [], $locale),
+                'interview' => __('recruitment-applicant.interviews.number_label', ['number' => $number], $locale),
             ], $locale),
         ];
     };

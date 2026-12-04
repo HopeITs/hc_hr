@@ -18,7 +18,7 @@
 @endphp
 
 <div class="space-y-6">
-    <livewire:layout.breadcrumbs :title="__('recruitment-applicant.interviews.types.'.$interview->interview_type)" :crumbs="[['label' => __('recruitment.navigation_section')], ['label' => __('recruitment-applicant.interviews.title'), 'route' => 'recruitment.interviews.index'], ['label' => __('recruitment-applicant.interviews.types.'.$interview->interview_type)]]" />
+    <livewire:layout.breadcrumbs :title="$interview->title()" :crumbs="[['label' => __('recruitment.navigation_section')], ['label' => __('recruitment-applicant.interviews.title'), 'route' => 'recruitment.interviews.index'], ['label' => $interview->title()]]" />
 
     {{-- With a panel open, its own error shows inside it, next to the action that caused it. --}}
     @if ($panel === null)
@@ -32,7 +32,7 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0">
                 <h1 id="interview-title" tabindex="-1" class="scroll-mt-24 text-h3 font-semibold wrap-break-word">
-                    {{ __('recruitment-applicant.interviews.types.'.$interview->interview_type) }}
+                    {{ $interview->title() }}
                     &middot; {{ $application?->applicant?->full_name }}
                 </h1>
                 <p class="mt-1 text-sm text-secondary-medium">
@@ -51,6 +51,16 @@
         </div>
 
         <dl class="mt-6 grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
+            <div>
+                <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.number') }}</dt>
+                <dd class="mt-1">
+                    <x-tag variant="soft" class="num" data-testid="interview-number">{{ __('recruitment-applicant.interviews.number_label', ['number' => $interview->interview_number]) }}</x-tag>
+                </dd>
+            </div>
+            <div>
+                <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.objective') }}</dt>
+                <dd class="mt-1 font-medium wrap-break-word" data-testid="interview-objective">{{ $interview->objectiveLabel() ?? '—' }}</dd>
+            </div>
             <div>
                 <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.when') }}</dt>
                 <dd class="mt-1 font-medium">

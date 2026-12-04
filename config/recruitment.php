@@ -270,6 +270,19 @@ return [
         'max_duration_minutes' => 480,
         'default_duration_minutes' => 60,
         'max_participants' => 15,
+        // Suggested interview objectives (labels in
+        // recruitment-applicant.interviews.objectives.{key}). Optional; HR
+        // may write their own instead. They never decide the interview's
+        // number, which is simply the next one of its application.
+        'objectives' => [
+            'initial_screening',
+            'technical_assessment',
+            'hr_evaluation',
+            'final_interview',
+            'salary_discussion',
+            'follow_up',
+        ],
+        'objective_max_length' => 120,
         'cancellation_reasons' => [
             'candidate_declined',
             'candidate_unavailable',

@@ -53,7 +53,7 @@ class RecruitmentInterviewMail extends Mailable
                 'name' => $application?->applicant?->full_name,
                 'positionAr' => $position?->title_ar,
                 'positionEn' => $position?->title_en,
-                'type' => $interview->interview_type,
+                'number' => $interview->interview_number,
                 'dateAr' => $starts->copy()->locale('ar')->translatedFormat('l j F Y'),
                 'dateEn' => $starts->copy()->locale('en')->translatedFormat('l, j F Y'),
                 'time' => $starts->format('H:i'),

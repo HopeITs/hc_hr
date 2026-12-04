@@ -663,7 +663,7 @@ class RecruitmentErasureAndRetentionTest extends TestCase
         ]);
 
         $interviewId = DB::table('recruitment_interviews')->insertGetId([
-            'application_id' => $application->id, 'interview_type' => 'hr', 'status' => 'completed',
+            'application_id' => $application->id, 'interview_number' => 1, 'interview_type' => 'hr', 'status' => 'completed',
             'scheduled_at' => now()->subDays(15), 'location_type' => 'online', 'created_by_user_id' => $hr->id,
             'outcome_note' => 'Rana was nervous but articulate', 'cancellation_note' => null,
             'created_at' => now(), 'updated_at' => now(),
