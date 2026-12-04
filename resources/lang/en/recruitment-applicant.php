@@ -394,9 +394,20 @@ return [
 
     'dashboard' => [
         'title' => 'Interview evaluation',
-        'hint' => 'Filter this campaign by reviewer recommendations. A candidate can appear under more than one recommendation when reviewers disagree.',
-        'evaluation_filter' => 'Interview recommendation',
+        'hint' => 'A candidate can match multiple indicator filters. General red indicators also count as red indicators.',
+        'evaluation_filter' => 'Evaluation indicators',
         'evaluation_column' => 'Evaluation',
+        'green' => 'Green indicators',
+        'red' => 'Red indicators',
+        'general_red' => 'General red indicators',
+        'no_marked_indicators' => 'No green or red indicators',
+        'no_visible_indicator_details' => 'No indicator details are available to you in this category.',
+        'short_labels' => [
+            'green' => 'Green',
+            'red' => 'Red',
+            'general_red' => 'General red',
+            'none' => 'No marks',
+        ],
         'not_evaluated' => 'Not evaluated',
         'clear' => 'Clear evaluation filter',
     ],

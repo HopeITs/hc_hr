@@ -8,8 +8,10 @@ use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplication;
 use App\Services\RecruitmentApplicationFilters;
 use App\Services\RecruitmentFinalistService;
+use App\Services\RecruitmentInterviewEvaluationService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -26,8 +28,27 @@ class Index extends Component
     /** 'preferred' | 'alternative' | 'unvoted' | null (null = no group filter) */
     public ?string $activeEndorsementGroup = null;
 
-    /** 'yes' | 'maybe' | 'no' | 'none' | null */
+    /** 'green' | 'red' | 'general_red' | 'none' | null */
     public ?string $activeEvaluationRecommendation = null;
+
+    public bool $showIndicatorDetails = false;
+
+    #[Locked]
+    public ?int $indicatorApplicationId = null;
+
+    #[Locked]
+    public ?string $indicatorCategory = null;
+
+    #[On('show-applicant-indicators')]
+    public function openIndicatorDetails(int $applicationId, string $category): void
+    {
+        abort_unless(in_array($category, ['green', 'red', 'general_red'], true), 404);
+        $application = $this->indicatorApplication($applicationId);
+
+        $this->indicatorApplicationId = $application->getKey();
+        $this->indicatorCategory = $category;
+        $this->showIndicatorDetails = true;
+    }
 
     public function filterByStatus(?string $status = null): void
     {
@@ -66,7 +87,7 @@ class Index extends Component
         $this->toast(__('recruitment-applicant.finalists.single_selected'));
     }
 
-    public function render(RecruitmentApplicationFilters $filters)
+    public function render(RecruitmentApplicationFilters $filters, RecruitmentInterviewEvaluationService $evaluations)
     {
         Gate::authorize('viewAny', RecruitmentApplicant::class);
 
@@ -132,7 +153,15 @@ class Index extends Component
             }
         }
 
+        $indicatorApplication = $this->showIndicatorDetails && $this->indicatorApplicationId !== null
+            ? $this->indicatorApplication($this->indicatorApplicationId)
+            : null;
+
         return view('livewire.recruitment.applicants.index', [
+            'indicatorApplication' => $indicatorApplication,
+            'indicatorDetails' => $indicatorApplication
+                ? $evaluations->indicatorSummary($indicatorApplication, $user, $this->indicatorCategory)
+                : [],
             'counts' => $counts,
             'allCount' => $allCount,
             'campaignOptions' => $filters->campaignOptions($user),
@@ -144,5 +173,16 @@ class Index extends Component
             'finalistCvScans' => $finalistCvScans,
             'addCandidateCampaignId' => $addCandidateCampaignId,
         ]);
+    }
+
+    private function indicatorApplication(int $id): RecruitmentApplication
+    {
+        $user = auth()->user();
+        abort_unless($user->hasActivePermission('recruitment-applicants.view-evaluations'), 403);
+
+        $application = RecruitmentApplication::query()->profileVisibleTo($user)->with('applicant')->findOrFail($id);
+        Gate::authorize('view', $application);
+
+        return $application;
     }
 }

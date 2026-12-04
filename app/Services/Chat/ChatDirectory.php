@@ -90,6 +90,35 @@ class ChatDirectory
             ->values();
     }
 
+    /**
+     * The employees a chat can be started with from anywhere a person is shown
+     * (<x-chat.message-button>): an active profile with an account, the same
+     * people the new-chat picker lists. Keyed by employee id; one query per
+     * request however many people a page shows.
+     *
+     * @return array<int, int> employee id => user id
+     */
+    public static function messageableEmployees(): array
+    {
+        return once(fn () => User::query()
+            ->whereNotNull('employee_id')
+            ->whereHas('profile', fn (Builder $employee) => $employee->where('is_active', true))
+            ->orderBy('id')
+            ->pluck('id', 'employee_id')
+            ->map(fn ($id) => (int) $id)
+            ->all());
+    }
+
+    /** Whether a "Message" button for this employee is offered to the viewer. */
+    public static function canMessage(?User $viewer, int $employeeId): bool
+    {
+        return config('chat.enabled')
+            && $viewer !== null
+            && $employeeId > 0
+            && (int) $viewer->employee_id !== $employeeId
+            && isset(self::messageableEmployees()[$employeeId]);
+    }
+
     public function nameOf(?User $user): string
     {
         $name = trim((string) $user?->profile?->name);

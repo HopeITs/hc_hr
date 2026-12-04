@@ -5,6 +5,9 @@ return [
     'ui' => [
         'chats' => 'المحادثات',
         'unread_chats' => '{1} محادثة واحدة فيها رسائل غير مقروءة|[2,*] :count محادثات فيها رسائل غير مقروءة',
+        'message_in_chat' => 'مراسلة في الدردشة',
+        'message_person' => 'مراسلة',
+        'message_person_named' => 'مراسلة :name في الدردشة',
         'new_chat' => 'محادثة جديدة',
         'search_chats' => 'ابحث في المحادثات',
         'search_people' => 'ابحث عن زميل بالاسم',

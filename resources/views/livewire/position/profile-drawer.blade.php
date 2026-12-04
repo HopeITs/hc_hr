@@ -55,6 +55,7 @@
      x-effect="document.body.classList.toggle('overflow-hidden', show)"
      x-on:open-profile.window="open($event.detail.employeeId)"
      x-on:profile-unavailable.window="unavailable()"
+     x-on:chat-start.window="show = false"
      x-on:livewire:navigating.window="show = false; document.body.classList.remove('overflow-hidden')"
      x-on:keydown.escape.window="show = false"
      class="fixed inset-0 z-50">
@@ -127,13 +128,18 @@
                     ['icon' => 'phone', 'value' => $employee->work_phone, 'url' => filled($employee->work_phone) ? 'tel:'.$employee->work_phone : null],
                     // New message to the employee with their direct manager on CC.
                     ['icon' => 'mail', 'value' => $employee->work_email, 'url' => $employee->mailtoUrl($managerEmployee?->work_email), 'cc' => $managerEmployee?->work_email],
-                ])->filter(fn ($c) => filled($c['value'])))
-                @if($contacts->isNotEmpty())
+                    // Work WhatsApp / Telegram: opened straight from the number (Telegram's field holds a phone number).
+                    ['icon' => 'whatsapp', 'value' => $employee->whatsapp_work, 'url' => ($wa = app(\App\Services\MessageTemplateRenderer::class)->whatsappNumber($employee)) ? 'https://wa.me/'.$wa : null, 'external' => true],
+                    ['icon' => 'telegram', 'value' => $employee->telegram_work, 'url' => ($tg = app(\App\Services\MessageTemplateRenderer::class)->telegramNumber($employee)) ? 'https://t.me/+'.$tg : null, 'external' => true],
+                ])->filter(fn ($c) => filled($c['value']) && filled($c['url'])))
+                @if($contacts->isNotEmpty() || \App\Services\Chat\ChatDirectory::canMessage(auth()->user(), $employee->id))
                     <div>
                         <h3 class="mb-2 text-small font-bold tracking-wide uppercase text-ink-3">@lang('general.contact')</h3>
                         <div class="space-y-2">
+                            <x-chat.message-button :employee="$employee" variant="row" />
                             @foreach($contacts as $contact)
                                 <a href="{{ $contact['url'] }}"
+                                   @if(! empty($contact['external'])) target="_blank" rel="noopener" @endif
                                    @if(! empty($contact['cc']) && strcasecmp($contact['cc'], $contact['value']) !== 0)
                                        title="{{ __('general.email-cc-manager', ['name' => $managerEmployee->name]) }}"
                                    @endif
@@ -141,6 +147,8 @@
                                     <span class="flex items-center justify-center rounded-surface size-7 shrink-0 bg-soft text-ink-2">
                                         @if($contact['icon'] === 'mail')
                                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                                        @elseif(in_array($contact['icon'], ['whatsapp', 'telegram'], true))
+                                            <x-dynamic-component :component="'icons.'.$contact['icon']" class="size-4" />
                                         @else
                                             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M2 5a2 2 0 0 1 2-2h2l2 5-2 1a12 12 0 0 0 5 5l1-2 5 2v2a2 2 0 0 1-2 2A16 16 0 0 1 2 5Z"/></svg>
                                         @endif

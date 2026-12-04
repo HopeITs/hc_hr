@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Chat;
 
+use App\Livewire\Concerns\WithFeedback;
 use App\Models\ChatConversation;
 use App\Models\User;
 use App\Services\Chat\ChatDirectory;
@@ -28,6 +29,8 @@ use Livewire\Component;
  */
 class Dock extends Component
 {
+    use WithFeedback;
+
     /** Tabs side by side; the rest wait behind "+N". */
     public const VISIBLE_TABS = 3;
 
@@ -93,6 +96,35 @@ class Dock extends Component
 
         $this->launcherMode = 'chats';
         $this->peopleSearch = '';
+        $this->openConversation($conversation->id);
+    }
+
+    /**
+     * "Message" beside a person anywhere in the app (<x-chat.message-button>,
+     * resources/js/chat.js): their private chat, opened as a tab here, so the
+     * page they were on stays. Same rules as the new-chat picker; a person who
+     * can't be written to gets a toast, since the launcher may be closed.
+     */
+    #[On('chat-start')]
+    public function startWithEmployee(int $employeeId): void
+    {
+        $userId = ChatDirectory::messageableEmployees()[$employeeId] ?? null;
+        $other = $userId ? User::query()->find($userId) : null;
+
+        if (! $other) {
+            $this->toast(__('chat.errors.inactive_user'), 'error');
+
+            return;
+        }
+
+        try {
+            $conversation = app(ChatService::class)->openPrivate($this->viewer(), $other);
+        } catch (ValidationException $e) {
+            $this->toast(collect($e->errors())->flatten()->first(), 'error');
+
+            return;
+        }
+
         $this->openConversation($conversation->id);
     }
 

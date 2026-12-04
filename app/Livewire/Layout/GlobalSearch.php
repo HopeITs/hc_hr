@@ -5,6 +5,7 @@ namespace App\Livewire\Layout;
 use App\Models\Employee;
 use App\Models\MessageTemplate;
 use App\Services\Assistant\Assistant;
+use App\Services\Chat\ChatDirectory;
 use App\Services\MessageTemplateRenderer;
 use App\Services\WorkPresence;
 use App\Support\Announcements\AnnouncementTemplates;
@@ -409,8 +410,8 @@ class GlobalSearch extends Component
     }
 
     /**
-     * Quick actions on each person: email with their direct manager on CC, WhatsApp, and (to who
-     * may use them) a message template. Work contact only; the managers' emails come in one batch.
+     * Quick actions on each person: a message in the internal chat, email with their direct manager
+     * on CC, WhatsApp, and (to who may use them) a message template. Work contact only; the managers' emails come in one batch.
      */
     private function withActions(Collection $people): Collection
     {
@@ -425,8 +426,12 @@ class GlobalSearch extends Component
         // or a resignation needs no address of the person's own).
         $templates = $user->hasActivePermission('message-templates.use');
 
-        return $people->each(function (Employee $employee) use ($cc, $renderer, $templates): void {
+        return $people->each(function (Employee $employee) use ($user, $cc, $renderer, $templates): void {
             $actions = [];
+
+            if (ChatDirectory::canMessage($user, $employee->id)) {
+                $actions[] = ['kind' => 'chat', 'label' => __('chat.ui.message_person'), 'id' => $employee->id, 'name' => $employee->name];
+            }
             $mail = $employee->mailtoUrl($cc[$employee->id] ?? null);
             $number = $renderer->whatsappNumber($employee);
 

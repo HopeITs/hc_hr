@@ -235,7 +235,7 @@ return [
     'alternative' => [
         'available-hint' => 'Only colleagues who are not on leave or off during this period are listed.',
         'decision-label' => 'Alternative employee',
-        'decision-hint' => 'You may name another colleague who is free for the whole period. The requester is told.',
+        'decision-hint' => 'You may name another colleague who is free for the whole period. The requester and the alternative are told.',
         'current-unavailable' => 'The alternative named in the request is on leave or off during this period.',
         'none' => 'No alternative',
     ],
@@ -244,6 +244,29 @@ return [
         'title' => 'Alternative employee changed',
         'body' => 'Your :type leave was approved with another alternative employee: :current (instead of :previous).',
         'none' => 'none',
+    ],
+
+    // What the alternative employee is told: on approval, and when the leave is edited, cancelled or sent back.
+    'alternative-notice' => [
+        'assigned' => [
+            'title' => 'You are the alternative employee',
+            'body' => ':name\'s leave :period was approved, and you are their alternative employee.',
+        ],
+        'moved' => [
+            'title' => 'The leave you cover has moved',
+            'body' => ':name\'s leave, which you cover, is now :period.',
+        ],
+        'released' => [
+            'title' => 'You are no longer the alternative employee',
+            'cancelled' => ':name\'s leave :period was cancelled, so you no longer need to cover it.',
+            'reopened' => ':name\'s leave :period was sent back to the manager for a new decision, so you do not need to cover it for now. You will be told if it is approved with you as the alternative.',
+            'replaced' => 'Another colleague was named as the alternative for :name\'s leave :period, so you no longer need to cover it.',
+        ],
+        'period' => [
+            'day' => 'on :date',
+            'days' => 'from :from to :to',
+            'hours' => 'on :date from :from to :to',
+        ],
     ],
 
 ];
