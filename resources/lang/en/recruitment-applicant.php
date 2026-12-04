@@ -491,6 +491,7 @@ return [
             'reliability' => 'Reliability', 'experience' => 'Experience', 'eligibility' => 'Eligibility',
         ],
         'reasons' => [
+            'evaluation_indicator' => 'Evaluation indicator',
             'strong' => 'Strong', 'below_requirement' => 'Below requirement', 'integrity' => 'Positive integrity signal',
             'concern' => 'Concern identified', 'weak' => 'Needs improvement', 'dependable' => 'Dependable',
             'relevant' => 'Relevant experience', 'insufficient' => 'Insufficient experience', 'verified' => 'Verified', 'issue' => 'Eligibility issue',

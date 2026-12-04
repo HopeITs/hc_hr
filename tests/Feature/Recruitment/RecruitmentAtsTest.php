@@ -293,6 +293,15 @@ class RecruitmentAtsTest extends TestCase
         $this->assertSame([$application->id], app(RecruitmentApplicationFilters::class)->query($hr, ['flag_category' => 'evaluation_indicator'])->pluck('id')->all());
 
         $this->actingAs($hr);
+        Livewire::test(ApplicationTable::class)
+            ->assertSee('Red flag: Mission alignment')
+            ->assertSee('Green flag: Technical skills')
+            ->assertDontSee('recruitment-applicant.flags.reasons.evaluation_indicator');
+
+        app()->setLocale('ar');
+        $this->assertSame($red->indicator_snapshot['label_ar'], $red->reasonLabel());
+        app()->setLocale('en');
+
         Livewire::test(ApplicationFlags::class, ['applicationId' => $application->id])
             ->assertSee(__('recruitment-applicant.flags.types.red'))
             ->assertSee('Mission alignment')

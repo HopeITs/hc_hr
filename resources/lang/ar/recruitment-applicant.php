@@ -491,6 +491,7 @@ return [
             'reliability' => 'الموثوقية', 'experience' => 'الخبرة', 'eligibility' => 'الأهلية',
         ],
         'reasons' => [
+            'evaluation_indicator' => 'مؤشر تقييم',
             'strong' => 'قوي', 'below_requirement' => 'أقل من المطلوب', 'integrity' => 'إشارة إيجابية للنزاهة',
             'concern' => 'تم تحديد مصدر قلق', 'weak' => 'بحاجة إلى تحسين', 'dependable' => 'موثوق',
             'relevant' => 'خبرة ذات صلة', 'insufficient' => 'خبرة غير كافية', 'verified' => 'تم التحقق', 'issue' => 'مشكلة في الأهلية',

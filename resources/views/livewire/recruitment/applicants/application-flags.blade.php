@@ -12,8 +12,8 @@
                 <li wire:key="application-flag-{{ $flag->id }}" class="flex flex-wrap items-start justify-between gap-3 rounded-control border border-neutral-200 p-3 text-sm">
                     <div class="min-w-0">
                         <x-status :tone="$flag->type === 'red' ? 'attn' : 'done'" :label="$flag->typeLabel()" />
-                        @if ($snapshot = $flag->indicator_snapshot)
-                            <span class="ms-2 font-semibold">{{ $snapshot[app()->getLocale() === 'ar' ? 'label_ar' : 'label_en'] }}</span>
+                        @if ($flag->indicator_snapshot)
+                            <span class="ms-2 font-semibold">{{ $flag->reasonLabel() }}</span>
                         @else
                             <span class="ms-2 font-semibold">{{ $flag->categoryLabel() }}: {{ $flag->reasonLabel() }}</span>
                         @endif
