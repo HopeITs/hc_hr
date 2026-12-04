@@ -174,6 +174,7 @@ return [
 
     'decisions' => [
         'actions' => [
+            'withdrawn' => 'Record candidate withdrawal',
             'submitted' => 'Reopen application',
             'under_review' => 'Move to review',
             'shortlisted' => 'Shortlist',
@@ -183,6 +184,7 @@ return [
             'reopen' => 'Reopen application',
         ],
         'titles' => [
+            'withdrawn' => 'Record candidate withdrawal before the offer',
             'submitted' => 'Reopen application',
             'under_review' => 'Move back to review',
             'shortlisted' => 'Shortlist candidate',
@@ -191,6 +193,7 @@ return [
             'rejected' => 'Reject candidate',
         ],
         'confirm' => [
+            'withdrawn' => 'Confirm withdrawal',
             'submitted' => 'Confirm reopen',
             'under_review' => 'Confirm move to review',
             'shortlisted' => 'Confirm shortlist',
@@ -482,7 +485,7 @@ return [
 
     'flags' => [
         'title' => 'Applicant assessment flags',
-        'hint' => 'Use structured observations for hiring discussions. Flags do not change the application status.',
+        'hint' => 'Saving an assessment flag can update automatic selection before an offer is sent.',
         'type' => 'Flag type',
         'category' => 'Category',
         'reason' => 'Reason',

@@ -22,6 +22,14 @@ class ApplicationFlags extends Component
 
     public string $note = '';
 
+    public bool $confirmFlag = false;
+
+    public function reviewFlag(): void
+    {
+        Gate::authorize('tag', $this->resolveApplication());
+        $this->confirmFlag = true;
+    }
+
     public function mount(int $applicationId): void
     {
         $this->applicationId = $applicationId;
@@ -30,6 +38,7 @@ class ApplicationFlags extends Component
 
     public function create(RecruitmentApplicationFlagService $flags): void
     {
+        $this->confirmFlag = false;
         $application = $this->resolveApplication();
         Gate::authorize('tag', $application);
 
@@ -62,6 +71,7 @@ class ApplicationFlags extends Component
         $application = $this->resolveApplication();
 
         return view('livewire.recruitment.applicants.application-flags', [
+            'applicationStatus' => $application->status,
             'flags' => $application->flags()->with('creator.profile')->latest('id')->get(),
             'indicators' => Gate::allows('tag', $application) ? $indicators->forApplication($application) : collect(),
             'mayFlag' => Gate::allows('tag', $application),

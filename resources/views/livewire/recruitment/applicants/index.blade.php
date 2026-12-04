@@ -100,101 +100,32 @@
         </div>
     </section>
 
-    {{-- Campaign lenses: votes and evaluations only mean something inside one campaign. --}}
-    @if ($endorsementCounts !== null || ($mayViewEvaluationDashboard && $evaluationCounts !== null))
-        <div class="grid auto-rows-fr gap-3 lg:grid-cols-2">
-            @if ($endorsementCounts !== null)
-                <section aria-labelledby="endorsement-title" class="{{ $filterPanel }}">
-                    <div>
-                        <div class="flex min-h-8 items-center justify-between gap-3">
-                            <h2 id="endorsement-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.endorsement.groups_label') }}</h2>
-                            @if ($activeEndorsementGroup !== null)
-                                <button type="button" wire:click="filterByEndorsementGroup(null)"
-                                        class="{{ $clearFilter }}">
-                                    {{ __('recruitment-applicant.endorsement.clear_group') }}
-                                </button>
-                            @endif
-                        </div>
-                        <p class="min-h-[2lh] text-small text-secondary-medium">{{ __('recruitment-applicant.endorsement.groups_hint') }}</p>
-                    </div>
-                    <div class="mt-auto flex flex-wrap gap-1.5">
-                        @foreach (['preferred', 'alternative', 'unvoted'] as $group)
-                            @php $isActive = $activeEndorsementGroup === $group; @endphp
-                            <button type="button" wire:click="filterByEndorsementGroup(@js($group))" aria-pressed="{{ $isActive ? 'true' : 'false' }}" class="{{ $chip($isActive) }}">
-                                <span aria-hidden="true" @class([
-                                    'size-2 shrink-0 rounded-full',
-                                    'bg-neutral-900' => $group === 'preferred',
-                                    'bg-neutral-500' => $group === 'alternative',
-                                    'border border-neutral-400 bg-card' => $group === 'unvoted',
-                                ])></span>
-                                {{ __('recruitment-applicant.endorsement.group_'.$group) }}
-                                <span class="{{ $chipCount($isActive) }}">{{ $endorsementCounts[$group] ?? 0 }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-
-            @if ($mayViewEvaluationDashboard && $evaluationCounts !== null)
-                <section aria-labelledby="evaluation-title" class="{{ $filterPanel }}">
-                    <div>
-                        <div class="flex min-h-8 items-center justify-between gap-3">
-                            <h2 id="evaluation-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.dashboard.title') }}</h2>
-                            @if ($activeEvaluationRecommendation !== null)
-                                <button type="button" wire:click="filterByEvaluationRecommendation(null)"
-                                        class="{{ $clearFilter }}">
-                                    {{ __('recruitment-applicant.dashboard.clear') }}
-                                </button>
-                            @endif
-                        </div>
-                        <p class="min-h-[2lh] text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
-                    </div>
-                    <div class="mt-auto flex flex-wrap gap-1.5">
-                        @foreach ($evaluationCounts as $recommendation => $count)
-                            @php
-                                $isActive = $activeEvaluationRecommendation === $recommendation;
-                            @endphp
-                            <button type="button" wire:click="filterByEvaluationRecommendation(@js($recommendation))" aria-pressed="{{ $isActive ? 'true' : 'false' }}" class="{{ $chip($isActive) }}">
-                                {{ __('recruitment-applicant.dashboard.short_labels.'.$recommendation) }}
-                                <span class="{{ $chipCount($isActive) }}">{{ $count }}</span>
-                            </button>
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-        </div>
-    @endif
-
-    @if ($finalistCount !== null && $finalistCount > 0)
-        {{-- The one place on the page that asks for a decision, so it gets the page's only red button. --}}
-        <section aria-labelledby="finalists-title" class="{{ $panel }} flex flex-wrap items-center justify-between gap-4 p-5">
-            <div class="flex min-w-0 items-start gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-secondary-dark" aria-hidden="true">
-                    <flux:icon.trophy variant="mini" class="size-5" />
-                </span>
-                <div class="min-w-0">
-                    <h2 id="finalists-title" class="text-h4 font-semibold text-neutral-900">{{ __('recruitment-applicant.finalists.title') }}</h2>
-                    <p class="mt-0.5 text-small text-secondary-medium">
-                        {{ trans_choice('recruitment-applicant.finalists.count', $finalistCount, ['count' => $finalistCount]) }}
-                        {{ $finalistCount === 1 ? __('recruitment-applicant.finalists.single_hint') : __('recruitment-applicant.finalists.comparison_hint') }}
-                    </p>
+    {{-- Campaign lens: evaluations only mean something inside one campaign. --}}
+    @if ($mayViewEvaluationDashboard && $evaluationCounts !== null)
+        <section aria-labelledby="evaluation-title" class="{{ $filterPanel }}">
+            <div>
+                <div class="flex min-h-8 items-center justify-between gap-3">
+                    <h2 id="evaluation-title" class="{{ $eyebrow }}">{{ __('recruitment-applicant.dashboard.title') }}</h2>
+                    @if ($activeEvaluationRecommendation !== null)
+                        <button type="button" wire:click="filterByEvaluationRecommendation(null)"
+                                class="{{ $clearFilter }}">
+                            {{ __('recruitment-applicant.dashboard.clear') }}
+                        </button>
+                    @endif
                 </div>
+                <p class="text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
             </div>
-            @if ($finalistCount === 1 && $mayFinalize)
-                <div class="flex flex-wrap gap-2">
-                    @forelse ($finalistCvScans as $scan)
-                        <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_status', ['status' => __('recruitment-applicant.scan.'.$scan)]) }}</x-tag>
-                    @empty
-                        <x-tag variant="soft">{{ __('recruitment-applicant.decisions.cv_missing') }}</x-tag>
-                    @endforelse
-                </div>
-                @if ($finalistCvScans->isEmpty() || $finalistCvScans->contains(fn ($scan) => $scan !== \App\Enums\RecruitmentFileScanStatus::Clean))
-                    <p class="text-small text-ink">{{ __('recruitment-applicant.decisions.cv_warning') }}</p>
-                @endif
-                <x-button type="button" wire:click="finalizeSingleCandidate" wire:loading.attr="disabled" wire:target="finalizeSingleCandidate">
-                    {{ __('recruitment-applicant.finalists.proceed_offer') }}
-                </x-button>
-            @endif
+            <div class="mt-3 flex flex-wrap gap-1.5">
+                @foreach ($evaluationCounts as $recommendation => $count)
+                    @php
+                        $isActive = $activeEvaluationRecommendation === $recommendation;
+                    @endphp
+                    <button type="button" wire:click="filterByEvaluationRecommendation(@js($recommendation))" aria-pressed="{{ $isActive ? 'true' : 'false' }}" class="{{ $chip($isActive) }}">
+                        {{ __('recruitment-applicant.dashboard.short_labels.'.$recommendation) }}
+                        <span class="{{ $chipCount($isActive) }}">{{ $count }}</span>
+                    </button>
+                @endforeach
+            </div>
         </section>
     @endif
 
@@ -208,7 +139,6 @@
         <livewire:recruitment.applicants.application-table
             :stage-status="$activeStatus"
             :campaign-filter="$activeCampaignId"
-            :endorsement-group="$activeEndorsementGroup"
             :evaluation-recommendation="$activeEvaluationRecommendation"
         />
     </div>

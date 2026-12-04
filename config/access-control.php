@@ -124,8 +124,8 @@ return [
             'recruitment-vacancies.view', 'recruitment-campaigns.view',
             'recruitment-job-posts.view', 'recruitment-forms.view',
             'recruitment-links.view',
-            // General managers endorse applicants for their campaigns.
-            'recruitment-applicants.view', 'recruitment-applicants.endorse', 'recruitment-applicants.tag',
+            // General managers can view and tag applicants for their campaigns.
+            'recruitment-applicants.view', 'recruitment-applicants.tag',
             // Read-only, across every city like HR-SYR: see Badge::scopeVisibleTo().
             'badges.view',
         ],
@@ -152,9 +152,9 @@ return [
             'recruitment-requests.submit', 'recruitment-requests.cancel',
             'recruitment-requests.approve', 'recruitment-requests.reject',
             'recruitment-requests.request-changes', 'recruitment-requests.export',
-            // Managers see and endorse applicants for their campaigns.
+            // Managers can view and tag applicants for their campaigns.
             'recruitment-vacancies.view', 'recruitment-campaigns.view',
-            'recruitment-applicants.view', 'recruitment-applicants.endorse', 'recruitment-applicants.tag',
+            'recruitment-applicants.view', 'recruitment-applicants.tag',
             // The pay of an offer already sent for a position he requested, and only that
             // (RecruitmentJobOfferPolicy::viewSalary). Never a draft, never another manager's.
             'recruitment-applicants.view-offer-salary',
@@ -234,7 +234,7 @@ return [
          * campaign invites.
          */
         'recruitment-applicants' => [
-            'view', 'manage', 'download-cv', 'add-notes', 'delete-notes', 'archive-cv', 'change-status', 'endorse',
+            'view', 'manage', 'download-cv', 'add-notes', 'delete-notes', 'archive-cv', 'change-status',
             'tag', 'bulk-tag', 'manage-tags', 'accept', 'bulk-reject',
             // Phase 2 Task 7: create / edit / reschedule / cancel interviews
             // and record their outcome. Participants need no permission.
@@ -757,8 +757,6 @@ return [
         // Each method re-resolves its record through the applicant scope and
         // asks the policy again; the permission here is only the outer wall.
         'recruitment.applicants.show' => [
-            'endorse' => 'recruitment-applicants.endorse',
-            'retractEndorsement' => 'recruitment-applicants.endorse',
             'beginStatusChange' => 'recruitment-applicants.change-status',
             'changeStatus' => 'recruitment-applicants.change-status',
             'beginArchive' => 'recruitment-applicants.archive-cv',
@@ -820,7 +818,6 @@ return [
             'create' => 'recruitment-applicants.tag',
             'discardFlag' => 'recruitment-applicants.tag',
         ],
-        'recruitment.applicants.index' => ['finalizeSingleCandidate' => 'recruitment-applicants.change-status'],
         // M5: adding a candidate by hand to a campaign with no application
         // stage. Both re-read the campaign through visibleTo() and ask
         // HiringCampaignPolicy::addCandidate (manage + view + request scope);
@@ -1005,7 +1002,7 @@ return [
         'recruitment.applicants.application-flags' => ['updatedCategory'],
         // Filter clicks on the status / endorsement counters; render() asks
         // viewAny and counts through visibleTo().
-        'recruitment.applicants.index' => ['filterByStatus', 'filterByEndorsementGroup', 'filterByEvaluationRecommendation', 'refreshCounts'],
+        'recruitment.applicants.index' => ['filterByStatus', 'filterByEvaluationRecommendation', 'refreshCounts'],
         'recruitment.campaigns.index' => ['filterByStatus'],
         // cancelRename clears the rename form (component state only).
         'recruitment.applicants.tag-manager' => ['cancelRename'],

@@ -14,9 +14,7 @@ use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentRejectionNotice;
 use App\Models\Role;
 use App\Models\User;
-use App\Notifications\RecruitmentCandidateStageChanged;
 use App\Services\RecruitmentApplicationStatusService;
-use App\Services\RecruitmentFinalistService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -119,24 +117,11 @@ class RecruitmentDecisionTest extends TestCase
         $statuses = app(RecruitmentApplicationStatusService::class);
         $this->actingAs($hr);
 
-        $statuses->change($hr, $application, Status::Interviewed, Status::Finalist, null);
-        Livewire::test(Show::class, ['applicantId' => $applicant->id])
-            ->assertSee('Select the candidate')
-            ->call('beginStatusChange', $application->id, Status::Selected)
-            ->assertSee('Confirm selection')
-            ->assertSee(__('recruitment-applicant.decisions.cv_warning'));
-        $statuses->change($hr, $application->fresh(), Status::Finalist, Status::Selected, null);
-        $application->refresh();
+        $statuses->applyAutomaticSelection($hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         $this->assertSame(Status::Selected, $application->status);
-        $this->assertSame([], $statuses->targetsFor($hr, $application));
-        $requester = $campaign->vacancy->createdFromRequest->requester;
-        $notices = Notification::sent($requester, RecruitmentCandidateStageChanged::class);
-        $this->assertSame([
-            'A candidate reached the final list for your recruitment request.',
-            'A candidate was selected for your recruitment request.',
-        ], $notices->map(fn (RecruitmentCandidateStageChanged $notification): string => $notification->toArray($requester)['body']['en'])->all());
-
+        // M7: an automatic pick with no offer sent may still be withdrawn and replaced.
+        $this->assertSame([Status::Withdrawn], $statuses->targetsFor($hr, $application));
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->assertSee(__('recruitment-applicant.offers.create'))
             ->assertSee(route('recruitment.offers.create', ['applicationId' => $application->id]))
@@ -146,55 +131,18 @@ class RecruitmentDecisionTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_finalizing_a_single_candidate_moves_only_that_finalist_to_selected(): void
+    public function test_hr_cannot_select_a_finalist_manually(): void
     {
-        $campaign = $this->makeCampaignIn($this->homs);
-        $finalist = $this->applyTo($campaign, $this->makeApplicant('Only Finalist'), ['status' => Status::Finalist]);
-        $other = $this->applyTo($campaign, $this->makeApplicant('Not Finalist'), ['status' => Status::Interviewed]);
         $hr = $this->hr($this->homs);
+        $campaign = $this->makeCampaignIn($this->homs);
+        $candidate = $this->applyTo($campaign, $this->makeApplicant(), ['status' => Status::Finalist]);
 
         Livewire::actingAs($hr)->test(\App\Livewire\Recruitment\Applicants\Index::class)
             ->set('activeCampaignId', $campaign->id)
-            ->assertSee(__('recruitment-applicant.decisions.cv_warning'))
-            ->assertSee(__('recruitment-applicant.finalists.proceed_offer'));
+            ->assertDontSee(__('recruitment-applicant.finalists.proceed_offer'));
 
-        $selected = app(RecruitmentFinalistService::class)->selectSingle($hr, $campaign);
-
-        $this->assertSame($finalist->id, $selected->id);
-        $this->assertSame(Status::Selected, $finalist->fresh()->status);
-        $this->assertSame(Status::Interviewed, $other->fresh()->status);
-        $this->assertDatabaseHas('recruitment_application_decisions', [
-            'application_id' => $finalist->id,
-            'from_status' => Status::Finalist,
-            'to_status' => Status::Selected,
-            'decided_by_user_id' => $hr->id,
-        ]);
-    }
-
-    public function test_single_candidate_finalization_refuses_an_empty_or_multiple_final_list(): void
-    {
-        $campaign = $this->makeCampaignIn($this->homs);
-        $hr = $this->hr($this->homs);
-        $service = app(RecruitmentFinalistService::class);
-
-        try {
-            $service->selectSingle($hr, $campaign);
-            $this->fail('An empty final list must not be finalized.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('finalists', $exception->errors());
-        }
-
-        $first = $this->applyTo($campaign, $this->makeApplicant('First Finalist'), ['status' => Status::Finalist]);
-        $second = $this->applyTo($campaign, $this->makeApplicant('Second Finalist'), ['status' => Status::Finalist]);
-
-        try {
-            $service->selectSingle($hr, $campaign);
-            $this->fail('Multiple finalists must use a comparison round.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('finalists', $exception->errors());
-        }
-        $this->assertSame(Status::Finalist, $first->fresh()->status);
-        $this->assertSame(Status::Finalist, $second->fresh()->status);
+        $this->expectException(ValidationException::class);
+        app(RecruitmentApplicationStatusService::class)->change($hr, $candidate, Status::Finalist, Status::Selected, null);
     }
 
     public function test_rejecting_requires_a_configured_reason(): void
