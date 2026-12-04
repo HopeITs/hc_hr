@@ -10,7 +10,7 @@
 
     @if ($canManage)
         <div class="mt-4 max-w-xs">
-            <x-forms.input-label for="applicant-participant-city-{{ $applicant->id }}" :value="__('general.city')" />
+            <x-forms.input-label for="applicant-participant-city-{{ $applicant->id }}" :value="trans_choice('general.city', 1)" />
             <flux:select id="applicant-participant-city-{{ $applicant->id }}" wire:model.live="participantCity">
                 <option value="">{{ __('careers.all_cities') }}</option>
                 @foreach ($cities as $city)
