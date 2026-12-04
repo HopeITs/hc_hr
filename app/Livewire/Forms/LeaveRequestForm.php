@@ -108,6 +108,12 @@ class LeaveRequestForm extends Form
      */
     public ?string $submission_token = null;
 
+    /**
+     * The assistant's drafts may send a reason without a pick from the list: it is then kept
+     * as "other". The page never does this, so a person who skips the list is asked to pick.
+     */
+    protected bool $unpickedReasonIsOther = false;
+
     /** [from, to] employee ids when the last decision changed the alternative; never sent to the browser. */
     protected ?array $alternativeChange = null;
 
@@ -773,6 +779,12 @@ class LeaveRequestForm extends Form
         }
     }
 
+    /** For the assistant's drafts: a reason written without a pick from the list counts as "other". */
+    public function treatUnpickedReasonAsOther(): void
+    {
+        $this->unpickedReasonIsOther = true;
+    }
+
     /**
      * Field names used in validation messages, in the current locale.
      *
@@ -886,9 +898,10 @@ class LeaveRequestForm extends Form
     }
 
     /**
-     * Before validating: a reason written without picking one from the list
-     * (the assistant's drafts, an older client) counts as "other"; a type
-     * without the list keeps no category.
+     * Before validating: a type without the list keeps no category. A written reason
+     * without a pick is "other" for the assistant (treatUnpickedReasonAsOther) and for
+     * a request saved before the list existed, so changing its dates or cover does not
+     * ask for a reason nobody gave. A new request on the page must pick one.
      */
     private function normalizeReason(): void
     {
@@ -900,7 +913,9 @@ class LeaveRequestForm extends Form
             return;
         }
 
-        if (blank($this->reason_category) && $this->reason !== '') {
+        $fromBeforeTheList = $this->leaveRequest?->exists && $this->leaveRequest->reason_category === null;
+
+        if (($this->unpickedReasonIsOther || $fromBeforeTheList) && blank($this->reason_category) && $this->reason !== '') {
             $this->reason_category = LeaveReason::Other->value;
         }
     }

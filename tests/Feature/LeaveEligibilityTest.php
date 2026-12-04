@@ -177,7 +177,7 @@ class LeaveEligibilityTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', '2026-11-23')
             ->set('form.end_at', '2026-11-23')
-            ->set('form.reason', 'Unpaid while annual remains.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Unpaid while annual remains.')
             ->call('confirmSave')
             ->assertHasErrors(['form.leave_balance_id'])
             ->assertNotDispatched('confirm-dialog');
@@ -201,7 +201,7 @@ class LeaveEligibilityTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', '2026-11-23')
             ->set('form.end_at', '2026-11-23')
-            ->set('form.reason', 'Unpaid once annual is used up.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Unpaid once annual is used up.')
             ->call('processSave')
             ->assertHasNoErrors();
 
@@ -231,7 +231,7 @@ class LeaveEligibilityTest extends TestCase
         Livewire::actingAs($user)
             ->test(MyLeaveRequestModule::class)
             ->call('edit', $legacy->id)
-            ->set('form.reason', 'Corrected reason text.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Corrected reason text.')
             ->call('processSave')
             ->assertHasNoErrors();
 
@@ -258,7 +258,7 @@ class LeaveEligibilityTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', '2026-11-23')
             ->set('form.end_at', '2026-11-23')
-            ->set('form.reason', 'HR files unpaid while annual remains.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'HR files unpaid while annual remains.')
             ->call('processSave')
             ->assertHasErrors(['form.leave_balance_id']);
 
@@ -278,7 +278,7 @@ class LeaveEligibilityTest extends TestCase
             // "Today" is Wednesday 21 Oct: Monday 19th is in the past.
             ->set('form.start_at', '2026-10-19')
             ->set('form.end_at', '2026-10-19')
-            ->set('form.reason', 'Recorded after the day.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Recorded after the day.')
             ->call('processSave')
             ->assertHasNoErrors();
 
@@ -296,7 +296,7 @@ class LeaveEligibilityTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', '2026-10-19')
             ->set('form.end_at', '2026-10-19')
-            ->set('form.reason', 'Filed after the day.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Filed after the day.')
             ->call('processSave')
             ->assertHasErrors(['form.start_at']);
 

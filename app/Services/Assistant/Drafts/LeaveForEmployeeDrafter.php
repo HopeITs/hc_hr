@@ -2,6 +2,7 @@
 
 namespace App\Services\Assistant\Drafts;
 
+use App\Enums\LeaveReason;
 use App\Livewire\Employee\Leave\Concerns\FormatsLeaveDuration;
 use App\Livewire\Forms\LeaveRequestForm;
 use App\Models\Employee;
@@ -146,6 +147,9 @@ class LeaveForEmployeeDrafter
                 : Carbon::parse($form->end_at)->format('Y-m-d'),
             'duration' => $quote ? $this->formatLeaveSplit($quote->requestedHours, $quote->hoursPerDay) : '',
             'reason' => filled($form->reason) ? (string) $form->reason : null,
+            'reason_category' => $form->reason_category,
+            // As the request will read: the picked reason, then the details.
+            'reason_text' => $form->reasonPreview(),
             'alternative_employee_id' => $alternative?->id,
             'alternative_employee' => $alternative?->nameForLocale($locale),
             'is_exceptional' => (bool) $form->window()?->exceptional,
@@ -178,6 +182,10 @@ class LeaveForEmployeeDrafter
         $form->type = is_string($type) ? $type : 'day';
         $form->leave_balance_id = $input['leave_balance_id'] ?? null;
         $form->reason = trim((string) ($input['reason'] ?? ''));
+        // Annual and unpaid leave: a LeaveReason value (anything else is dropped; a reason
+        // written without one is kept as "other" by the form).
+        $form->reason_category = LeaveReason::tryFrom((string) ($input['reason_category'] ?? ''))?->value;
+        $form->treatUnpickedReasonAsOther();
         $form->alternative_employee = filled($input['alternative_employee_id'] ?? null)
             ? $input['alternative_employee_id']
             : null;

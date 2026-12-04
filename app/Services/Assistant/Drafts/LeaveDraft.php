@@ -37,7 +37,7 @@ class LeaveDraft implements RecordDraft
                 __('assistant.leave.fields.from') => $proposal['start'] ?? null,
                 __('assistant.leave.fields.to') => $proposal['end'] ?? null,
                 __('assistant.leave.fields.duration') => $proposal['duration'] ?? null,
-                __('assistant.leave.fields.reason') => $proposal['reason'] ?? null,
+                __('assistant.leave.fields.reason') => ($proposal['reason_text'] ?? null) ?: ($proposal['reason'] ?? null),
                 __('assistant.leave.fields.alternative') => $proposal['alternative_employee'] ?? null,
             ], fn ($value) => filled($value)),
         ];

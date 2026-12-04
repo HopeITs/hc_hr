@@ -156,6 +156,7 @@ class LeaveRequestSubmitFlowTest extends TestCase
             ->set('form.leave_date', $day)
             ->set('form.start_hour', '10:00')
             ->set('form.end_hour', '12:00')
+            ->set('form.reason_category', 'other')
             ->set('form.reason', 'Hours inside a pending day leave.')
             ->call('processSave')
             ->assertHasErrors(['form.leave_date'])
@@ -188,6 +189,8 @@ class LeaveRequestSubmitFlowTest extends TestCase
             ->assertSet('submittedKind', 'updated');
 
         $this->assertSame('Edited without moving the dates.', $this->pending->fresh()->reason);
+        // Saved before the list existed: it keeps its text as "other" instead of asking for a pick.
+        $this->assertSame(LeaveReason::Other, $this->pending->fresh()->reason_category);
         Notification::assertNothingSent();
     }
 
@@ -591,9 +594,10 @@ class LeaveRequestSubmitFlowTest extends TestCase
         $this->assertSame(__('leaves.reasons.study_exam'), $request->reasonText());
     }
 
-    public function test_an_annual_reason_typed_without_a_choice_is_kept_as_other(): void
+    public function test_details_written_without_a_pick_still_ask_for_the_reason(): void
     {
-        // The assistant's drafts and older clients send free text only.
+        // Only the assistant's drafts fall back to "other" (LeaveRequestByAssistantTest).
+        // On the page, details alone, or a reason left from a sick leave, are not a pick.
         $this->openNewRequest()
             ->set('form.leave_balance_id', (string) $this->annual->id)
             ->set('form.type', 'day')
@@ -601,11 +605,10 @@ class LeaveRequestSubmitFlowTest extends TestCase
             ->set('form.end_at', '2026-11-23')
             ->set('form.reason', 'Family visit abroad.')
             ->call('processSave')
-            ->assertHasNoErrors();
+            ->assertHasErrors(['form.reason_category' => 'required'])
+            ->assertSet('form.reason', 'Family visit abroad.');
 
-        $request = LeaveRequest::query()->latest('id')->firstOrFail();
-        $this->assertSame(LeaveReason::Other, $request->reason_category);
-        $this->assertSame('Family visit abroad.', $request->reason);
+        $this->assertSame(1, LeaveRequest::query()->count());
     }
 
     public function test_other_leave_types_keep_their_written_reason_and_no_list(): void

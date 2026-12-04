@@ -438,7 +438,7 @@ class LeaveRequestAccountingTest extends TestCase
 
         // A content-only edit prices nothing: no snapshot, used unchanged.
         $this->editAsHr($legacy)
-            ->set('form.reason', 'Only the reason changes.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Only the reason changes.')
             ->call('processSave')->assertHasNoErrors();
 
         $this->assertSame(16.0, (float) $balance->fresh()->used);
@@ -573,7 +573,7 @@ class LeaveRequestAccountingTest extends TestCase
             }
         }
 
-        return $component->set('form.reason', 'Synthetic leave.');
+        return $component->set('form.reason_category', 'other')->set('form.reason', 'Synthetic leave.');
     }
 
     private function decide(LeaveRequest $request, int $status): Testable
