@@ -45,6 +45,9 @@
         <x-card :title="__('Applications by current status')"><x-report.bars :rows="$r['byStatus']" /></x-card>
     </div>
 
+    {{-- M5: candidates HR added by hand count apart from those who applied. --}}
+    <x-card :title="__('Applications by source')" data-testid="funnel-sources"><x-report.bars :rows="$r['bySource']" /></x-card>
+
     <x-card :title="__('Positions with the most applications')">
         @if ($r['byPosition']->isEmpty())
             <p class="text-small text-ink-3">{{ __('Nothing to show for this selection.') }}</p>

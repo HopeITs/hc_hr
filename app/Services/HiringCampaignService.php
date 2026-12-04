@@ -463,6 +463,16 @@ class HiringCampaignService
             'versions', fn ($query) => $query->whereNotNull('published_at'),
         )->exists();
 
+        // M5: nobody applies to a campaign with no application stage, so the
+        // advert is all it needs; there is no form, and no age to ask for.
+        if ($campaign->isNoApplication()) {
+            if (! $hasPost) {
+                throw $this->refuse('campaign', 'recruitment-campaign.needs_post');
+            }
+
+            return;
+        }
+
         $hasForm = $campaign->applicationForm()->whereHas(
             'versions', fn ($query) => $query->whereNotNull('published_at'),
         )->exists();
@@ -491,6 +501,12 @@ class HiringCampaignService
     private function assertReadyToOpen(HiringCampaign $campaign): void
     {
         $this->assertPublishable($campaign);
+
+        // M5: candidates are added by HR, not through a link. An announcement
+        // link may exist to share the advert, but opening never waits for it.
+        if ($campaign->isNoApplication()) {
+            return;
+        }
 
         $hasActiveLink = $campaign->publicLinks()
             ->where('status', PublicRecruitmentLink::STATUS_ACTIVE)

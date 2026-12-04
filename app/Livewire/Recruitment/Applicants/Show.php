@@ -274,6 +274,12 @@ class Show extends Component
      */
     private function answerSections(RecruitmentApplication $application, RecruitmentApplicationFormService $forms, string $locale): array
     {
+        // M5: a candidate HR added has no form. Normalizing an empty field
+        // list would bring back the default form, all of it unanswered.
+        if ($application->formVersion === null) {
+            return [];
+        }
+
         $answers = $application->answers->keyBy('field_key');
         $files = $application->files->groupBy('file_type');
         $sections = [];

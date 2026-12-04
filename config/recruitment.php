@@ -527,9 +527,25 @@ return [
         // before it is ranked with what exists.
         'analysis_wait_hours' => 24,
         // Campaign link modes (RecruitmentCampaignLinkMode values) never
-        // ranked automatically. M5 adds its "no application" mode here.
-        'auto_shortlist_excluded_modes' => [],
+        // ranked automatically. M5: a campaign with no application stage has
+        // nothing to rank; HR adds its candidates straight to the shortlist.
+        'auto_shortlist_excluded_modes' => ['no_application'],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Posts recruited without an application stage (M5)
+    |--------------------------------------------------------------------------
+    |
+    | A new campaign on a vacancy whose position title is listed here starts
+    | in the "no application" mode: the advert is announced, HR adds the
+    | candidates and they go to interview. HR may choose another mode while
+    | the campaign is a draft. Titles are compared without case, spacing or
+    | Arabic diacritics (App\Support\PositionTitle::normalize), so the
+    | positions' own "مُدَبِرة مركز" matches. M6's evaluation indicators read
+    | the same list.
+    */
+    'no_application_position_titles' => ['Center keeper', 'مدبرة مركز'],
 
     'tags' => [
         'scope_key' => 'organization',

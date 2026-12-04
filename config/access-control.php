@@ -818,6 +818,14 @@ return [
             'create' => 'recruitment-applicants.tag',
             'discardFlag' => 'recruitment-applicants.tag',
         ],
+        // M5: adding a candidate by hand to a campaign with no application
+        // stage. Both re-read the campaign through visibleTo() and ask
+        // HiringCampaignPolicy::addCandidate (manage + view + request scope);
+        // the service checks the mode and the window under a lock.
+        'recruitment.applicants.add-candidate' => [
+            'open' => 'recruitment-applicants.manage',
+            'save' => 'recruitment-applicants.manage',
+        ],
         'recruitment.interviews.calendar' => [
             'startScheduling' => 'recruitment-applicants.schedule-interviews',
             'continueScheduling' => 'recruitment-applicants.schedule-interviews',
@@ -994,7 +1002,7 @@ return [
         'recruitment.applicants.application-flags' => ['updatedCategory'],
         // Filter clicks on the status / endorsement counters; render() asks
         // viewAny and counts through visibleTo().
-        'recruitment.applicants.index' => ['filterByStatus', 'filterByEndorsementGroup', 'filterByEvaluationRecommendation'],
+        'recruitment.applicants.index' => ['filterByStatus', 'filterByEndorsementGroup', 'filterByEvaluationRecommendation', 'refreshCounts'],
         'recruitment.campaigns.index' => ['filterByStatus'],
         // cancelRename clears the rename form (component state only).
         'recruitment.applicants.tag-manager' => ['cancelRename'],
@@ -1046,6 +1054,11 @@ return [
         'recruitment.interviews.evaluation-summary' => ['dismissPanel', 'refreshEvaluations', ...$closeGuard],
         // Phase 2 Task 9. Clears panel state only.
         'recruitment.offers.show' => ['closePanel', ...$closeGuard],
+        // M5: the add-candidate popup's close guard; open/save are mapped.
+        'recruitment.applicants.add-candidate' => [...$closeGuard],
+        // M5: choosing a seat preselects the audience; form state only, the
+        // mapped save re-checks everything.
+        'recruitment.campaigns.create' => ['updatedVacancyId', 'updatedLinkMode'],
         // Phase 2 Task 10. The post-hire message's buttons: redirects only,
         // after re-resolving the offer through the scoped query; the employee
         // and contract edit pages check their own permissions.

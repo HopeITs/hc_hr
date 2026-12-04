@@ -64,4 +64,28 @@ class WorkContactOnlyTest extends TestCase
             ->assertDontSee('0922222222')
             ->assertDontSee('rami.home@gmail.com');
     }
+
+    public function test_the_profile_drawer_opens_work_whatsapp_and_telegram_from_the_numbers(): void
+    {
+        $aleppo = $this->makeCity('ALP', '001');
+        $hr = $this->makeUser($aleppo, 'HR-ALP', ['employees.view']);
+        $employee = $this->makeEmployee($aleppo, 'rami', [
+            'whatsapp_work' => '0933 111 222',
+            'telegram_work' => '+963 944 333 444',
+        ]);
+
+        Livewire::actingAs($hr)
+            ->test(ProfileDrawer::class)
+            ->call('openProfile', $employee->id)
+            ->assertSee('https://wa.me/963933111222', false)
+            ->assertSee('https://t.me/+963944333444', false);
+
+        $none = $this->makeEmployee($aleppo, 'lina', ['work_phone' => '0955555555']);
+
+        Livewire::actingAs($hr)
+            ->test(ProfileDrawer::class)
+            ->call('openProfile', $none->id)
+            ->assertDontSee('wa.me', false)
+            ->assertDontSee('t.me', false);
+    }
 }

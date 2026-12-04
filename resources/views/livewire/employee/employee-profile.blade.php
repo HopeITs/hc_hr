@@ -78,6 +78,7 @@
                                 <x-icons.edit class="h-4 w-4" /> <span class="hidden min-[701px]:inline">@lang('general.edit')</span>
                             </x-button>
                         @endif
+                        <x-chat.message-button :employee="$employee" />
                         <x-message-template-menu :employee="$employee" />
                         {{-- Their attendance timesheet, for whoever may see it (their own, their team's, their city's). --}}
                         @if (auth()->user()->hasActivePermission('attendance.view-own') && app(\App\Services\Attendance\Roster::class)->covers(auth()->user(), $employee))
@@ -131,6 +132,9 @@
         {{-- grid-cols-1 (minmax(0, 1fr)): an implicit column grew to its widest content and pushed the page sideways on a phone. --}}
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <main class="space-y-4 xl:col-span-2">
+                {{-- "About me": the person's own space, first in the main column. --}}
+                <livewire:employee.about-me :employee="$employee" :key="'about-me-'.$employee->id" />
+
                 {{-- D1 timeline (profile-contract.md section 4, Q1 = B): career and badges,
                      built on the server for this viewer; a Directory-only viewer gets none. --}}
                 @if ($canViewRecords)

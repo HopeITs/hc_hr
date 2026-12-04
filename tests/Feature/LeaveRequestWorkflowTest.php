@@ -14,7 +14,9 @@ use App\Models\TaskAttempt;
 use App\Models\User;
 use App\Notifications\ActionLeaveRequest;
 use App\Notifications\HRSawLeaveRequest;
+use App\Notifications\LeaveAlternativeAssigned;
 use App\Notifications\LeaveAlternativeChanged;
+use App\Notifications\LeaveAlternativeReleased;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\NewLeaveRequest;
 use App\Services\LeaveNotificationService;
@@ -2470,6 +2472,197 @@ class LeaveRequestWorkflowTest extends TestCase
         Notification::assertNotSentTo($leave->leaveBalance->contract->employee->account, LeaveAlternativeChanged::class);
     }
 
+    // --- The alternative employee is told ------------------------------------
+
+    public function test_the_named_alternative_is_told_when_the_leave_is_accepted(): void
+    {
+        [$hr, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->forceFill(['alternative_employee_id' => $named])->saveQuietly();
+        Notification::fake();
+
+        Livewire::actingAs($hr)
+            ->test(AllLeaveRequestModule::class)
+            ->call('openDecision', $leave->id)
+            ->set('form.status', LeaveRequestStatus::Accepted)
+            ->call('submitDecision')
+            ->assertHasNoErrors();
+
+        $requester = $leave->leaveBalance->contract->employee->account;
+        $from = $leave->start_at->format('Y-m-d');
+        $to = $leave->end_at->format('Y-m-d');
+
+        Notification::assertSentTo($namedUser, LeaveAlternativeAssigned::class, function (LeaveAlternativeAssigned $notification) use ($namedUser, $from, $to) {
+            $data = $notification->toArray($namedUser);
+
+            return $data['title']['ar'] === 'أنت الموظف البديل في إجازة'
+                && str_contains($data['body']['en'], 'Test Employee')
+                && str_contains($data['body']['en'], "from {$from} to {$to}")
+                && str_contains($data['body']['ar'], "من {$from} إلى {$to}")
+                // Informational: the alternative may not open the request itself.
+                && ! isset($data['subject'], $data['url']);
+        });
+        Notification::assertSentTimes(LeaveAlternativeAssigned::class, 1);
+        Notification::assertNotSentTo($requester, LeaveAlternativeAssigned::class);
+    }
+
+    public function test_the_alternative_the_decider_names_is_told_and_the_one_never_told_hears_nothing(): void
+    {
+        [$hr, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $other = $this->colleagueOf($leave, 'other', 'Omar');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $otherUser = $this->accountFor($other, 'omar@example.test');
+        $leave->forceFill(['alternative_employee_id' => $named])->saveQuietly();
+        Notification::fake();
+
+        Livewire::actingAs($hr)
+            ->test(AllLeaveRequestModule::class)
+            ->call('openDecision', $leave->id)
+            ->set('form.status', LeaveRequestStatus::Accepted)
+            ->set('form.decision_alternative', $other)
+            ->call('submitDecision')
+            ->assertHasNoErrors();
+
+        Notification::assertSentTo($otherUser, LeaveAlternativeAssigned::class);
+        // Named only on a pending request, so never told: nothing to take back.
+        Notification::assertNotSentTo($namedUser, LeaveAlternativeAssigned::class);
+        Notification::assertNotSentTo($namedUser, LeaveAlternativeReleased::class);
+    }
+
+    public function test_a_pending_or_rejected_request_tells_the_alternative_nothing(): void
+    {
+        [$hr, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->forceFill(['alternative_employee_id' => $named])->saveQuietly();
+        Notification::fake();
+
+        app(LeaveNotificationService::class)->sendNewRequest($leave->fresh(), $leave->leaveBalance->contract->employee->account);
+
+        Livewire::actingAs($hr)
+            ->test(AllLeaveRequestModule::class)
+            ->call('openDecision', $leave->id)
+            ->set('form.status', LeaveRequestStatus::Rejected)
+            ->set('form.reject_reason', 'No cover.')
+            ->call('submitDecision')
+            ->assertHasNoErrors();
+
+        Notification::assertNothingSentTo($namedUser);
+    }
+
+    public function test_cancelling_an_accepted_leave_releases_its_alternative(): void
+    {
+        Notification::fake();
+        [$employeeUser, $leave] = $this->acceptedFutureLeave();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->forceFill(['alternative_employee_id' => $named])->saveQuietly();
+
+        Livewire::actingAs($employeeUser)
+            ->test(MyLeaveRequestTable::class)
+            ->call('cancelLeave', ['id' => $leave->id])
+            ->assertHasNoErrors();
+
+        Notification::assertSentTo($namedUser, LeaveAlternativeReleased::class, function (LeaveAlternativeReleased $notification) use ($namedUser) {
+            $data = $notification->toArray($namedUser);
+
+            return $notification->reason === LeaveAlternativeReleased::CANCELLED
+                && str_contains($data['body']['en'], 'was cancelled')
+                && str_contains($data['body']['ar'], 'أُلغيت إجازة');
+        });
+    }
+
+    public function test_an_objection_to_an_accepted_leave_releases_its_alternative_but_not_to_a_rejected_one(): void
+    {
+        [$hr, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->update([
+            'status' => LeaveRequestStatus::Accepted, 'approved_at' => now(), 'computed_hours' => 16,
+            'alternative_employee_id' => $named,
+        ]);
+        $leave->leaveBalance->update(['used' => 16]);
+        Notification::fake();
+
+        app(\App\Services\LeaveRequestReview::class)->object($leave->id, $hr, 'Dates overlap the center audit.');
+
+        Notification::assertSentTo($namedUser, LeaveAlternativeReleased::class, fn ($n) => $n->reason === LeaveAlternativeReleased::REOPENED);
+
+        // A rejected request was never covered: objecting to it tells them nothing.
+        $leave->refresh()->update(['status' => LeaveRequestStatus::Rejected, 'reject_reason' => 'No.', 'approved_at' => now()]);
+        Notification::fake();
+
+        app(\App\Services\LeaveRequestReview::class)->object($leave->id, $hr, 'Please look again.');
+
+        Notification::assertNothingSentTo($namedUser);
+    }
+
+    public function test_hr_replacing_the_alternative_of_an_accepted_leave_tells_both(): void
+    {
+        [$hr, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $other = $this->colleagueOf($leave, 'other', 'Omar');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $otherUser = $this->accountFor($other, 'omar@example.test');
+        $leave->update([
+            'status' => LeaveRequestStatus::Accepted, 'approved_at' => now(), 'computed_hours' => 16,
+            'alternative_employee_id' => $named,
+        ]);
+        Notification::fake();
+
+        Livewire::actingAs($hr)
+            ->test(AllLeaveRequestModule::class)
+            ->call('edit', $leave->id)
+            ->set('form.alternative_employee', $other)
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $this->assertSame($other, (int) $leave->fresh()->alternative_employee_id);
+        Notification::assertSentTo($namedUser, LeaveAlternativeReleased::class, fn ($n) => $n->reason === LeaveAlternativeReleased::REPLACED);
+        Notification::assertSentTo($otherUser, LeaveAlternativeAssigned::class, fn ($n) => $n->periodChanged === false);
+        Notification::assertNotSentTo($namedUser, LeaveAlternativeAssigned::class);
+    }
+
+    public function test_an_edit_of_an_accepted_leave_tells_a_kept_alternative_only_when_the_period_moved(): void
+    {
+        [, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->update(['status' => LeaveRequestStatus::Accepted, 'alternative_employee_id' => $named]);
+        $notifications = app(LeaveNotificationService::class);
+
+        Notification::fake();
+        $notifications->sendAcceptedLeaveEdited($leave->fresh(), $named, periodChanged: false);
+        Notification::assertNothingSentTo($namedUser);
+
+        $notifications->sendAcceptedLeaveEdited($leave->fresh(), $named, periodChanged: true);
+        Notification::assertSentTo($namedUser, LeaveAlternativeAssigned::class, function (LeaveAlternativeAssigned $notification) use ($namedUser) {
+            $data = $notification->toArray($namedUser);
+
+            return $notification->periodChanged
+                && $data['title']['en'] === 'The leave you cover has moved'
+                && str_contains($data['body']['ar'], 'التي أنت بديل فيها');
+        });
+    }
+
+    public function test_an_hourly_leave_reads_its_date_and_hours(): void
+    {
+        [, $leave] = $this->createPendingDecisionFixture();
+        $day = self::workingMonday();
+        $leave->forceFill([
+            'type' => 'hour',
+            'start_at' => $day->copy()->setTime(9, 0),
+            'end_at' => $day->copy()->setTime(11, 30),
+        ])->saveQuietly();
+
+        $data = (new LeaveAlternativeAssigned($leave->fresh()))->toArray($leave->leaveBalance->contract->employee->account);
+
+        $this->assertStringContainsString('on '.$day->format('Y-m-d').' from 09:00 to 11:30', $data['body']['en']);
+        $this->assertStringContainsString('في '.$day->format('Y-m-d').' من الساعة 09:00 إلى 11:30', $data['body']['ar']);
+    }
+
     public function test_m19_a_manager_from_another_city_cannot_open_or_change_the_decision(): void
     {
         [, $leave] = $this->createPendingDecisionFixture();
@@ -3092,6 +3285,11 @@ class LeaveRequestWorkflowTest extends TestCase
         ]);
 
         return $colleagueId;
+    }
+
+    private function accountFor(int $employeeId, string $email): User
+    {
+        return User::query()->create(['employee_id' => $employeeId, 'email' => $email, 'password' => 'password']);
     }
 
     /** $employeeId away for the whole of $day, with a request of $status. */

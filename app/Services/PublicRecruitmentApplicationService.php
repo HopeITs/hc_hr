@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\RecruitmentApplicationStatus;
 use App\Exceptions\PublicRecruitmentSubmissionException;
+use App\Exceptions\PublicRecruitmentUnavailableException;
 use App\Exceptions\UnsafeRecruitmentFileException;
 use App\Jobs\SendRecruitmentResponseReceipt;
 use App\Models\City;
@@ -49,6 +50,7 @@ class PublicRecruitmentApplicationService
         ?User $actor = null,
     ): array {
         $this->assertAllowedEnvelope($input);
+        $this->refuseNoApplicationCampaign($token);
 
         $submissionKey = Str::lower(trim((string) ($input['submission_key'] ?? '')));
         if (preg_match('/^[a-f0-9]{64}$/', $submissionKey) !== 1) {
@@ -353,6 +355,25 @@ class PublicRecruitmentApplicationService
                     $user->notify(new RecruitmentApplicationReceived((int) $application->applicant_id));
                 }
             });
+    }
+
+    /**
+     * M5: a campaign with no application stage takes no application, however
+     * the post was made. Refused first, with the generic reason, so nothing
+     * about the request decides the answer. An unknown token is left to the
+     * usual path below.
+     */
+    private function refuseNoApplicationCampaign(string $token): void
+    {
+        try {
+            $campaign = $this->links->campaignForPage($token);
+        } catch (PublicRecruitmentUnavailableException) {
+            return;
+        }
+
+        if ($campaign->isNoApplication()) {
+            throw PublicRecruitmentSubmissionException::because('generic');
+        }
     }
 
     /** @param array<string, mixed> $input */

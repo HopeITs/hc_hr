@@ -10,6 +10,7 @@
             $wire.close().then(() => t && t.isConnected && t.focus());
         },
     }"
+    x-on:chat-start.window="$wire.employeeId && $wire.close()"
     x-on:employee-drawer.window="trigger = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : [...document.querySelectorAll(`[data-employee-open='${$event.detail.id}']`)].find(el => el.offsetParent !== null) ?? null; $wire.open($event.detail.id)">
     @if($employee)
         @php
@@ -120,9 +121,11 @@
                         </div>
                     @endforeach
 
-                    @if($email)
-                        <div>
+                    @if($email || \App\Services\Chat\ChatDirectory::canMessage(auth()->user(), $employee->id))
+                        <div class="space-y-2">
                             <h3 class="mb-2 text-small font-bold uppercase text-ink-2">{{ __('general.contact') }}</h3>
+                            <x-chat.message-button :employee="$employee" variant="row" />
+                            @if($email)
                             <a href="{{ $mailto }}"
                                class="flex items-center gap-2 rounded-surface border border-line-soft px-3 py-2 text-body font-medium text-ink transition hover:border-ink-3 hover:bg-surface">
                                 <span class="flex size-7 shrink-0 items-center justify-center rounded-surface bg-surface text-ink-2">
@@ -130,6 +133,7 @@
                                 </span>
                                 <span class="truncate" dir="ltr">{{ $email }}</span>
                             </a>
+                            @endif
                         </div>
                     @endif
                 </div>

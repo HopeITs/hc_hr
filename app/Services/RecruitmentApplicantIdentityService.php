@@ -131,4 +131,66 @@ class RecruitmentApplicantIdentityService
             ]);
         });
     }
+
+    /**
+     * M5: the person HR is adding by hand, found or created.
+     *
+     * With an email, exactly findOrCreate(): the email is the identity, as
+     * for every other path. Without one, the phone stands in for it, but only
+     * when exactly one applicant already holds that number (the duplicate
+     * detector's key: the last nine digits). Families and offices share
+     * lines, so two or more holders is not a match: a new person is created
+     * and the detector flags them as a possible duplicate, as it does for
+     * everyone else. A person created without an email has no identity key;
+     * the first email they later apply with starts its own record.
+     *
+     * Either way an existing record only gets its blanks filled: HR typed
+     * what the candidate said, which proves no more than a public form does.
+     *
+     * @param  array{full_name: string, email?: ?string, phone: string, city_id?: ?int, source: string}  $data
+     */
+    public function findOrCreateForHr(array $data): RecruitmentApplicant
+    {
+        $email = $this->normalizeEmail((string) ($data['email'] ?? ''));
+
+        if ($email !== '') {
+            return $this->findOrCreate(['email' => $email] + $data);
+        }
+
+        $phoneNormalized = $this->normalizePhone($data['phone']);
+        $key = app(RecruitmentDuplicateApplicantDetector::class)->phoneMatchKey($phoneNormalized);
+
+        return DB::transaction(function () use ($data, $phoneNormalized, $key): RecruitmentApplicant {
+            $holders = $key === null ? collect() : RecruitmentApplicant::query()
+                ->where('phone_match_key', $key)
+                ->whereNull('anonymized_at')
+                ->lockForUpdate()
+                ->limit(2)
+                ->get();
+
+            if ($holders->count() === 1) {
+                $applicant = $holders->first();
+                $applicant->forceFill([
+                    ...$this->writableFields($applicant, [
+                        'full_name' => $data['full_name'],
+                        'phone_normalized' => $phoneNormalized,
+                        'city_id' => $data['city_id'] ?? null,
+                    ], verified: false),
+                    'last_seen_at' => now(),
+                ])->save();
+
+                return $applicant;
+            }
+
+            return RecruitmentApplicant::query()->create([
+                'full_name' => $data['full_name'],
+                'email_normalized' => null,
+                'phone_normalized' => $phoneNormalized,
+                'identity_key_hash' => null,
+                'city_id' => $data['city_id'] ?? null,
+                'source' => $data['source'],
+                'last_seen_at' => now(),
+            ]);
+        });
+    }
 }

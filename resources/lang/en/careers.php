@@ -5,6 +5,11 @@ return [
     'meta_description' => 'Volunteer and career opportunities at Christian Hope Center.',
     'we_are_hiring' => 'We Are Hiring',
     'invitation_only' => 'Invitation only',
+    // M5: a vacancy announced without an application stage.
+    'no_application' => [
+        'title' => 'No online application for this vacancy',
+        'body' => 'Our team contacts candidates directly for an interview. If you know someone suited to this role, put them in touch with the center.',
+    ],
     'age_help' => 'Applicants must be between :minimum and :maximum years old on the day they apply.',
     'age_ineligible' => 'You cannot apply because your age is outside the required range of :minimum–:maximum years.',
     'phone_help' => 'Enter 10 digits beginning with 09.',

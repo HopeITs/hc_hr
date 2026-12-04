@@ -162,6 +162,18 @@ class RecruitmentApplication extends Model
         return $this->hasOne(RecruitmentJobOffer::class, 'application_id');
     }
 
+    /** M5: who added this candidate by hand; null for every application made by the candidate. */
+    public function addedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'added_by_user_id');
+    }
+
+    /** M5: added by HR to a campaign with no application stage. */
+    public function wasAddedByHr(): bool
+    {
+        return $this->added_by_user_id !== null;
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         return app(RecruitmentScopeResolver::class)->scopeApplications($query, $user);

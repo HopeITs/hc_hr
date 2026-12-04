@@ -68,6 +68,8 @@
         'moon' => '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
         'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
         'send' => '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+        'chat' => '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.2A8 8 0 1 1 21 12z"/>',
+        'external' => '<path d="M14 4h6v6M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
     ];
     $fill = in_array($name, ['play', 'bolt', 'dot'], true) ? 'currentColor' : 'none';
 @endphp
