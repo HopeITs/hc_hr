@@ -162,7 +162,7 @@ class LeaveChainSimulationTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', $start)
             ->set('form.end_at', $end)
-            ->set('form.reason', 'Family visit.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Family visit.')
             ->call('confirmSave')->assertHasNoErrors()
             ->call('processSave')->assertHasNoErrors();
 

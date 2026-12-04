@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\LeaveReason;
 use App\Enums\LeaveRequestStatus;
 use App\Services\LeaveRequestPricing;
 use DateTimeInterface;
@@ -23,7 +24,7 @@ class LeaveRequest extends Model
     public const STARTS_SOON_DAYS = 2;
 
     protected $fillable = [
-        'leave_balance_id', 'type', 'start_at', 'end_at', 'reason',
+        'leave_balance_id', 'type', 'start_at', 'end_at', 'reason', 'reason_category',
         'approved_by', 'approved_at', 'hr_approved', 'reject_reason', 'status',
         'alternative_employee_id',
         // Pricing snapshot (A3-D D-5) and the December exception flag (D-7).
@@ -43,7 +44,28 @@ class LeaveRequest extends Model
         'computed_hours' => 'float',
         'is_exceptional' => 'boolean',
         'manager_approved_at' => 'datetime',
+        'reason_category' => LeaveReason::class,
     ];
+
+    /**
+     * The reason as people read it: the picked reason, then what was written.
+     * A request from before the list (no category) shows its text alone.
+     */
+    public function reasonText(): string
+    {
+        $details = trim((string) $this->reason);
+        $category = $this->reason_category;
+
+        if (! $category instanceof LeaveReason) {
+            return $details;
+        }
+
+        if ($details === '' || $category === LeaveReason::Other) {
+            return $details !== '' ? $details : $category->label();
+        }
+
+        return $category->label().' — '.$details;
+    }
 
     /**
      * T1: an exceptional December leave the direct manager approved, still

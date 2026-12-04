@@ -203,7 +203,7 @@
 
                     <div class="rounded-xl border border-line-soft p-4 sm:col-span-2">
                         <dt class="text-small text-ink-2">@lang('general.reason')</dt>
-                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reason }}</dd>
+                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reasonText() }}</dd>
                     </div>
                 </dl>
 

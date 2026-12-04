@@ -577,10 +577,13 @@
     display: none;
 }
 
+/* The words keep their natural width and the bar takes what is left (at most 160px):
+   on a phone-wide tile a fixed 160px bar squeezed the type and the figures to one letter. */
 .hc-leaves-bar {
     display: block;
-    flex: 0 1 160px;
-    min-width: 60px;
+    flex: 1 1 0;
+    min-width: 40px;
+    max-width: 160px;
     height: 8px;
     overflow: hidden;
     border-radius: var(--radius-round);

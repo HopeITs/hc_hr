@@ -115,6 +115,8 @@ class LeaveRequestByAssistantTest extends TestCase
             'start' => '2026-11-23',
             'end' => '2026-11-23',
             'reason' => 'A valid one-day request.',
+            'reason_category' => null,
+            'reason_text' => 'A valid one-day request.',
             'alternative_employee_id' => $this->managerEmployeeId,
             'alternative_employee' => 'Rami Haddad',
             'is_exceptional' => false,
@@ -171,6 +173,30 @@ class LeaveRequestByAssistantTest extends TestCase
         $this->assertSame('hour', $result['proposal']['type']);
         $this->assertSame('2026-11-24 10:00', $result['proposal']['start']);
         $this->assertSame('2026-11-24 12:00', $result['proposal']['end']);
+    }
+
+    public function test_an_annual_leave_keeps_the_reason_picked_from_the_list(): void
+    {
+        $proposal = $this->draft([
+            'leave_balance_id' => $this->annual->id, 'type' => 'day',
+            'start' => '2026-11-25', 'end' => '2026-11-25',
+            'reason_category' => 'travel', 'reason' => 'Visiting my sister in Beirut.',
+        ]);
+
+        $this->assertSame('travel', $proposal['reason_category']);
+        $this->assertSame(__('leaves.reasons.travel').' — Visiting my sister in Beirut.', $proposal['reason_text']);
+
+        $request = app(LeaveRequestSubmitter::class)->submit($this->user, $proposal, 'draft-reason');
+
+        $this->assertSame(\App\Enums\LeaveReason::Travel, $request->reason_category);
+
+        // A value outside the list is dropped, and the written reason is kept as "other".
+        $other = $this->draft([
+            'leave_balance_id' => $this->annual->id, 'type' => 'day',
+            'start' => '2026-11-26', 'end' => '2026-11-26',
+            'reason_category' => 'holiday', 'reason' => 'A quiet day at home.',
+        ]);
+        $this->assertSame('other', $other['reason_category']);
     }
 
     public function test_the_draft_reaches_the_reply_and_the_model_is_told_it_is_not_submitted(): void

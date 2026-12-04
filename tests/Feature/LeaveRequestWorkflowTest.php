@@ -134,7 +134,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', self::workingMonday()->toDateString())
             ->set('form.end_at', self::workingMonday()->addDay()->toDateString())
-            ->set('form.reason', 'Final end-to-end confirmation scenario.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Final end-to-end confirmation scenario.')
             ->call('confirmSave')
             ->assertHasNoErrors();
     }
@@ -150,7 +150,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', self::workingMonday()->toDateString())
             ->set('form.end_at', self::workingMonday()->addDay()->toDateString())
-            ->set('form.reason', 'Alternative without an active contract.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Alternative without an active contract.')
             ->set('form.alternative_employee', $outsiderId)
             ->call('processSave')
             ->assertHasErrors(['form.alternative_employee']);
@@ -170,7 +170,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', self::workingMonday()->toDateString())
             ->set('form.end_at', self::workingMonday()->addDay()->toDateString())
-            ->set('form.reason', 'Verify the stored alternative employee.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Verify the stored alternative employee.')
             ->set('form.alternative_employee', $alternativeEmployeeId)
             ->set('form.status', LeaveRequestStatus::Accepted)
             ->call('processSave')
@@ -212,7 +212,7 @@ class LeaveRequestWorkflowTest extends TestCase
             'alternative-then-dates' => $dates($dialog->set('form.alternative_employee', $alternativeEmployeeId)),
         };
 
-        $dialog->set('form.reason', 'Verify the stored alternative employee.')
+        $dialog->set('form.reason_category', 'other')->set('form.reason', 'Verify the stored alternative employee.')
             ->call('confirmSave')
             ->assertHasNoErrors();
 
@@ -246,7 +246,7 @@ class LeaveRequestWorkflowTest extends TestCase
         $this->assertStringNotContainsString('select2', substr($html, strpos($html, 'id="alternative_employee"') - 400, 800));
 
         $dialog->set('form.alternative_employee', '')
-            ->set('form.reason', 'No cover needed.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'No cover needed.')
             ->call('confirmSave')
             ->assertHasNoErrors();
 
@@ -282,7 +282,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', self::workingMonday()->toDateString())
             ->set('form.end_at', self::workingMonday()->addDay()->toDateString())
-            ->set('form.reason', 'Forged balance request.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Forged balance request.')
             ->call('processSave')
             ->assertHasErrors(['form.leave_balance_id']);
 
@@ -1318,7 +1318,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->assertSet('formModal', false)
             ->assertNotDispatched('confirm-dialog')
             ->call('create')
-            ->set('form.reason', 'Typed by HR')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Typed by HR')
             ->call('requestClose', 'formModal')
             ->assertSet('formModal', true)
             ->assertDispatched('confirm-dialog', method: 'discardChanges', payload: 'formModal')
@@ -1468,7 +1468,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->assertSee($employee->name)
             ->assertDontSeeHtml('id="employee_id"');
 
-        $component->set('form.reason', 'Changed by the direct manager')
+        $component->set('form.reason_category', 'other')->set('form.reason', 'Changed by the direct manager')
             ->call('confirmSave')
             ->assertHasNoErrors()
             ->call('processSave')
@@ -1501,7 +1501,7 @@ class LeaveRequestWorkflowTest extends TestCase
         Livewire::actingAs($manager)
             ->test(AllLeaveRequestModule::class)
             ->call('edit', $leave->id)
-            ->set('form.reason', 'Changed by the direct manager')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Changed by the direct manager')
             ->call('processSave')
             ->assertHasNoErrors()
             ->assertDispatched('leaveRequestSaved');
@@ -2296,7 +2296,7 @@ class LeaveRequestWorkflowTest extends TestCase
             ->set('form.type', 'day')
             ->set('form.start_at', self::workingMonday()->toDateString())
             ->set('form.end_at', self::workingMonday()->addDay()->toDateString())
-            ->set('form.reason', 'Cover by someone who is away.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Cover by someone who is away.')
             ->assertViewHas('alternativeEmployees', fn ($list) => $list->contains('id', $free) && ! $list->contains('id', $busy))
             ->set('form.alternative_employee', $busy)
             ->call('processSave')

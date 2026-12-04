@@ -1,6 +1,28 @@
 <?php
 
 return [
+    // The reason of an annual or unpaid leave, picked from a fixed list (App\Enums\LeaveReason).
+    'reasons' => [
+        'travel' => 'Travel',
+        'family' => 'Family matter',
+        'home_repairs' => 'Home repairs',
+        'rest' => 'Rest',
+        'overtime_compensation' => 'Overtime off',
+        'medical_appointment' => 'Doctor visit',
+        'official_errand' => 'Paperwork',
+        'study_exam' => 'Study or exam',
+        'social_occasion' => 'Social occasion',
+        'other' => 'Other reason',
+        'legend' => 'Reason for the leave',
+        'details' => 'Reason details',
+        'details-optional' => 'Details (optional)',
+        'details-hint-other' => 'Write the reason clearly.',
+        'details-hint-soon' => 'This leave starts very soon, so write the reason clearly for whoever decides.',
+        'details-hint-optional' => 'You may add a few words. Your manager and HR see them.',
+        'choose' => 'Choose the reason for the leave from the list.',
+        'details-required' => 'Write the reason details.',
+    ],
+
     // My leaves: the balances nobody has used yet fold away (annual, and any type in use, stay).
     'balances' => [
         'show-others' => '{1} Show the other balance|[2,*] Show the other :count balances',

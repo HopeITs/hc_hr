@@ -525,6 +525,11 @@ class MyLeaveRequestModule extends Component
         $field = Str::after($property, 'form.');
         $this->form->resetErrorBag($field);
 
+        // Another reason may not need the details: their error goes with the old choice.
+        if ($field === 'reason_category') {
+            $this->form->resetErrorBag('reason');
+        }
+
         if (! in_array($field, ['leave_balance_id', 'type', 'start_at', 'end_at', 'leave_date', 'start_hour', 'end_hour'], true)) {
             return;
         }
@@ -735,7 +740,7 @@ class MyLeaveRequestModule extends Component
         $projected = $impact['projected'] ?? null;
         $warnings = $impact['warnings'] ?? [];
         $date = $this->form->leave_date;
-        $reason = $this->form->reason;
+        $reason = $this->form->reasonPreview();
 
         return Blade::render(
             '<x-leave.request-confirmation
