@@ -128,10 +128,12 @@ class PhoneShellTest extends TestCase
 
         // A viewport-height cap on a phone sheet hid the Submit button below a second scroller.
         $this->assertStringNotContainsString('max-h-[60vh]', $view);
-        $this->assertStringContainsString('dialog:max-h-[60dvh]', $view);
+        // On a tablet or desktop the form scrolls in its own box, as tall as the screen allows
+        // (the screen less the title bar and the dialog's margins), not a fixed 60% of it.
+        $this->assertStringContainsString('dialog:max-h-[calc(100dvh-10rem)] dialog:overflow-y-auto', $view);
 
         // Submit and Cancel live in one bar the sheet pins; Cancel is a plain button (never submits).
-        $this->assertMatchesRegularExpression('/<x-modal\.actions data-testid="leave-form-actions">.*?wire:click="confirmSave".*?x-on:click="close\(\)"/s', $view);
+        $this->assertMatchesRegularExpression('/<x-modal\.actions data-testid="leave-form-actions"[^>]*>.*?wire:click="confirmSave".*?x-on:click="close\(\)"/s', $view);
     }
 
     public function test_every_editable_leave_dialog_uses_the_pinned_action_bar(): void
@@ -146,6 +148,8 @@ class PhoneShellTest extends TestCase
         $bar = $this->render('<x-modal.actions><button>Save</button></x-modal.actions>');
         $this->assertStringContainsString('data-sheet-actions', $bar);
         $this->assertStringContainsString('sheet:sticky sheet:bottom-0', $bar);
+        // Pinned on a tablet or desktop dialog too, so Submit never sits below the fold of a long form.
+        $this->assertStringContainsString('dialog:sticky dialog:bottom-0', $bar);
         $this->assertStringContainsString('env(safe-area-inset-bottom)', $bar);
     }
 
