@@ -116,20 +116,29 @@
                  there for viewers who get that tier ($yearsOfService is null otherwise). --}}
             @php
                 $summary = array_values(array_filter([
-                    $yearsOfService !== null ? [__('general.years-of-service'), $yearsOfService, 'icons.clock'] : null,
-                    [trans_choice('general.center', 1), $currentPosition?->center?->name ?? $notSpecified, 'icons.map-pin'],
-                    [__('general.contract-status'), $upcomingContract
-                        ? __('general.contract-starts-on', ['date' => $formatDate($upcomingContract->start_date)])
-                        : ($currentContract ? __('general.active') : __('general.inactive')), 'icons.contracts'],
+                    $yearsOfService !== null ? [__('general.years-of-service'), $yearsOfService, 'icons.clock', null] : null,
+                    [trans_choice('general.center', 1), $currentPosition?->center?->name ?? $notSpecified, 'icons.map-pin', null],
+                    // Drawn as the status pill, like the contract lists and the career history, not as plain text.
+                    [__('general.contract-status'), null, 'icons.contracts', $upcomingContract
+                        ? ['tone' => 'wait', 'icon' => 'calendar', 'label' => __('general.contract-starts-on', ['date' => $formatDate($upcomingContract->start_date)])]
+                        : ($currentContract ? \App\Enums\ContractStatus::for($currentContract) : \App\Enums\ContractStatus::Inactive)],
                 ]));
             @endphp
             <dl data-tour="profile.summary" class="relative grid grid-cols-1 divide-line-soft border-t border-line-soft bg-soft/60 sm:grid-cols-3 sm:divide-x rtl:sm:divide-x-reverse">
-                @foreach ($summary as [$label, $value, $icon])
+                @foreach ($summary as [$label, $value, $icon, $pill])
                     <div class="flex min-w-0 items-center gap-3 px-4 py-3 sm:px-8">
                         <x-dynamic-component :component="$icon" class="size-5 shrink-0 text-ink-3" />
                         <div class="min-w-0">
                             <dt class="truncate text-caption font-semibold text-ink-2">{{ $label }}</dt>
-                            <dd class="truncate text-body font-bold text-ink">{{ $value }}</dd>
+                            <dd class="truncate text-body font-bold text-ink">
+                                @if ($pill instanceof \App\Support\Status\HasStatusTone)
+                                    <x-status class="mt-0.5" :status="$pill" />
+                                @elseif ($pill)
+                                    <x-status class="mt-0.5" :tone="$pill['tone']" :icon="$pill['icon']" :label="$pill['label']" />
+                                @else
+                                    {{ $value }}
+                                @endif
+                            </dd>
                         </div>
                     </div>
                 @endforeach
