@@ -123,7 +123,8 @@ class RecruitmentInterviewDemoSeeder extends Seeder
 
         $interview = RecruitmentInterview::query()->create([
             'application_id' => $application->getKey(),
-            'interview_type' => $type,
+            // Numbered by the model (1, 2, 3 … per application); the plan's round names the objective.
+            'objective' => ['hr' => 'hr_evaluation', 'technical' => 'technical_assessment', 'final' => 'final_interview'][$type] ?? null,
             'status' => $status,
             'scheduled_at' => $start,
             'ends_at' => $start->copy()->addMinutes($minutes),

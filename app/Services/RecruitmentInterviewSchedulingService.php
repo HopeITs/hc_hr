@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\RecruitmentApplicationStatus as ApplicationStatus;
 use App\Enums\RecruitmentInterviewLocationType as Location;
 use App\Enums\RecruitmentInterviewStatus as Status;
-use App\Enums\RecruitmentInterviewType as Type;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentInterview;
 use App\Models\RecruitmentInterviewNotice as Notice;
@@ -113,7 +112,7 @@ class RecruitmentInterviewSchedulingService
     }
 
     /**
-     * @param  array{type?: mixed, startsAt?: mixed, duration?: mixed, locationType?: mixed, locationValue?: mixed, meetingUrl?: mixed, participants?: mixed}  $input
+     * @param  array{objective?: mixed, startsAt?: mixed, duration?: mixed, locationType?: mixed, locationValue?: mixed, meetingUrl?: mixed, participants?: mixed}  $input
      */
     public function schedule(User $actor, RecruitmentApplication $application, array $input, bool $notifyCandidate = true): RecruitmentInterview
     {
@@ -134,7 +133,9 @@ class RecruitmentInterviewSchedulingService
 
             $interview = RecruitmentInterview::query()->forceCreate([
                 'application_id' => $locked->getKey(),
-                'interview_type' => $details['type'],
+                // Under the application's row lock, so no one else is numbering it now.
+                'interview_number' => RecruitmentInterview::nextNumberFor($locked->getKey()),
+                'objective' => $details['objective'],
                 'status' => Status::Scheduled,
                 'scheduled_at' => $details['starts'],
                 'ends_at' => $details['ends'],
@@ -175,7 +176,8 @@ class RecruitmentInterviewSchedulingService
                 causer: $actor,
                 properties: [
                     'application_id' => $locked->getKey(),
-                    'type' => $details['type'],
+                    'interview_number' => $interview->interview_number,
+                    'objective' => $details['objective'],
                     'scheduled_at' => $details['starts']->toIso8601String(),
                     'ends_at' => $details['ends']->toIso8601String(),
                     'location_type' => $details['location_type'],
@@ -198,7 +200,7 @@ class RecruitmentInterviewSchedulingService
     /**
      * Edits an open interview. A change of time or place is a reschedule: it
      * needs a reason, moves the status to Rescheduled, and is kept in the
-     * history. Type and participant changes are recorded in the activity log.
+     * history. Objective and participant changes are recorded in the activity log.
      *
      * $expectedStatus / $expectedStartsAt are what the user was looking at;
      * if someone else changed the interview since, this refuses.
@@ -308,9 +310,11 @@ class RecruitmentInterviewSchedulingService
                 );
             }
 
-            if ($details['type'] !== $locked->interview_type) {
-                $changes['type'] = ['from' => $locked->interview_type, 'to' => $details['type']];
-                $locked->interview_type = $details['type'];
+            // The interview's number never changes; only what it is for can.
+            // A caller that does not send an objective (a pure reschedule) keeps it.
+            if (array_key_exists('objective', $input) && $details['objective'] !== $locked->objective) {
+                $changes['objective'] = ['from' => $locked->objective, 'to' => $details['objective']];
+                $locked->objective = $details['objective'];
             }
 
             [$added, $removed, $roleChanged] = $this->syncParticipants($actor, $locked, $existing, $participants);
@@ -538,15 +542,17 @@ class RecruitmentInterviewSchedulingService
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{type: string, starts: Carbon, ends: Carbon, location_type: string, location_value: ?string, meeting_url: ?string}
+     * @return array{objective: ?string, starts: Carbon, ends: Carbon, location_type: string, location_value: ?string, meeting_url: ?string}
      */
     public function validateDetails(array $input): array
     {
         $errors = [];
 
-        $type = is_string($input['type'] ?? null) ? $input['type'] : '';
-        if (! in_array($type, Type::values(), true)) {
-            $errors['type'] = __('recruitment-applicant.interviews.errors.type_required');
+        // Optional: a preset key or HR's own words. It does not decide the number.
+        $objective = is_scalar($input['objective'] ?? null) ? (trim((string) $input['objective']) ?: null) : null;
+        $maxObjective = (int) config('recruitment.interviews.objective_max_length', 120);
+        if ($objective !== null && mb_strlen($objective) > $maxObjective) {
+            $errors['objective'] = __('recruitment-applicant.interviews.errors.objective_too_long', ['max' => $maxObjective]);
         }
 
         $starts = $this->parseLocal($input['startsAt'] ?? null);
@@ -586,7 +592,7 @@ class RecruitmentInterviewSchedulingService
         }
 
         return [
-            'type' => $type,
+            'objective' => $objective,
             'starts' => $starts,
             'ends' => $starts->copy()->addMinutes($duration),
             'location_type' => $locationType,

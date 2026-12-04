@@ -1,4 +1,4 @@
-@php
+﻿@php
     use App\Enums\HiringCampaignStatus;
     use App\Enums\RecruitmentApplicationStatus as ApplicationStatus;
     use Illuminate\Support\Facades\Gate;
@@ -80,6 +80,21 @@
                                 <span class="{{ $pill }}">{{ __('recruitment-applicant.anonymized') }}</span>
                             @endif
                         </div>
+                        {{-- Mobile: status and position shown here because the aside follows the contact block below. Desktop hides this. --}}
+                        @if ($currentApplication)
+                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 lg:hidden">
+                                @php $mobileChip = $chip($currentApplication->status); @endphp
+                                <x-status :tone="$mobileChip['tone']" :icon="$mobileChip['icon']" :label="$mobileChip['label']" />
+                                <span class="text-small font-medium text-secondary-dark">{{ $currentCampaign?->vacancy?->position?->title ?? __('recruitment-applicant.no_vacancy') }}</span>
+                                @if ($nextTarget)
+                                    <button type="button" wire:click="beginStatusChange({{ $currentApplication->id }}, '{{ $nextTarget }}')" class="ms-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-control bg-primary px-3 text-small font-semibold text-white hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.decisions.actions.'$nextTarget) }}<flux:icon.arrow-right variant="micro" class="size-3.5 rtl:rotate-180" aria-hidden="true" /></button>
+                                @elseif ($currentApplication->status === ApplicationStatus::Shortlisted && Gate::allows('schedule', [\App\Models\RecruitmentInterview::class, $currentApplication]))
+                                    <a href="{{ route('recruitment.interviews.create', ['applicationId' => $currentApplication->id]) }}" wire:navigate class="ms-auto inline-flex min-h-9 items-center gap-1.5 rounded-control bg-primary px-3 text-small font-semibold text-white hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.interviews.schedule') }}<flux:icon.arrow-right variant="micro" class="size-3.5 rtl:rotate-180" aria-hidden="true" /></a>
+                                @elseif ($currentApplication->status === ApplicationStatus::Selected && Gate::allows('create', [\App\Models\RecruitmentJobOffer::class, $currentApplication]))
+                                    <a href="{{ route('recruitment.offers.create', ['applicationId' => $currentApplication->id]) }}" wire:navigate class="ms-auto inline-flex min-h-9 items-center gap-1.5 rounded-control bg-primary px-3 text-small font-semibold text-white hover:opacity-90 {{ $focus }}">{{ __('recruitment-applicant.offers.create') }}<flux:icon.arrow-right variant="micro" class="size-3.5 rtl:rotate-180" aria-hidden="true" /></a>
+                                @endif
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -268,6 +283,19 @@
                             @endif
                         </div>
 
+                        {{-- Quick jump to subsections inside this application card. --}}
+                        <nav aria-label="{{ __('recruitment-applicant.profile.quick_navigation') }}" class="flex flex-wrap gap-0.5 bg-neutral-50 px-4 py-2.5">
+                            @unless ($isDelegated)
+                                <a href="#workflow-{{ $application->id }}-section" class="inline-flex min-h-8 items-center rounded-control px-3 text-small font-medium text-secondary-dark hover:bg-line-soft sm:min-h-7 {{ $focus }}">{{ __('recruitment-applicant.profile.workflow') }}</a>
+                            @endunless
+                            <a href="#evaluation-{{ $application->id }}" class="inline-flex min-h-8 items-center rounded-control px-3 text-small font-medium text-secondary-dark hover:bg-line-soft sm:min-h-7 {{ $focus }}">{{ __('recruitment-applicant.profile.evaluation') }}</a>
+                            <a href="#documents-{{ $application->id }}" class="inline-flex min-h-8 items-center rounded-control px-3 text-small font-medium text-secondary-dark hover:bg-line-soft sm:min-h-7 {{ $focus }}">{{ __('recruitment-applicant.profile.documents') }}</a>
+                            <a href="#answers-{{ $application->id }}" class="inline-flex min-h-8 items-center rounded-control px-3 text-small font-medium text-secondary-dark hover:bg-line-soft sm:min-h-7 {{ $focus }}">{{ __('recruitment-applicant.application_answers.title') }}</a>
+                            @unless ($isDelegated)
+                                <a href="#application-{{ $application->id }}-interviews" class="inline-flex min-h-8 items-center rounded-control px-3 text-small font-medium text-secondary-dark hover:bg-line-soft sm:min-h-7 {{ $focus }}">{{ __('recruitment-applicant.profile.interviews_and_offer') }}</a>
+                            @endunless
+                        </nav>
+
                         {{-- Decisions sit first inside the application: they are what people come here to do. --}}
                         @unless ($isDelegated)
                             @php
@@ -283,7 +311,7 @@
                                 <p class="px-5 pt-5 text-small text-ink-2">{{ __('recruitment-applicant.match.screened_automatically') }}</p>
                             @endif
                             @if (! empty($targets) || $showEndorse || $application->rejectionNotice || $application->decisions->isNotEmpty())
-                                <section aria-labelledby="workflow-{{ $application->id }}" class="space-y-4 p-5">
+                                <section id="workflow-{{ $application->id }}-section" aria-labelledby="workflow-{{ $application->id }}" class="scroll-mt-24 space-y-4 p-5">
                                     <h4 id="workflow-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.workflow') }}</h4>
 
                                     @if (! empty($targets))
@@ -477,7 +505,7 @@
 
                         {{-- Evidence: how they match, and the files behind it. --}}
                         <div class="grid gap-x-8 gap-y-6 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                            <section aria-labelledby="evaluation-{{ $application->id }}" class="min-w-0">
+                            <section aria-labelledby="evaluation-{{ $application->id }}" class="min-w-0 scroll-mt-24">
                                 <h4 id="evaluation-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.evaluation') }}</h4>
                                 <div class="mt-3">
                                     @if (isset($indicatorSets[$application->id]))
@@ -501,7 +529,7 @@
                                 </div>
                             </section>
 
-                            <section aria-labelledby="documents-{{ $application->id }}" class="min-w-0">
+                            <section aria-labelledby="documents-{{ $application->id }}" class="min-w-0 scroll-mt-24">
                                 <h4 id="documents-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.documents') }} <span class="tabular-nums">({{ $application->files->count() }})</span></h4>
                                 {{-- The link appears only for users who may download; the route asks the policy again. --}}
                                 @if ($application->files->isNotEmpty())
@@ -517,7 +545,7 @@
                         </div>
 
                         {{-- Answers read like a form, not a stack of boxes: one heading per section, label above value, two columns. --}}
-                        <details class="group/answers" @if (count($answerSections) <= 2) open @endif>
+                        <details id="answers-{{ $application->id }}" class="group/answers scroll-mt-24" @if (count($answerSections) <= 2) open @endif>
                             <summary class="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 {{ $focus }} [&::-webkit-details-marker]:hidden">
                                 <span class="min-w-0">
                                     <span class="{{ $eyebrow }}">{{ __('recruitment-applicant.application_answers.title') }}</span>

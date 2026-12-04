@@ -5,7 +5,6 @@ namespace Tests\Feature\Recruitment;
 use App\Enums\HiringCampaignStatus;
 use App\Enums\RecruitmentApplicationStatus;
 use App\Enums\RecruitmentFileScanStatus;
-use App\Enums\RecruitmentInterviewType;
 use App\Livewire\Recruitment\Applicants\AddCandidate;
 use App\Livewire\Recruitment\Applicants\Index;
 use App\Livewire\Recruitment\Applicants\Show;
@@ -455,7 +454,6 @@ class RecruitmentNoApplicationCampaignTest extends TestCase
         $application = $this->add($this->keeperCampaign(), ['full_name' => 'Rana Haddad', 'phone' => '0944123456']);
 
         $interview = app(RecruitmentInterviewSchedulingService::class)->schedule($this->hr, $application, [
-            'type' => RecruitmentInterviewType::Hr,
             'startsAt' => now()->addDays(3)->setTime(10, 0)->format('Y-m-d\TH:i'),
             'duration' => 45,
             'locationType' => 'in_person',

@@ -58,6 +58,7 @@ class AddToDashboard extends Component
             ['user_id' => $user->getKey(), 'role' => DashboardLayout::roleKey($user)],
             ['layout' => $tiles->clean($user, $layout)],
         );
+        $tiles->forgetStored($user);
 
         // Undo is the same toggle again.
         $this->toast(__($on ? 'dashboard.add.removed' : 'dashboard.add.added', ['tile' => $tiles->label($this->tile, $user)]), undo: 'toggle');
@@ -87,11 +88,6 @@ class AddToDashboard extends Component
     private function layout(DashboardLayout $tiles): array
     {
         $user = auth()->user();
-        $stored = SavedDashboardLayout::query()
-            ->where('user_id', $user->getKey())
-            ->where('role', DashboardLayout::roleKey($user))
-            ->value('layout');
-
-        return $tiles->clean($user, is_string($stored) ? json_decode($stored, true) : $stored);
+        return $tiles->clean($user, $tiles->stored($user));
     }
 }

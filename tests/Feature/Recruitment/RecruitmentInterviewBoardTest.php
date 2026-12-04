@@ -3,7 +3,6 @@
 namespace Tests\Feature\Recruitment;
 
 use App\Enums\RecruitmentInterviewStatus as Status;
-use App\Enums\RecruitmentInterviewType;
 use App\Livewire\Recruitment\Interviews\Board;
 use App\Livewire\Recruitment\Interviews\Calendar;
 use App\Livewire\Recruitment\Interviews\Form;
@@ -143,7 +142,7 @@ class RecruitmentInterviewBoardTest extends TestCase
         $application = $this->shortlisted('Candidate Shared');
         $hrRound = $this->schedule($application, ['startsAt' => '2026-10-07T10:00']);
         $theirs = $this->schedule($application->fresh(), [
-            'type' => RecruitmentInterviewType::Technical,
+            'objective' => 'technical_assessment',
             'participants' => [$this->interviewer->id => Participant::ROLE_INTERVIEWER],
         ]);
         $other = $this->schedule($this->shortlisted('Candidate Other'), ['startsAt' => '2026-10-09T10:00']);
@@ -174,17 +173,14 @@ class RecruitmentInterviewBoardTest extends TestCase
     {
         $accountant = $this->shortlisted('Candidate Numbers', title: 'Accountant');
         $hrOne = $this->schedule($this->shortlisted('Candidate Alpha'), ['participants' => [$this->hr->id => Participant::ROLE_INTERVIEWER]]);
-        $technical = $this->schedule($this->shortlisted('Candidate Beta'), ['type' => RecruitmentInterviewType::Technical, 'startsAt' => '2026-10-09T10:00']);
+        $technical = $this->schedule($this->shortlisted('Candidate Beta'), ['objective' => 'technical_assessment', 'startsAt' => '2026-10-09T10:00']);
         $finance = $this->schedule($accountant, ['startsAt' => '2026-10-10T10:00']);
         $this->actingAs($this->hr);
 
         $board = Livewire::test(Board::class);
         $this->assertSame([$hrOne->id, $technical->id, $finance->id], $this->allKeys($board->viewData('lanes')));
 
-        $board->set('type', RecruitmentInterviewType::Technical);
-        $this->assertSame([$technical->id], $this->allKeys($board->viewData('lanes')));
-
-        $board->set('type', '')->set('search', 'Alpha');
+        $board->set('search', 'Alpha');
         $this->assertSame([$hrOne->id], $this->allKeys($board->viewData('lanes')));
 
         // The position title matches too.
@@ -213,15 +209,15 @@ class RecruitmentInterviewBoardTest extends TestCase
         $board->set('participant', '')->set('dateFrom', '2026-10-09')->set('dateTo', '2026-10-09');
         $this->assertSame([$technical->id], $this->allKeys($board->viewData('lanes')));
 
-        $board->set('type', RecruitmentInterviewType::Technical)->set('search', 'Beta')->set('mine', true)
+        $board->set('search', 'Beta')->set('mine', true)
             ->call('clearFilters')
-            ->assertSet('type', '')->assertSet('search', '')->assertSet('vacancy', '')
+            ->assertSet('search', '')->assertSet('vacancy', '')
             ->assertSet('campaign', '')->assertSet('applicant', '')->assertSet('participant', '')
             ->assertSet('dateFrom', '')->assertSet('dateTo', '')->assertSet('mine', false);
         $this->assertSame([$hrOne->id, $technical->id, $finance->id], $this->allKeys($board->viewData('lanes')));
 
         // Unknown values are ignored rather than trusted.
-        $board->set('type', 'lunch')->set('vacancy', '1 or 1=1');
+        $board->set('vacancy', '1 or 1=1');
         $this->assertSame([$hrOne->id, $technical->id, $finance->id], $this->allKeys($board->viewData('lanes')));
     }
 
@@ -438,7 +434,6 @@ class RecruitmentInterviewBoardTest extends TestCase
     private function schedule(RecruitmentApplication $application, array $overrides = []): RecruitmentInterview
     {
         return $this->service()->schedule($this->hr, $application, array_merge([
-            'type' => RecruitmentInterviewType::Hr,
             'startsAt' => '2026-10-08T10:00',
             'duration' => 60,
             'locationType' => 'online',

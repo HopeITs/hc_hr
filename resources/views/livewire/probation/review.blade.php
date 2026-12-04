@@ -66,7 +66,6 @@
                         </x-forms.radio-input>
                     @endforeach
                 </x-forms.radio-group>
-                <x-error-span>{{ $errors->first('decision') }}</x-error-span>
 
                 <div>
                     <x-forms.input-label for="probation-reason" required>

@@ -1,10 +1,10 @@
-{{-- One interview in the calendar: a white chip led by its status dot. Type and status are in the link text itself, not a hover-only title. --}}
+{{-- One interview in the calendar: a white chip led by its status dot. Number, objective and status are in the link text itself, not a hover-only title. --}}
 @php
     use App\Enums\RecruitmentInterviewStatus;
 
     $cancelled = $interview->status === RecruitmentInterviewStatus::Cancelled;
     $status = __('recruitment-applicant.interviews.statuses.'.$interview->status);
-    $type = __('recruitment-applicant.interviews.types.'.$interview->interview_type);
+    $type = $interview->title();
 @endphp
 <li wire:key="calendar-interview-{{ $interview->id }}">
     <a href="{{ route('recruitment.interviews.show', ['interviewId' => $interview->id]) }}" wire:navigate

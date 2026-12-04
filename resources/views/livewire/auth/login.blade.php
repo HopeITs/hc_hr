@@ -56,7 +56,6 @@
                         autocomplete="current-password"
                     />
 
-                    <x-forms.input-error field="password" input-id="password" />
                 </div>
 
                 {{-- Wraps onto two lines on a narrow phone instead of running the two labels together. --}}
