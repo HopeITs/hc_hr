@@ -92,7 +92,7 @@
                             @if ($position)
                                 {{ $position }} &middot;
                             @endif
-                            {{ __($t.'types.'.$next->interview_type) }}
+                            {{ $next->title() }}
                         </p>
 
                         <dl class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-small text-secondary-dark">
@@ -192,7 +192,7 @@
                             <div class="min-w-0 flex-1">
                                 <p class="truncate font-semibold text-neutral-900">{{ $name }}</p>
                                 <p class="truncate text-small text-secondary-medium">
-                                    {{ __($t.'types.'.$interview->interview_type) }} &middot;
+                                    {{ $interview->title() }} &middot;
                                     <time datetime="{{ $at->toIso8601String() }}">{{ $at->translatedFormat('j M') }}</time>
                                 </p>
                             </div>

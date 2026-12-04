@@ -4,7 +4,6 @@ namespace Tests\Feature\Recruitment;
 
 use App\Enums\RecruitmentApplicationStatus as AppStatus;
 use App\Enums\RecruitmentInterviewStatus as Status;
-use App\Enums\RecruitmentInterviewType;
 use App\Jobs\SendRecruitmentInterviewNotice;
 use App\Livewire\Recruitment\Applicants\Show as ApplicantShow;
 use App\Livewire\Recruitment\Interviews\Board;
@@ -119,7 +118,7 @@ class RecruitmentInterviewTest extends TestCase
         $this->actingAs($this->hr);
 
         Livewire::test(Form::class, ['applicationId' => $application->id])
-            ->set('type', RecruitmentInterviewType::Technical)
+            ->set('objective', 'technical_assessment')
             ->set('startsAt', '2026-10-08T10:30')
             ->set('duration', 45)
             ->set('locationType', 'online')
@@ -134,7 +133,9 @@ class RecruitmentInterviewTest extends TestCase
         $interview = RecruitmentInterview::query()->sole();
         $this->assertSame($application->id, $interview->application_id);
         $this->assertSame(Status::Scheduled, $interview->status);
-        $this->assertSame(RecruitmentInterviewType::Technical, $interview->interview_type);
+        $this->assertSame(1, $interview->interview_number);
+        $this->assertSame('technical_assessment', $interview->objective);
+        $this->assertNull($interview->interview_type);
         $this->assertSame('2026-10-08 10:30:00', $interview->scheduled_at->format('Y-m-d H:i:s'));
         $this->assertSame('2026-10-08 11:15:00', $interview->ends_at->format('Y-m-d H:i:s'));
         $this->assertEqualsCanonicalizing(
@@ -212,10 +213,10 @@ class RecruitmentInterviewTest extends TestCase
         $this->actingAs($this->hr);
 
         Livewire::test(Form::class, ['applicationId' => $application->id])
-            ->assertSet('type', RecruitmentInterviewType::Final);
+            ->assertSet('objective', 'final_interview');
 
         $interview = $this->schedule($application, [
-            'type' => RecruitmentInterviewType::Final,
+            'objective' => 'final_interview',
             'startsAt' => '2026-10-04T10:00',
             'participants' => [$this->interviewer->id => Participant::ROLE_INTERVIEWER],
         ]);
@@ -271,18 +272,19 @@ class RecruitmentInterviewTest extends TestCase
         Storage::disk('local')->assertMissing($media->getPathRelativeToRoot());
     }
 
-    /** [7] The type must be HR, technical or final. */
-    public function test_the_interview_type_is_one_of_hr_technical_or_final(): void
+    /** [7] The objective is optional free text or a preset, within its length; no type is asked for. */
+    public function test_the_objective_is_optional_and_bounded(): void
     {
         $application = $this->shortlisted();
 
-        $this->assertSame(['hr', 'technical', 'final'], RecruitmentInterviewType::values());
-        $this->assertValidationError(fn () => $this->schedule($application, ['type' => 'lunch']), 'type');
+        $this->assertValidationError(fn () => $this->schedule($application, ['objective' => str_repeat('x', 121)]), 'objective');
 
-        foreach (RecruitmentInterviewType::values() as $i => $type) {
-            $this->schedule($application, ['type' => $type, 'startsAt' => '2026-10-1'.$i.'T10:00']);
-        }
-        $this->assertSame(RecruitmentInterviewType::values(), RecruitmentInterview::query()->orderBy('id')->pluck('interview_type')->all());
+        $none = $this->schedule($application, ['objective' => '   ']);
+        $own = $this->schedule($application->fresh(), ['objective' => 'Meeting with the program manager', 'startsAt' => '2026-10-09T10:00']);
+
+        $this->assertNull($none->objective);
+        $this->assertSame('Meeting with the program manager', $own->objective);
+        $this->assertSame([1, 2], RecruitmentInterview::query()->orderBy('id')->pluck('interview_number')->all());
     }
 
     public function test_an_interview_cannot_overlap_for_the_same_candidate_or_participant(): void
@@ -387,7 +389,7 @@ class RecruitmentInterviewTest extends TestCase
         $this->assertCount(1, $reminders);
         $this->assertSame(1440, $reminders->first()->offset_minutes);
         $this->assertSame(Notice::STATUS_SENT, $reminders->first()->status);
-        Mail::assertSent(RecruitmentInterviewMail::class, fn (RecruitmentInterviewMail $mail) => str_contains($mail->render(), __('recruitment-applicant.interviews.mail.body.reminder', ['type' => __('recruitment-applicant.interviews.types.hr', [], 'en'), 'position' => 'IT Specialist'], 'en')));
+        Mail::assertSent(RecruitmentInterviewMail::class, fn (RecruitmentInterviewMail $mail) => str_contains($mail->render(), __('recruitment-applicant.interviews.mail.body.reminder', ['interview' => __('recruitment-applicant.interviews.number_label', ['number' => 1], 'en'), 'position' => 'IT Specialist'], 'en')));
     }
 
     /** [3] The offsets are configuration: a second reminder is a config change, not a code change. */
@@ -452,9 +454,9 @@ class RecruitmentInterviewTest extends TestCase
     {
         $application = $this->shortlisted();
 
-        $this->schedule($application, ['type' => 'hr']);
-        $this->schedule($application->fresh(), ['type' => 'technical', 'startsAt' => '2026-10-09T10:00']);
-        $this->schedule($application->fresh(), ['type' => 'final', 'startsAt' => '2026-10-12T10:00']);
+        $this->schedule($application);
+        $this->schedule($application->fresh(), ['startsAt' => '2026-10-09T10:00']);
+        $this->schedule($application->fresh(), ['startsAt' => '2026-10-12T10:00']);
 
         $this->assertSame(3, $application->interviews()->count());
         $this->assertSame(AppStatus::InterviewScheduled, $application->fresh()->status);
@@ -516,16 +518,17 @@ class RecruitmentInterviewTest extends TestCase
         $first->forceFill(['reason' => 'rewritten'])->save();
     }
 
-    /** [21] Editing only the type or participants is audited but is not a reschedule. */
+    /** [21] Editing only the objective or participants is audited but is not a reschedule. */
     public function test_editing_without_moving_is_audited_but_not_a_reschedule(): void
     {
         $interview = $this->schedule($this->shortlisted());
 
-        $interview = $this->reschedule($interview, ['type' => 'final', 'participants' => [$this->interviewer->id => Participant::ROLE_OBSERVER]], reason: null);
+        $interview = $this->reschedule($interview, ['objective' => 'final_interview', 'participants' => [$this->interviewer->id => Participant::ROLE_OBSERVER]], reason: null);
 
         $this->assertSame(Status::Scheduled, $interview->status);
         $this->assertSame(0, $interview->reschedules()->count());
-        $this->assertSame('final', $interview->interview_type);
+        $this->assertSame('final_interview', $interview->objective);
+        $this->assertSame(1, $interview->interview_number);
         $this->assertTrue(Activity::query()->where('description', 'recruitment_interview.updated')->where('subject_id', $interview->id)->exists());
     }
 
@@ -727,7 +730,7 @@ class RecruitmentInterviewTest extends TestCase
             Livewire::test(Form::class, ['applicationId' => $application->id])->html(),
             Livewire::test(Form::class, ['interviewId' => $this->schedule($application)->id])->html(),
         ] as $html) {
-            foreach (['type', 'duration', 'locationType', 'newParticipantId', 'newParticipantRole'] as $id) {
+            foreach (['objective', 'duration', 'locationType', 'newParticipantId', 'newParticipantRole'] as $id) {
                 $this->assertMatchesRegularExpression('/<select x-ref="select"[^>]*id="'.$id.'"/', $html, $id.' is a Select2 dropdown');
             }
             $this->assertSame(substr_count($html, '<select'), substr_count($html, '<select x-ref="select"'), 'No plain select is left.');
@@ -1054,7 +1057,7 @@ class RecruitmentInterviewTest extends TestCase
         $this->assertSame(AppStatus::Interviewed, $application->fresh()->status);
 
         // [30] interviewed -> interview_scheduled
-        $this->schedule($application->fresh(), ['type' => 'final', 'startsAt' => '2026-10-12T10:00']);
+        $this->schedule($application->fresh(), ['startsAt' => '2026-10-12T10:00']);
         $this->assertSame(AppStatus::InterviewScheduled, $application->fresh()->status);
 
         // [29] interview_scheduled -> rejected stays a manual decision.
@@ -1284,7 +1287,7 @@ class RecruitmentInterviewTest extends TestCase
         $requester = $this->requesterOf($first);
         $one = $this->schedule($first, ['participants' => [$this->interviewer->id => 'interviewer']]);
         $two = $this->schedule($second);
-        $round2 = $this->schedule($first->fresh(), ['type' => RecruitmentInterviewType::Final, 'startsAt' => '2026-10-09T10:00']);
+        $round2 = $this->schedule($first->fresh(), ['startsAt' => '2026-10-09T10:00']);
         $elsewhere = $this->schedule($this->shortlisted('Someone Else'));
 
         $this->assertTrue($requester->can('viewAny', RecruitmentInterview::class));
@@ -1469,7 +1472,7 @@ class RecruitmentInterviewTest extends TestCase
     private function input(array $overrides = []): array
     {
         return array_merge([
-            'type' => RecruitmentInterviewType::Hr,
+            'objective' => 'hr_evaluation',
             'startsAt' => '2026-10-08T10:00',
             'duration' => 60,
             'locationType' => 'online',
@@ -1489,7 +1492,7 @@ class RecruitmentInterviewTest extends TestCase
     {
         $interview = $interview->fresh();
         $current = [
-            'type' => $interview->interview_type,
+            'objective' => $interview->objective,
             'startsAt' => $interview->scheduled_at->format('Y-m-d\TH:i'),
             'duration' => (int) $interview->scheduled_at->diffInMinutes($interview->ends_at),
             'locationType' => $interview->location_type,

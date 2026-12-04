@@ -2,7 +2,6 @@
 @php
     use App\Enums\RecruitmentInterviewLocationType;
     use App\Enums\RecruitmentInterviewStatus;
-    use App\Enums\RecruitmentInterviewType;
 
     $focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
     $appId = (int) $interview->application_id;
@@ -21,19 +20,16 @@
 
     $position = $interview->application?->vacancy?->position?->{transColumn('title')};
 
-    // The candidate's other rounds, only as far as this user may see them (constrained when eager-loaded).
-    $others = ($interview->application?->interviews ?? collect())->where('id', '!=', $interview->id);
-    $rounds = collect(RecruitmentInterviewType::values())->map(function (string $round) use ($interview, $others) {
-        if ($round === $interview->interview_type) {
-            return ['type' => $round, 'this' => true, 'status' => $interview->status];
-        }
-
-        // Already ordered by scheduled_at: the latest one that was not called off, else the latest of all.
-        $ofType = $others->where('interview_type', $round);
-        $pick = $ofType->where('status', '!=', RecruitmentInterviewStatus::Cancelled)->last() ?? $ofType->last();
-
-        return ['type' => $round, 'this' => false, 'status' => $pick?->status];
-    });
+    // The candidate's interviews in number order — this one, and the others as far as this user may see them
+    // (constrained when eager-loaded). Long histories keep the last few around this one.
+    $track = ($interview->application?->interviews ?? collect())
+        ->where('id', '!=', $interview->id)
+        ->push($interview)
+        ->sortBy('interview_number')
+        ->values()
+        ->map(fn ($other) => ['number' => $other->interview_number, 'this' => $other->id === $interview->id, 'status' => $other->status]);
+    $here = $track->search(fn ($step) => $step['this']);
+    $track = $track->slice(max(0, min($here - 2, $track->count() - 5)), 5)->values();
 
     // The viewer first, so "am I on this?" is answered by the first monogram.
     $viewerId = auth()->id();
@@ -95,7 +91,7 @@
                 @if ($position)
                     {{ $position }} &middot;
                 @endif
-                {{ __('recruitment-applicant.interviews.types.'.$interview->interview_type) }}
+                {{ $interview->title() }}
             </p>
         </div>
     </div>
@@ -107,36 +103,32 @@
         </p>
     @endif
 
-    {{-- Round track: which of the candidate's rounds this is, and where the others stand. Logical start/end, so it mirrors in RTL. --}}
-    <ol class="pointer-events-none isolate mt-4 grid grid-cols-3" aria-label="{{ __('recruitment-applicant.interviews.board.rounds') }}">
-        @foreach ($rounds as $round)
+    {{-- Interview track: which of the candidate's interviews this is, and where the others stand. Logical start/end, so it mirrors in RTL. --}}
+    <ol class="pointer-events-none isolate mt-4 flex" aria-label="{{ __('recruitment-applicant.interviews.board.rounds') }}">
+        @foreach ($track as $round)
             <li @class([
-                'relative flex flex-col items-center gap-1',
+                'relative flex flex-1 flex-col items-center gap-1',
                 'before:absolute before:start-0 before:end-1/2 before:top-2 before:h-px before:bg-neutral-200' => ! $loop->first,
                 'after:absolute after:start-1/2 after:end-0 after:top-2 after:h-px after:bg-neutral-200' => ! $loop->last,
             ])>
                 <span class="relative z-1 flex h-4 items-center justify-center" aria-hidden="true">
                     @if ($round['this'])
-                        <span class="size-3 rounded-full ring-2 ring-primary ring-offset-2 ring-offset-white {{ RecruitmentInterviewStatus::dotClasses($round['status']) }}"></span>
-                    @elseif ($round['status'] !== null)
-                        <span class="size-2.5 rounded-full {{ RecruitmentInterviewStatus::dotClasses($round['status']) }}"></span>
+                        <span class="size-3 rounded-full ring-2 ring-primary ring-offset-2 ring-offset-card {{ RecruitmentInterviewStatus::dotClasses($round['status']) }}"></span>
                     @else
-                        <span class="size-2.5 rounded-full border border-dashed border-neutral-300 bg-card"></span>
+                        <span class="size-2.5 rounded-full {{ RecruitmentInterviewStatus::dotClasses($round['status']) }}"></span>
                     @endif
                 </span>
                 <span aria-hidden="true" @class([
                     'text-caption',
                     'font-semibold text-neutral-900' => $round['this'],
                     'text-secondary-medium' => ! $round['this'],
-                ])>{{ __('recruitment-applicant.interviews.board.rounds_short.'.$round['type']) }}</span>
+                ])><span class="num">{{ $round['number'] }}</span></span>
                 <span class="sr-only">
-                    {{ __('recruitment-applicant.interviews.types.'.$round['type']) }}:
+                    {{ __('recruitment-applicant.interviews.number_label', ['number' => $round['number']]) }}:
                     @if ($round['this'])
                         {{ __('recruitment-applicant.interviews.board.round_this') }}
-                    @elseif ($round['status'] !== null)
-                        {{ __('recruitment-applicant.interviews.statuses.'.$round['status']) }}
                     @else
-                        {{ __('recruitment-applicant.interviews.board.round_none') }}
+                        {{ __('recruitment-applicant.interviews.statuses.'.$round['status']) }}
                     @endif
                 </span>
             </li>
