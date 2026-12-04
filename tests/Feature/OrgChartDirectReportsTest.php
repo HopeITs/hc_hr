@@ -102,6 +102,26 @@ class OrgChartDirectReportsTest extends TestCase
             ->assertDontSeeHtml('<span>2 '.__('general.direct-reports').'</span>');
     }
 
+    public function test_cards_carry_a_message_button_beside_the_profile_card(): void
+    {
+        $chart = fn () => Livewire::actingAs($this->hr)->test(OrgChart::class)->call('expandAll');
+
+        config(['chat.enabled' => false]);
+        $chart()->assertDontSeeHtml('org-id-card__chat');
+
+        config(['chat.enabled' => true]);
+        \App\Models\User::factory()->create(['employee_id' => $this->managerHolder->id]);
+
+        $chart()
+            ->assertSeeHtml('data-chat-with="'.$this->managerHolder->id.'"')
+            // The card itself still opens the profile.
+            ->assertSeeHtml("open-profile', { employeeId: ".$this->managerHolder->id.' }');
+
+        // Never on your own card.
+        $this->hr->forceFill(['employee_id' => $this->managerHolder->id])->save();
+        $chart()->assertDontSeeHtml('data-chat-with="'.$this->managerHolder->id.'"');
+    }
+
     public function test_service_agreement_holders_are_marked_on_their_own_card(): void
     {
         $chart = fn () => Livewire::actingAs($this->hr)->test(OrgChart::class)->call('expandAll');
