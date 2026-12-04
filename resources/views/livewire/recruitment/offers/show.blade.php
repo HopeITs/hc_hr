@@ -14,9 +14,12 @@
 <div class="space-y-6">
     <livewire:layout.breadcrumbs :title="__('recruitment-applicant.offers.document_title')" :crumbs="[['label' => __('recruitment.navigation_section')], ['label' => __('recruitment-applicant.offers.title'), 'route' => 'recruitment.offers.index'], ['label' => __('recruitment-applicant.offers.document_title')]]" />
 
-    @error('offer')
-        <p role="alert" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
-    @enderror
+    {{-- With a panel open, its own error shows inside it, next to the action that caused it. --}}
+    @if ($panel === null)
+        @error('offer')
+            <p role="alert" class="rounded-control border border-primary bg-primary/5 p-3 text-sm text-primary">{{ $message }}</p>
+        @enderror
+    @endif
 
     {{-- The offer document: the current version's terms --}}
     <section class="rounded-surface border border-secondary-soft bg-card p-6">

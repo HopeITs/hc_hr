@@ -1209,6 +1209,7 @@ return [
         'open_contract' => 'Contract',
         'campaigns_still_open' => 'Campaigns still open on this filled vacancy: :ids. Close them from the campaign page if they are no longer needed.',
         'last_failure' => 'Last attempt (:count so far) did not go through: :reason',
+        'last_failure_count' => 'Last attempt (:count so far) did not go through.',
         'blockers_title' => 'The hire cannot go ahead yet',
         'blockers_hint' => 'Fix the cause, then press Hire again. Each attempt is recorded on the offer.',
         'accepted_terms' => 'Accepted terms — the contract takes these, unchanged',

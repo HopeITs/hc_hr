@@ -3,9 +3,12 @@
 <head>
     @include('partials.head')
 </head>
-<body class="font-SomarSans h-full bg-surface">
+{{-- A column as tall as the window at least: the form centred in what is left, the footer
+     after it. The footer was pinned (absolute bottom-0) and covered the Sign In button
+     whenever the page was taller than a short window. --}}
+<body class="font-SomarSans flex min-h-dvh flex-col bg-surface">
 
-<main class=" flex items-center justify-center px-4">
+<main class="flex flex-1 items-center justify-center px-4 py-6">
 
     {{-- max-w-sm for every sign-in page; the login page asks for 20% more (data-auth-wide):
          a 422px card instead of 352px, with the page's 16px sides. --}}
@@ -23,7 +26,7 @@
 
 </main>
 
-<x-layouts.app.footer  class="absolute bottom-0"/>
+<x-layouts.app.footer class="w-full shrink-0"/>
 
 {{--@fluxScripts--}}
 </body>
