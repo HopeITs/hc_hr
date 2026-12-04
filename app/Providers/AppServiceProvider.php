@@ -120,6 +120,9 @@ class AppServiceProvider extends ServiceProvider
         // joining or leaving a group must take effect on the next request.
         $this->app->scoped(\App\Services\Folders\FolderAccess::class);
 
+        // One catalogue lookup per request: every "add to dashboard" button on a page shares it.
+        $this->app->scoped(\App\Support\Dashboard\DashboardLayout::class);
+
         // The seam for the organization's retention decision: bind another
         // RetentionPolicy here once the periods are confirmed.
         $this->app->bind(RetentionPolicy::class, ConfiguredRetentionPolicy::class);

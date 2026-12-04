@@ -378,6 +378,7 @@ class EmployeeProfile extends Component
             'currentContract' => $currentContract,
             'currentPosition' => $currentPosition,
             'isOnLeave' => $employee->is_active && $employee->isOnLeaveToday(),
+            'completeness' => $this->isSelf ? $this->completeness($employee) : null,
             'presence' => app(WorkPresence::class)->forOne(Auth::user(), $employee),
             'directManager' => $currentPosition?->directManager?->activeContracts?->first()?->employee,
             // Length of service is read off the career history (R).
@@ -421,6 +422,31 @@ class EmployeeProfile extends Component
         $this->sectionFields = [];
         $this->sectionVersion = '';
         $this->resetValidation();
+    }
+
+    /**
+     * How complete the owner's own file is, from rows this page has already
+     * loaded (nothing extra is read). Only what the owner can add or edit here,
+     * so every missing item has a way to be filled in.
+     *
+     * @return array{percent: int, missing: array<int, string>}
+     */
+    private function completeness(Employee $employee): array
+    {
+        $checks = [
+            __('Photo') => $employee->getFirstMedia('avatar') !== null,
+            __('Personal phone') => filled($employee->personal_phone),
+            __('Personal email') => filled($employee->personal_email),
+            __('Address') => filled($employee->address_en) || filled($employee->address_ar),
+            __('general.skills') => filled($employee->skills),
+            __('Education') => $employee->relationLoaded('educations') ? $employee->educations->isNotEmpty() : true,
+            __('Emergency contact') => $employee->relationLoaded('relatives') ? $employee->relatives->isNotEmpty() : true,
+        ];
+
+        return [
+            'percent' => (int) round(count(array_filter($checks)) / count($checks) * 100),
+            'missing' => array_keys(array_filter($checks, fn (bool $done) => ! $done)),
+        ];
     }
 
     /** Only the active owner adds entries, and only to their own profile. */
