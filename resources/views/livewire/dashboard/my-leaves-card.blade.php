@@ -40,7 +40,7 @@
                         <li>@lang('general.used-leave', ['attr' => $used])</li>
                         <li>@lang('general.available-leave', ['attr' => $remaining])</li>
                         <li>@lang('general.pending-leave', ['attr' => $pending])</li>
-                        <li>@lang('general.total-leave', ['attr' => $total])</li>
+                        <li class="hc-leaves-total">@lang('general.total-leave', ['attr' => $total])</li>
                     </ul>
                 </div>
             </div>

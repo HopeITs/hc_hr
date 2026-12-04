@@ -21,14 +21,16 @@
             <span class="text-primary ltr:ml-1 rtl:mr-1" aria-hidden="true">*</span>
             <span class="sr-only">({{ __('general.a11y.required-field') }})</span>
         </legend>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+        {{-- Columns follow the dialog's own width, not the screen's: two on a phone, then as many
+             10rem chips as fit (the longest label, with its check mark, needs about that). --}}
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
             @foreach(\App\Enums\LeaveReason::options() as $value => $label)
                 @php $selected = (string) $form->reason_category === $value; @endphp
                 <label class="relative block cursor-pointer" wire:key="leave-reason-{{ $value }}">
                     <input type="radio" class="peer sr-only" name="form.reason_category" id="leave-reason-{{ $value }}"
                            value="{{ $value }}" wire:model.live="form.reason_category" @checked($selected)>
-                    <span class="hc-choice flex h-full min-h-11 items-center justify-between gap-2 px-3 py-2">
-                        <span class="text-small font-medium text-ink">{{ $label }}</span>
+                    <span class="hc-choice flex h-full min-h-11 items-center justify-between gap-1.5 px-2.5 py-2">
+                        <span class="text-small font-medium leading-snug text-ink">{{ $label }}</span>
                         @if($selected)
                             <x-ic name="check-circle" class="size-4 shrink-0 text-ink" />
                         @endif

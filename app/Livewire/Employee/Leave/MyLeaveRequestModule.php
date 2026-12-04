@@ -525,6 +525,11 @@ class MyLeaveRequestModule extends Component
         $field = Str::after($property, 'form.');
         $this->form->resetErrorBag($field);
 
+        // Another reason may not need the details: their error goes with the old choice.
+        if ($field === 'reason_category') {
+            $this->form->resetErrorBag('reason');
+        }
+
         if (! in_array($field, ['leave_balance_id', 'type', 'start_at', 'end_at', 'leave_date', 'start_hour', 'end_hour'], true)) {
             return;
         }

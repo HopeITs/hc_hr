@@ -19,6 +19,8 @@ return [
         'details-hint-other' => 'اكتب السبب بوضوح.',
         'details-hint-soon' => 'الإجازة تبدأ قريباً جداً، فاكتب السبب بوضوح ليعرفه من يقرّر.',
         'details-hint-optional' => 'يمكنك إضافة كلمات قليلة إن أردت. يراها مديرك وقسم الموارد البشرية.',
+        'choose' => 'اختر سبب الإجازة من القائمة.',
+        'details-required' => 'اكتب تفاصيل السبب.',
     ],
 
     // My leaves: the balances nobody has used yet fold away (annual, and any type in use, stay).

@@ -857,7 +857,10 @@ class LeaveRequestForm extends Form
         return [
             'end_at.after_or_equal' => __('leaves.validation.end-before-start'),
             'start_at.after_or_equal' => __('leaves.validation.start-in-past'),
-        ];
+            // The reason is picked, not typed: say so, instead of "the reason field is required".
+            'reason_category.required' => __('leaves.reasons.choose'),
+            'reason_category.enum' => __('leaves.reasons.choose'),
+        ] + ($this->usesPresetReasons() ? ['reason.required' => __('leaves.reasons.details-required')] : []);
     }
 
     /**

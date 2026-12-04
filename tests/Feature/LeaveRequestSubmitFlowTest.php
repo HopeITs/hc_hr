@@ -477,7 +477,12 @@ class LeaveRequestSubmitFlowTest extends TestCase
             ->call('confirmSave')
             ->assertHasErrors(['form.reason_category' => 'required'])
             ->assertHasNoErrors(['form.reason'])
-            ->assertSee(__('leaves.reasons.travel'));
+            ->assertSee(__('leaves.reasons.travel'))
+            ->assertSee(__('leaves.reasons.choose'))
+            // Picking a reason takes the error away at once.
+            ->set('form.reason_category', LeaveReason::Rest->value)
+            ->assertHasNoErrors(['form.reason_category'])
+            ->assertDontSee(__('leaves.reasons.choose'));
     }
 
     public function test_an_annual_leave_far_ahead_is_sent_with_the_reason_alone(): void
