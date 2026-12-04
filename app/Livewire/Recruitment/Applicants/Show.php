@@ -2,14 +2,15 @@
 
 namespace App\Livewire\Recruitment\Applicants;
 
+use App\Enums\RecruitmentApplicationStatus;
 use App\Livewire\Features\SupportToasts;
 use App\Models\RecruitmentApplicant;
 use App\Models\RecruitmentApplicantFile;
 use App\Models\RecruitmentApplication;
 use App\Services\RecruitmentApplicationFormService;
 use App\Services\RecruitmentApplicationStatusService;
+use App\Services\RecruitmentAutomaticSelectionService;
 use App\Services\RecruitmentCvArchiveService;
-use App\Services\RecruitmentEndorsementService;
 use App\Services\RecruitmentMatchingIndicators;
 use App\Services\RecruitmentScopeResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -17,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -86,7 +88,7 @@ class Show extends Component
         $this->dispatch('focus-element', id: 'decision-panel-'.$application->getKey());
     }
 
-    public function changeStatus(RecruitmentApplicationStatusService $statuses): void
+    public function changeStatus(RecruitmentApplicationStatusService $statuses, RecruitmentAutomaticSelectionService $selection): void
     {
         abort_if($this->statusApplicationId === null || $this->statusFrom === null, 404);
 
@@ -97,16 +99,21 @@ class Show extends Component
         $application = $this->resolveApplication($this->statusApplicationId);
         Gate::authorize('changeStatus', $application);
 
+        $outcome = null;
         try {
-            $statuses->change(
-                auth()->user(),
-                $application,
-                $this->statusFrom,
-                $this->statusTarget,
-                $this->statusReason,
-                $this->statusReasonCode,
-                $this->statusNotify,
-            );
+            if ($this->statusTarget === RecruitmentApplicationStatus::Withdrawn && $this->statusFrom === RecruitmentApplicationStatus::Selected) {
+                $outcome = $selection->withdrawAndReplace($application, auth()->user(), $this->statusReason);
+            } else {
+                $statuses->change(
+                    auth()->user(),
+                    $application,
+                    $this->statusFrom,
+                    $this->statusTarget,
+                    $this->statusReason,
+                    $this->statusReasonCode,
+                    $this->statusNotify,
+                );
+            }
         } catch (ValidationException $exception) {
             $this->addErrors($exception);
 
@@ -114,7 +121,9 @@ class Show extends Component
         }
 
         $this->closeStatusPanel();
-        $this->toast(__('recruitment-applicant.status_change.changed'));
+        $this->toast($outcome === null
+            ? __('recruitment-applicant.status_change.changed')
+            : __('recruitment-automatic-selection.'.($outcome === 'replacement_tie' ? 'replacement_pending_tie' : $outcome)));
 
         // The button that confirmed is gone, and the one that opened the panel
         // may be too once the status has moved: the application itself is next.
@@ -175,26 +184,14 @@ class Show extends Component
         $this->dispatch('focus-element', id: $opener);
     }
 
-    public function endorse(int $applicationId, RecruitmentEndorsementService $endorsements): void
-    {
-        $application = $this->resolveApplication($applicationId);
-        $endorsements->endorse(auth()->user(), $application);
-        $this->toast(__('recruitment-applicant.endorsement.endorsed'));
-    }
-
-    public function retractEndorsement(int $applicationId, RecruitmentEndorsementService $endorsements): void
-    {
-        $application = $this->resolveApplication($applicationId);
-        $endorsements->retract(auth()->user(), $application);
-        $this->toast(__('recruitment-applicant.endorsement.retracted'));
-    }
+    #[On('recruitment-flags-changed')]
+    public function refreshAssessment(): void {}
 
     public function render(
         RecruitmentScopeResolver $scopes,
         RecruitmentApplicationStatusService $statuses,
         RecruitmentCvArchiveService $archive,
         RecruitmentMatchingIndicators $indicators,
-        RecruitmentEndorsementService $endorsements,
     ) {
         $user = auth()->user();
         $applicant = $this->resolveApplicant();
@@ -204,13 +201,13 @@ class Show extends Component
             ->with([
                 'campaign.vacancy.createdFromRequest.scopeCity',
                 'campaign.vacancy.position',
+                'vacancy',
                 'formVersion',
                 'answers',
                 'files.archivedBy.profile',
                 'files.archiveNote',
                 'files.cvAnalysis',
                 'files.media',
-                'endorsements',
                 'decisions' => fn ($decisions) => $decisions->latest('decided_at')->latest('id'),
                 'decisions.decidedBy.profile',
                 'indicatorSnapshot',
@@ -255,9 +252,6 @@ class Show extends Component
             'archiveNeedsReason' => $archiveFile !== null && $archive->requiresReason($archiveFile),
             // Read-only: evaluating indicators never touches the application.
             'indicatorSets' => $indicators->evaluateMany($applications),
-            'endorsementService' => $endorsements,
-            'canEndorse' => $user->can('recruitment-applicants.endorse')
-                && $endorsements->voterRole($user) !== null,
         ]);
     }
 

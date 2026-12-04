@@ -291,8 +291,7 @@ class JobOfferFromRequestTest extends TestCase
     {
         $application = $this->applyTo($this->campaign, $this->makeApplicant('Rami Test'), ['status' => AppStatus::Interviewed]);
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $application, AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
+        $statuses->applyAutomaticSelection($this->hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         return $application->fresh();
     }

@@ -35,6 +35,14 @@ class EvaluationForm extends Component
 
     public string $notes = '';
 
+    public bool $confirmRevision = false;
+
+    public function reviewRevision(): void
+    {
+        Gate::authorize('evaluate', $this->resolveInterview());
+        $this->confirmRevision = true;
+    }
+
     public function mount(int $interviewId): void
     {
         $this->interviewId = $interviewId;
@@ -43,6 +51,7 @@ class EvaluationForm extends Component
 
     public function save(RecruitmentInterviewEvaluationService $evaluations): void
     {
+        $this->confirmRevision = false;
         $this->resetErrorBag();
         $interview = $this->resolveInterview();
         Gate::authorize('evaluate', $interview);
@@ -79,6 +88,7 @@ class EvaluationForm extends Component
         $canEvaluate = Gate::allows('evaluate', $interview);
 
         return view('livewire.recruitment.interviews.evaluation-form', [
+            'applicationStatus' => $interview->application?->status,
             'canEvaluate' => $canEvaluate,
             'indicators' => $canEvaluate ? $evaluations->applicableIndicators($interview) : collect(),
             'closedReason' => $canEvaluate ? $evaluations->closedReason($interview) : null,
