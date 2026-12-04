@@ -269,7 +269,7 @@
                  the form scrolls; the modal root's scroll padding keeps a focused field clear of this bar. --}}
             {{-- Pinned to the bottom of this scroll box: it spans the box (negative margins over its side
                  padding) and carries the bottom padding the box gives up, so nothing shows under it. --}}
-            <x-modal.actions data-testid="leave-form-actions" class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10 dialog:md:pb-6">
+            <x-modal.actions data-testid="leave-form-actions" class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10">
                 {{-- Disabled while saving is feedback only; duplicates are
                      stopped on the server (LeaveRequestForm::store). --}}
                 <x-primary-button

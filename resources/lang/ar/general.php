@@ -562,7 +562,7 @@ return [
     'divorced' => 'مطلق',
     'widowed' => 'ارمل',
     'separated' => 'منفصل',
-    'notifications' => 'الاشعارات',
+    'notifications' => 'الإشعارات',
     'notification_checklist_assigned' => 'يرجى تسليم :item إلى :employee',
     'news-management' => 'إدارة الأخبار',
     'news' => 'الأخبار',

@@ -257,7 +257,7 @@ use App\Enums\LeaveRequestStatus;
                 {{-- Phones (M1): Save/Cancel stay pinned to the bottom of the sheet while the form scrolls. --}}
                 {{-- Pinned to the bottom of this scroll box: it spans the box (negative margins over its side
                      padding) and carries the bottom padding the box gives up, so nothing shows under it. --}}
-                <x-modal.actions class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10 dialog:md:pb-6">
+                <x-modal.actions class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10">
                     <x-primary-button type="submit" class="!w-auto">@lang('general.save')</x-primary-button>
                     {{-- Closes through the guard, like Escape and the header close: no link, no submit. --}}
                     <x-button variant="quiet" :loading="false" x-on:click="close()">@lang('general.cancel')</x-button>
