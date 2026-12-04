@@ -210,6 +210,24 @@ class ApplicationTable extends LivewireTable
         $this->resetPage();
     }
 
+    public function updatedFilters(mixed $value, ?string $key): void
+    {
+        parent::updatedFilters($value, $key);
+
+        if (in_array($key, ['city', 'campaign_id'], true)) {
+            $this->clearSelection();
+        }
+
+        $campaign = $this->filters['campaign_id'] ?? null;
+        if ($key === 'city' && filled($value) && $campaign !== null) {
+            $options = app(RecruitmentApplicationFilters::class)->campaignOptions(auth()->user(), $value);
+
+            if ((! is_int($campaign) && ! is_string($campaign)) || ! array_key_exists($campaign, $options)) {
+                unset($this->filters['campaign_id']);
+            }
+        }
+    }
+
     protected function query(): Builder
     {
         Gate::authorize('viewAny', RecruitmentApplicant::class);
@@ -480,16 +498,24 @@ class ApplicationTable extends LivewireTable
     {
         $user = auth()->user();
         $filters = app(RecruitmentApplicationFilters::class);
+        $city = $this->filters['city'] ?? null;
+        $campaignOptions = $filters->campaignOptions($user, $city);
 
         return [
+            SelectFilter::make(__('recruitment-applicant.filters.city'), fn (Builder $query, $value) => $filters->city($query, $value), 'city')
+                ->options($filters->cityOptions($user))
+                ->setMeta('placeholder', __('recruitment-applicant.filters.all_governorates')),
+
             SelectFilter::make(__('recruitment-applicant.campaign'), fn (Builder $query, $value) => $filters->campaign($query, $value), 'campaign_id')
-                ->options($filters->campaignOptions($user)),
+                ->options($campaignOptions)
+                ->setMeta('placeholder', __(match (true) {
+                    blank($city) => 'recruitment-applicant.filters.all_campaigns',
+                    $campaignOptions === [] => 'recruitment-applicant.filters.no_campaigns_in_governorate',
+                    default => 'recruitment-applicant.filters.all_campaigns_in_governorate',
+                })),
 
             SelectFilter::make(__('recruitment-applicant.status'), fn (Builder $query, $value) => $filters->status($query, $value), 'status')
                 ->options($filters->statusOptions()),
-
-            SelectFilter::make(__('recruitment-applicant.filters.city'), fn (Builder $query, $value) => $filters->city($query, $value), 'city')
-                ->options($filters->cityOptions($user)),
 
             DateFilter::make(__('recruitment-applicant.applied_at'), 'submitted_at'),
 

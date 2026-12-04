@@ -95,6 +95,37 @@ class RecruitmentAtsTest extends TestCase
             ->assertDontSee('Damascus Dima');
     }
 
+    public function test_campaign_options_show_governorates_and_follow_the_table_city_filter(): void
+    {
+        $homsCampaign = $this->makeCampaignIn($this->homs);
+        $damascusCampaign = $this->makeCampaignIn($this->damascus);
+        $this->applyTo($homsCampaign, $this->makeApplicant('Homs Huda'));
+        $this->applyTo($damascusCampaign, $this->makeApplicant('Damascus Dima'));
+        $user = $this->makeUser($this->homs, 'super-admin', ['recruitment-applicants.view']);
+        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($user);
+
+        $this->assertStringContainsString(' · '.$this->homs->name, $options[$homsCampaign->id]);
+        $this->assertStringContainsString(' · '.$this->damascus->name, $options[$damascusCampaign->id]);
+
+        $this->actingAs($user);
+        Livewire::test(ApplicationTable::class)
+            ->assertSee(__('recruitment-applicant.filters.all_governorates'))
+            ->assertSee($options[$homsCampaign->id])
+            ->assertSee($options[$damascusCampaign->id])
+            ->set('filters.campaign_id', $damascusCampaign->id)
+            ->set('filters.city', $this->damascus->id)
+            ->assertSet('filters.campaign_id', $damascusCampaign->id)
+            ->assertDontSee($options[$homsCampaign->id])
+            ->set('filters.city', $this->homs->id)
+            ->assertSet('filters.campaign_id', null)
+            ->assertSee(__('recruitment-applicant.filters.all_campaigns_in_governorate'))
+            ->assertSee($options[$homsCampaign->id])
+            ->assertDontSee($options[$damascusCampaign->id])
+            ->assertSee('Homs Huda')
+            ->set('filters.city', null)
+            ->assertSee($options[$damascusCampaign->id]);
+    }
+
     public function test_malformed_filter_values_are_dropped_not_obeyed(): void
     {
         $campaign = $this->makeCampaignIn($this->homs);
