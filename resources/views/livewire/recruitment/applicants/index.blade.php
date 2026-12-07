@@ -223,6 +223,7 @@
         <livewire:recruitment.applicants.application-table
             :stage-status="$activeStatus"
             :campaign-filter="$activeCampaignId"
+            :governorate-filter="$campaignGovernorate"
             :endorsement-group="$activeEndorsementGroup"
             :evaluation-recommendation="$activeEvaluationRecommendation"
         />

@@ -359,18 +359,20 @@ class RecruitmentApplicationFilters
             $this->campaignsInCities($query, $cityIds);
         }
 
+        $showGovernorate = count($cityIds) !== 1;
+
         return $query
-            ->with(['vacancy.position', 'vacancy.createdFromRequest.scopeCity'])
+            ->with('vacancy.position')
+            ->when($showGovernorate, fn (Builder $campaigns) => $campaigns->with('vacancy.createdFromRequest.scopeCity'))
             ->latest('id')
             ->get()
-            ->mapWithKeys(function (HiringCampaign $campaign): array {
-                $city = $campaign->vacancy?->createdFromRequest?->scopeCity;
+            ->mapWithKeys(function (HiringCampaign $campaign) use ($showGovernorate): array {
+                $city = $showGovernorate ? $campaign->vacancy?->createdFromRequest?->scopeCity : null;
                 $label = __('recruitment-applicant.campaign_number', ['number' => $campaign->getKey()])
                     .' · '.($campaign->vacancy?->position?->title ?? '—');
 
                 return [$campaign->getKey() => $label
-                    .($city ? ' · '.($city->name ?? $city->slug) : '')
-                    .($campaign->starts_at ? ' · '.$campaign->starts_at->format('Y-m-d') : '')];
+                    .($city ? ' · '.($city->name ?? $city->slug) : '')];
             })
             ->all();
     }

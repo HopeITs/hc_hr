@@ -125,8 +125,7 @@ class RecruitmentApplicantProfileTest extends TestCase
         $this->assertSame(1, $index->viewData('allCount'));
         $this->assertSame(1, (int) $index->viewData('counts')[Status::Submitted]);
 
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.campaign_id', $olderCampaign->id)
+        Livewire::test(ApplicationTable::class, ['campaignFilter' => $olderCampaign->id])
             ->assertSee('Single Samer')
             ->assertSee(__('recruitment-applicant.campaign_number', ['number' => $olderCampaign->id]));
     }
@@ -167,8 +166,7 @@ class RecruitmentApplicantProfileTest extends TestCase
             ->assertSet('activeStatus', Status::Shortlisted)
             ->assertSet('activeCampaignId', $first->id);
 
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.campaign_id', $second->id)
+        Livewire::test(ApplicationTable::class, ['campaignFilter' => $second->id])
             ->assertSee('Submitted Suha')
             ->assertSee('Shortlisted Shadi')
             // A closed campaign's applications stay listed, marked as closed.

@@ -11,6 +11,7 @@ use App\Services\RecruitmentFinalistService;
 use App\Services\RecruitmentInterviewEvaluationService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -25,6 +26,7 @@ class Index extends Component
     #[Url(as: 'campaign')]
     public int|string|null $activeCampaignId = null;
 
+    #[Url(as: 'governorate')]
     public int|string|null $campaignGovernorate = null;
 
     /** 'preferred' | 'alternative' | 'unvoted' | null (null = no group filter) */
@@ -71,12 +73,22 @@ class Index extends Component
     {
         $user = auth()->user();
 
-        if ($user->activeRoleIs('HR-SYR') && filled($this->campaignGovernorate) && filled($this->activeCampaignId)
+        if ($this->campaignGovernorateOptions !== [] && filled($this->campaignGovernorate) && filled($this->activeCampaignId)
             && ! array_key_exists($this->activeCampaignId, $filters->campaignOptions($user, $this->campaignGovernorate))) {
             $this->activeCampaignId = null;
             $this->activeEndorsementGroup = null;
             $this->activeEvaluationRecommendation = null;
         }
+    }
+
+    /** @return array<int, string> */
+    #[Computed]
+    public function campaignGovernorateOptions(): array
+    {
+        $user = auth()->user();
+        $options = app(RecruitmentApplicationFilters::class)->cityOptions($user);
+
+        return $user->activeRoleIs('HR-SYR') || count($options) > 1 ? $options : [];
     }
 
     /** M5: a candidate was added; the stage counts are read again on render. */
@@ -106,12 +118,13 @@ class Index extends Component
         Gate::authorize('viewAny', RecruitmentApplicant::class);
 
         $user = auth()->user();
-        $showCampaignGovernorate = $user->activeRoleIs('HR-SYR');
-        $campaignGovernorate = $showCampaignGovernorate ? $this->campaignGovernorate : null;
+        $campaignGovernorateOptions = $this->campaignGovernorateOptions;
+        $campaignGovernorate = $campaignGovernorateOptions !== [] ? $this->campaignGovernorate : null;
         $campaignOptions = $filters->campaignOptions($user, $campaignGovernorate);
 
         $countQuery = RecruitmentApplication::query()->profileVisibleTo($user);
         $filters->campaign($countQuery, $this->activeCampaignId);
+        $filters->city($countQuery, $campaignGovernorate);
 
         $allCount = (clone $countQuery)
             ->distinct()
@@ -183,7 +196,7 @@ class Index extends Component
             'allCount' => $allCount,
             'campaignOptions' => $campaignOptions,
             'campaignGovernorate' => $campaignGovernorate,
-            'campaignGovernorateOptions' => $showCampaignGovernorate ? $filters->cityOptions($user) : [],
+            'campaignGovernorateOptions' => $campaignGovernorateOptions,
             'campaignPlaceholder' => __(match (true) {
                 blank($campaignGovernorate) => 'recruitment-applicant.filters.all_campaigns',
                 $campaignOptions === [] => 'recruitment-applicant.filters.no_campaigns_in_governorate',

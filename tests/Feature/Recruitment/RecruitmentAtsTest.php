@@ -85,69 +85,50 @@ class RecruitmentAtsTest extends TestCase
         $this->assertArrayNotHasKey($damascusCampaign->id, $filters->campaignOptions($hr));
 
         $this->actingAs($hr);
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.campaign_id', $damascusCampaign->id)
+        Livewire::test(ApplicationTable::class, ['campaignFilter' => $damascusCampaign->id])
             ->assertDontSee('Damascus Dima')
             ->assertDontSee('Homs Huda');
 
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.city', $this->homs->id)
+        Livewire::test(ApplicationTable::class, ['governorateFilter' => $this->homs->id])
             ->assertSee('Homs Huda')
             ->assertDontSee('Damascus Dima');
     }
 
-    public function test_campaign_options_show_governorates_and_follow_the_table_city_filter(): void
+    public function test_top_governorate_picker_narrows_campaign_choices_and_applicants(): void
     {
         $homsCampaign = $this->makeCampaignIn($this->homs);
         $damascusCampaign = $this->makeCampaignIn($this->damascus);
         $this->applyTo($homsCampaign, $this->makeApplicant('Homs Huda'));
         $this->applyTo($damascusCampaign, $this->makeApplicant('Damascus Dima'));
-        $user = $this->makeUser($this->homs, 'super-admin', ['recruitment-applicants.view']);
-        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($user);
+        $hrSyr = $this->makeUser($this->homs, 'HR-SYR');
+        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($hrSyr);
 
         $this->assertStringContainsString(' · '.$this->homs->name, $options[$homsCampaign->id]);
         $this->assertStringContainsString(' · '.$this->damascus->name, $options[$damascusCampaign->id]);
-
-        $this->actingAs($user);
-        Livewire::test(ApplicationTable::class)
-            ->assertSee(__('recruitment-applicant.filters.all_governorates'))
-            ->assertSee($options[$homsCampaign->id])
-            ->assertSee($options[$damascusCampaign->id])
-            ->set('filters.campaign_id', $damascusCampaign->id)
-            ->set('filters.city', $this->damascus->id)
-            ->assertSet('filters.campaign_id', $damascusCampaign->id)
-            ->assertDontSee($options[$homsCampaign->id])
-            ->set('filters.city', $this->homs->id)
-            ->assertSet('filters.campaign_id', null)
-            ->assertSee(__('recruitment-applicant.filters.all_campaigns_in_governorate'))
-            ->assertSee($options[$homsCampaign->id])
-            ->assertDontSee($options[$damascusCampaign->id])
-            ->assertSee('Homs Huda')
-            ->set('filters.city', null)
-            ->assertSee($options[$damascusCampaign->id]);
-    }
-
-    public function test_hr_syr_can_narrow_the_page_campaign_picker_by_governorate(): void
-    {
-        $homsCampaign = $this->makeCampaignIn($this->homs);
-        $damascusCampaign = $this->makeCampaignIn($this->damascus);
-        $this->applyTo($homsCampaign, $this->makeApplicant());
-        $this->applyTo($damascusCampaign, $this->makeApplicant());
-        $hrSyr = $this->makeUser($this->homs, 'HR-SYR');
-        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($hrSyr);
+        $homsLabel = str_replace(' · '.$this->homs->name, '', $options[$homsCampaign->id]);
+        $damascusLabel = str_replace(' · '.$this->damascus->name, '', $options[$damascusCampaign->id]);
 
         Livewire::actingAs($hrSyr)->test(Index::class)
             ->assertSeeHtml('id="applicant-campaign-governorate"')
             ->assertViewHas('campaignOptions', $options)
+            ->assertViewHas('allCount', 2)
             ->set('activeCampaignId', $homsCampaign->id)
             ->set('campaignGovernorate', $this->homs->id)
             ->assertSet('activeCampaignId', $homsCampaign->id)
-            ->assertViewHas('campaignOptions', [$homsCampaign->id => $options[$homsCampaign->id]])
+            ->assertViewHas('campaignOptions', [$homsCampaign->id => $homsLabel])
             ->set('campaignGovernorate', $this->damascus->id)
             ->assertSet('activeCampaignId', null)
-            ->assertViewHas('campaignOptions', [$damascusCampaign->id => $options[$damascusCampaign->id]])
+            ->assertViewHas('allCount', 1)
+            ->assertViewHas('campaignOptions', [$damascusCampaign->id => $damascusLabel])
             ->set('campaignGovernorate', '')
-            ->assertViewHas('campaignOptions', $options);
+            ->assertViewHas('campaignOptions', $options)
+            ->assertViewHas('allCount', 2);
+
+        Livewire::actingAs($hrSyr)->test(ApplicationTable::class, ['governorateFilter' => $this->damascus->id])
+            ->assertSee('Damascus Dima')
+            ->assertDontSee('Homs Huda')
+            ->assertDontSeeHtml('wire:model.live="filters.city"')
+            ->assertDontSeeHtml('wire:model.live="filters.campaign_id"');
 
         Livewire::actingAs($this->hr($this->homs))->test(Index::class)
             ->assertDontSeeHtml('id="applicant-campaign-governorate"');
