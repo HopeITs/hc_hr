@@ -4,7 +4,7 @@
     // How many cards each candidate has on the board, so a thread can say how many other interviews it links.
     $threadCounts = collect($lanes)->flatMap(fn (array $lane) => $lane['items'])->countBy('application_id');
 
-    $allEmpty = collect($lanes)->every(fn (array $lane) => $lane['count'] === 0);
+    $allEmpty = collect($lanes)->every(fn (array $lane) => $lane['count'] === 0) && $awaitingScheduling['count'] === 0;
 
     $advanced = collect([$dateFrom ?? '', $dateTo ?? '', $campaign ?? '', $applicant ?? '', $participant ?? ''])->contains(fn ($value) => $value !== '');
     $laneRule = ['upcoming' => 'border-primary', 'awaiting' => 'border-secondary-dark', 'held' => 'border-neutral-300', 'closed' => 'border-neutral-200'];
@@ -101,6 +101,43 @@
             </button>
         </div>
     @else
+        {{--
+            M7 tie-break drafts: no date yet, so they sit above the dated lanes —
+            first, because each one waits on HR to give it a slot. Shown only
+            while there is one; a date filter hides them (nothing to match).
+        --}}
+        @if ($awaitingScheduling['count'] > 0)
+            @php $moreAwaiting = $awaitingScheduling['count'] - $awaitingScheduling['items']->count(); @endphp
+            <section aria-labelledby="lane-scheduling-title" wire:key="board-lane-scheduling" data-testid="board-awaiting-scheduling" class="flex flex-col gap-3">
+                <header class="flex items-start justify-between gap-2 border-b-2 border-primary pb-2.5">
+                    <div class="min-w-0">
+                        <h2 id="lane-scheduling-title" class="text-body font-semibold text-ink">{{ __('recruitment-applicant.interviews.draft.board_title') }}</h2>
+                        <p class="text-small text-ink-3">{{ __('recruitment-applicant.interviews.draft.board_hint') }}</p>
+                    </div>
+                    <span class="inline-flex min-w-6 items-center justify-center rounded-full border border-line-soft bg-card px-2 py-0.5 text-caption font-semibold tabular-nums text-ink-2">{{ $awaitingScheduling['count'] }}</span>
+                </header>
+
+                <ol class="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach ($awaitingScheduling['items'] as $interview)
+                        @include('livewire.recruitment.interviews.partials.board-card', [
+                            'interview' => $interview,
+                            'lane' => 'scheduling',
+                            'pending' => false,
+                            'submitted' => false,
+                            'threaded' => false,
+                            'threadCount' => 0,
+                            'timezone' => $timezone,
+                            'showDate' => false,
+                        ])
+                    @endforeach
+                </ol>
+
+                @if ($moreAwaiting > 0)
+                    <p class="text-small text-ink-3">{{ trans_choice('recruitment-applicant.interviews.draft.board_more', $moreAwaiting, ['count' => $moreAwaiting]) }}</p>
+                @endif
+            </section>
+        @endif
+
         {{-- Phones: the lanes become tabs. Switching is Alpine only; the server renders the same lane after a filter change. --}}
         <div role="group" aria-label="{{ __('recruitment-applicant.interviews.board.lanes_label') }}"
              class="grid grid-cols-2 gap-1 rounded-control bg-neutral-100 p-1 sm:grid-cols-4 md:hidden">

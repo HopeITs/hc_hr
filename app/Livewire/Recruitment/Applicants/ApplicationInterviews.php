@@ -3,6 +3,7 @@
 namespace App\Livewire\Recruitment\Applicants;
 
 use App\Enums\RecruitmentApplicationStatus;
+use App\Enums\RecruitmentInterviewStatus;
 use App\Models\RecruitmentApplication;
 use App\Models\RecruitmentInterview;
 use App\Services\RecruitmentInterviewEvaluationService;
@@ -37,9 +38,13 @@ class ApplicationInterviews extends Component
         $interviews = RecruitmentInterview::query()
             ->where('application_id', $application->getKey())
             ->withCount(['currentParticipants as participants_count'])
+            // M7 tie-break drafts first: they have no date to sort by, and wait on HR.
+            ->orderByRaw('case when status = ? then 0 else 1 end', [RecruitmentInterviewStatus::AwaitingScheduling])
             ->latest('scheduled_at')
             ->latest('id')
             ->get();
+
+        $drafts = $interviews->filter(fn (RecruitmentInterview $interview) => $interview->isAwaitingScheduling());
 
         return view('livewire.recruitment.applicants.application-interviews', [
             'application' => $application,
@@ -55,6 +60,10 @@ class ApplicationInterviews extends Component
                 && in_array($application->status, RecruitmentInterviewSchedulingService::SCHEDULABLE, true),
             'mayScheduleAtAll' => Gate::allows('schedule', [RecruitmentInterview::class, $application]),
             'isRejected' => $application->status === RecruitmentApplicationStatus::Rejected,
+            // While a tie-break draft waits, the service refuses a new interview
+            // (draft_pending): the draft is scheduled instead.
+            'hasDraft' => $drafts->isNotEmpty(),
+            'manageableDrafts' => $drafts->filter(fn (RecruitmentInterview $draft) => Gate::allows('manage', $draft))->modelKeys(),
         ]);
     }
 

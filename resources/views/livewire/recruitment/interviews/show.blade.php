@@ -5,7 +5,8 @@
     use Illuminate\Support\Facades\Lang;
 
     $timezone = RecruitmentInterviewSchedulingService::TIMEZONE;
-    $starts = $interview->scheduled_at->copy()->setTimezone($timezone);
+    // Null for an M7 tie-break draft (and a draft cancelled before it got a slot).
+    $starts = $interview->scheduled_at?->copy()->setTimezone($timezone);
     $ends = $interview->ends_at?->copy()->setTimezone($timezone);
     $application = $interview->application;
     $personName = fn ($user) => $user?->profile?->name ?? $user?->email ?? '—';
@@ -61,16 +62,29 @@
                 <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.objective') }}</dt>
                 <dd class="mt-1 font-medium wrap-break-word" data-testid="interview-objective">{{ $interview->objectiveLabel() ?? '—' }}</dd>
             </div>
+            @if ($interview->isTieBreak())
+                <div>
+                    <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.source_label') }}</dt>
+                    <dd class="mt-1"><x-tag variant="soft" data-testid="interview-source">{{ $interview->sourceLabel() }}</x-tag></dd>
+                </div>
+            @endif
             <div>
                 <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.when') }}</dt>
                 <dd class="mt-1 font-medium">
-                    {{ $starts->translatedFormat('l j F Y') }} &middot; {{ $starts->format('H:i') }}@if ($ends) – {{ $ends->format('H:i') }}@endif
-                    <span class="block text-small font-normal text-secondary-medium">{{ $starts->format('Y-m-d H:i') }} &middot; {{ $timezone }} (UTC{{ $starts->format('P') }})</span>
+                    @if ($starts)
+                        {{ $starts->translatedFormat('l j F Y') }} &middot; {{ $starts->format('H:i') }}@if ($ends) – {{ $ends->format('H:i') }}@endif
+                        <span class="block text-small font-normal text-secondary-medium">{{ $starts->format('Y-m-d H:i') }} &middot; {{ $timezone }} (UTC{{ $starts->format('P') }})</span>
+                    @else
+                        <span class="font-normal text-secondary-medium">{{ __('recruitment-applicant.interviews.not_scheduled_yet') }}</span>
+                    @endif
                 </dd>
             </div>
             <div>
                 <dt class="text-secondary-medium">{{ __('recruitment-applicant.interviews.location') }}</dt>
                 <dd class="mt-1 font-medium">
+                    @if (! $interview->location_type)
+                        <span class="font-normal text-secondary-medium">{{ __('recruitment-applicant.interviews.not_scheduled_yet') }}</span>
+                    @else
                     {{ __('recruitment-applicant.interviews.location_types.'.$interview->location_type) }}
                     @if ($interview->location_value)
                         <span class="block font-normal wrap-break-word">{{ $interview->location_value }}</span>
@@ -90,6 +104,7 @@
                         @else
                             <span class="block text-small font-normal text-secondary-medium">{{ __('recruitment-applicant.interviews.meeting_url_hidden') }}</span>
                         @endif
+                    @endif
                     @endif
                 </dd>
             </div>
@@ -131,6 +146,26 @@
                 @if ($canManage && $interview->outcome_note)
                     <p class="mt-1 whitespace-pre-line text-secondary-medium">{{ $interview->outcome_note }}</p>
                 @endif
+            </div>
+        @endif
+
+        @if ($isDraft)
+            <p class="mt-6 rounded-control border border-line bg-soft p-3 text-sm text-ink" data-testid="interview-draft-hint">{{ __('recruitment-applicant.interviews.draft.hint') }}</p>
+        @endif
+
+        {{-- A tie-break draft: scheduling it is the next step; it can also be cancelled. Nothing else applies until it has a slot. --}}
+        @if ($canManage && $isDraft)
+            <div class="mt-6 flex flex-wrap items-center gap-2 border-t border-secondary-soft pt-4">
+                @if ($canScheduleDraft)
+                    <x-button :href="route('recruitment.interviews.edit', ['interviewId' => $interview->id])" data-testid="interview-schedule-draft">
+                        {{ __('recruitment-applicant.interviews.draft.schedule') }}
+                    </x-button>
+                @endif
+                <button type="button" id="interview-action-cancel" wire:click="beginCancel"
+                    aria-expanded="{{ $panel === 'cancel' ? 'true' : 'false' }}"
+                    class="{{ $quiet }} sm:ms-auto">
+                    {{ __('recruitment-applicant.interviews.actions.cancel') }}
+                </button>
             </div>
         @endif
 
@@ -200,14 +235,16 @@
                             <p class="mt-1 text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.internal_note_hint') }}</p>
                             <x-forms.input-error field="cancelNote" input-id="cancelNote" />
                         </div>
-                        @unless ($hasStarted)
+                        @if ($isDraft)
+                            <p class="text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.draft.cancel_hint') }}</p>
+                        @elseif (! $hasStarted)
                             <label class="flex items-start gap-2 text-sm">
                                 <input type="checkbox" wire:model="notifyCandidate" class="mt-0.5 size-4 rounded-inset border-secondary-light text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                                 <span>{{ __('recruitment-applicant.interviews.notify_candidate_cancel') }}
                                     <span class="block text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.notify_candidate_hint') }}</span>
                                 </span>
                             </label>
-                        @endunless
+                        @endif
                         <div class="flex flex-wrap gap-3">
                             <x-button type="button" wire:click="cancelInterview" wire:target="cancelInterview">{{ __('recruitment-applicant.interviews.confirm_cancel') }}</x-button>
                             <x-button variant="quiet" wire:click="requestClose('interviewActionModal')">{{ __('recruitment-applicant.interviews.keep') }}</x-button>

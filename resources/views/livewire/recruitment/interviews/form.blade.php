@@ -10,15 +10,24 @@
         : ($fromCalendar
             ? route('recruitment.interviews.index', ['view' => 'calendar', 'month' => substr($startsAt, 0, 7)])
             : route('recruitment.applicants.show', ['applicantId' => $application->applicant_id]));
+
+    // An M7 tie-break draft is given its first slot here: a schedule, not an edit.
+    $editing = $interview && ! $isDraft;
+    $pageTitle = match (true) {
+        $isDraft => __('recruitment-applicant.interviews.draft.title'),
+        $editing => __('recruitment-applicant.interviews.edit_title'),
+        default => __('recruitment-applicant.interviews.schedule_title'),
+    };
+    $sourceLabel = $interview?->sourceLabel();
 @endphp
-<x-slot:title>{{ $interview ? __('recruitment-applicant.interviews.edit_title') : __('recruitment-applicant.interviews.schedule_title') }}</x-slot:title>
+<x-slot:title>{{ $pageTitle }}</x-slot:title>
 
 <div class="space-y-6">
-    <livewire:layout.breadcrumbs :title="($interview ? __('recruitment-applicant.interviews.edit_title') : __('recruitment-applicant.interviews.schedule_title'))" :crumbs="[['label' => __('recruitment.navigation_section')], ['label' => __('recruitment-applicant.interviews.title'), 'route' => 'recruitment.interviews.index'], ['label' => $interview ? __('recruitment-applicant.interviews.edit_title') : __('recruitment-applicant.interviews.schedule_title')]]" />
+    <livewire:layout.breadcrumbs :title="$pageTitle" :crumbs="[['label' => __('recruitment.navigation_section')], ['label' => __('recruitment-applicant.interviews.title'), 'route' => 'recruitment.interviews.index'], ['label' => $pageTitle]]" />
     <div>
         <a href="{{ $backUrl }}"
            wire:navigate class="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-secondary-dark transition hover:text-secondary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:min-h-0"><svg class="size-4 rtl:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15 7.5 10l5-5"/></svg> {{ __('recruitment-applicant.interviews.back') }}</a>
-        <p class="mt-1 text-sm text-secondary-medium">{{ $interview ? __('recruitment-applicant.interviews.edit_intro') : __('recruitment-applicant.interviews.schedule_intro') }}</p>
+        <p class="mt-1 text-sm text-secondary-medium">{{ $isDraft ? __('recruitment-applicant.interviews.draft.intro') : ($editing ? __('recruitment-applicant.interviews.edit_intro') : __('recruitment-applicant.interviews.schedule_intro')) }}</p>
     </div>
 
     @error('interview')
@@ -36,7 +45,12 @@
                         &middot; {{ __('recruitment-applicant.statuses.'.$application->status) }}
                     </p>
                 </div>
-                <x-tag variant="soft" class="num" data-testid="interview-number">{{ __('recruitment-applicant.interviews.number_label', ['number' => $interviewNumber]) }}</x-tag>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($sourceLabel)
+                        <x-tag variant="soft" data-testid="interview-source">{{ $sourceLabel }}</x-tag>
+                    @endif
+                    <x-tag variant="soft" class="num" data-testid="interview-number">{{ __('recruitment-applicant.interviews.number_label', ['number' => $interviewNumber]) }}</x-tag>
+                </div>
             </div>
             <p class="text-small text-secondary-medium">{{ $interview ? __('recruitment-applicant.interviews.number_kept_hint') : __('recruitment-applicant.interviews.number_auto_hint') }}</p>
 
@@ -130,6 +144,10 @@
             <div>
                 <h2 class="text-h4 font-semibold">{{ __('recruitment-applicant.interviews.participants') }}</h2>
                 <p class="mt-1 text-sm text-secondary-medium">{{ __('recruitment-applicant.interviews.participants_hint') }}</p>
+                @if ($interview?->isTieBreak())
+                    {{-- The 2–3 reviewer rule is checked on save; said up front so it is not a surprise. --}}
+                    <p class="mt-2 rounded-control border border-line bg-soft p-3 text-small text-ink" data-testid="tie-break-panel-rule">{{ __('recruitment-applicant.interviews.draft.panel_rule') }}</p>
+                @endif
             </div>
 
             <div class="rounded-control border border-neutral-200 bg-neutral-50 p-4">
@@ -207,7 +225,7 @@
         </section>
 
         <section class="space-y-4 rounded-surface border border-secondary-soft bg-card p-6 shadow-e1">
-            @if ($interview)
+            @if ($editing)
                 <div>
                     <x-forms.input-label for="reason" :value="__('recruitment-applicant.interviews.reschedule_reason')" />
                     <x-forms.textarea id="reason" wire:model="reason" rows="3" />
@@ -219,14 +237,14 @@
             <label class="flex items-start gap-2 text-sm">
                 <input type="checkbox" wire:model.live="notifyCandidate" class="mt-0.5 size-4 rounded-inset border-secondary-light text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 <span>
-                    {{ $interview ? __('recruitment-applicant.interviews.notify_candidate_change') : __('recruitment-applicant.interviews.notify_candidate') }}
+                    {{ $editing ? __('recruitment-applicant.interviews.notify_candidate_change') : __('recruitment-applicant.interviews.notify_candidate') }}
                     <span class="block text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.notify_candidate_hint') }}</span>
                 </span>
             </label>
 
             <div class="flex justify-end gap-3">
                 <x-button type="submit" wire:loading.attr="disabled">
-                    {{ $interview ? __('recruitment-applicant.interviews.save_changes') : __('recruitment-applicant.interviews.schedule') }}
+                    {{ $isDraft ? __('recruitment-applicant.interviews.draft.save') : ($editing ? __('recruitment-applicant.interviews.save_changes') : __('recruitment-applicant.interviews.schedule')) }}
                 </x-button>
             </div>
         </section>

@@ -87,6 +87,8 @@ final class RecruitmentStatus
         $tone = match ($status) {
             RecruitmentInterviewStatus::Scheduled, RecruitmentInterviewStatus::Rescheduled => StatusTone::Work,
             RecruitmentInterviewStatus::Completed => StatusTone::Done,
+            // An M7 tie-break draft waits on HR to give it a slot.
+            RecruitmentInterviewStatus::AwaitingScheduling => StatusTone::Wait,
             default => StatusTone::Stop,
         };
 

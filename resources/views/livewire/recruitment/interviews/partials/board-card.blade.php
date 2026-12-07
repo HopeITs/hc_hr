@@ -2,6 +2,8 @@
 @php
     use App\Enums\RecruitmentInterviewLocationType;
     use App\Enums\RecruitmentInterviewStatus;
+    use App\Models\RecruitmentInterview;
+    use Illuminate\Support\Facades\Gate;
 
     $focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
     $appId = (int) $interview->application_id;
@@ -9,10 +11,12 @@
     $showUrl = route('recruitment.interviews.show', ['interviewId' => $interview->id]);
 
     $zone = $timezone;
-    $start = $interview->scheduled_at->copy()->setTimezone($zone);
+    // No date for an M7 tie-break draft, nor for one cancelled before it got a slot.
+    $start = $interview->scheduled_at?->copy()->setTimezone($zone);
     $end = $interview->ends_at?->copy()->setTimezone($zone);
-    $underWay = $lane === 'upcoming' && $end !== null && $interview->scheduled_at->lte(now()) && $interview->ends_at->isFuture();
+    $underWay = $lane === 'upcoming' && $start !== null && $end !== null && $interview->scheduled_at->lte(now()) && $interview->ends_at->isFuture();
     $dayLabel = match (true) {
+        $start === null => '',
         $start->isToday() => __('recruitment-applicant.interviews.today'),
         $start->isTomorrow() => __('recruitment-applicant.interviews.board.tomorrow'),
         default => $start->translatedFormat('D j M'),
@@ -53,12 +57,16 @@
     @endif
 >
     <div class="flex items-center justify-between gap-2">
-        <time datetime="{{ $start->toIso8601String() }}" class="text-small tabular-nums text-secondary-medium">
-            @if ($showDate)
-                {{ $start->translatedFormat('D j M') }} &middot;
-            @endif
-            {{ $start->format('H:i') }}@if ($end)&ndash;{{ $end->format('H:i') }}@endif
-        </time>
+        @if ($start)
+            <time datetime="{{ $start->toIso8601String() }}" class="text-small tabular-nums text-secondary-medium">
+                @if ($showDate)
+                    {{ $start->translatedFormat('D j M') }} &middot;
+                @endif
+                {{ $start->format('H:i') }}@if ($end)&ndash;{{ $end->format('H:i') }}@endif
+            </time>
+        @else
+            <span class="text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.not_scheduled_yet') }}</span>
+        @endif
 
         <div class="flex shrink-0 items-center gap-2">
             @if ($lane === 'upcoming')
@@ -95,6 +103,10 @@
             </p>
         </div>
     </div>
+
+    @if ($interview->isTieBreak())
+        <p class="mt-2"><x-tag variant="soft" data-testid="board-card-source">{{ $interview->sourceLabel() }}</x-tag></p>
+    @endif
 
     @if ($threaded && $threadCount > 0)
         <p class="mt-2 inline-flex items-center gap-1 rounded-inset bg-neutral-100 px-1.5 py-0.5 text-caption text-secondary-dark">
@@ -138,7 +150,9 @@
     <div class="mt-4 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3">
         {{-- Where it is held. Never the meeting link: that is only on the interview page, behind its own permission. --}}
         <p class="flex min-w-0 items-center gap-1 text-small text-secondary-medium">
-            @if ($interview->location_type === RecruitmentInterviewLocationType::Online)
+            @if (! $interview->location_type)
+                {{-- A draft: no place yet; the date line already says it is not scheduled. --}}
+            @elseif ($interview->location_type === RecruitmentInterviewLocationType::Online)
                 <flux:icon.video-camera variant="micro" class="size-3.5 shrink-0" />
                 <span class="truncate">
                     {{ __('recruitment-applicant.interviews.location_types.online') }}@if ($interview->location_value) &middot; {{ $interview->location_value }}@endif
@@ -184,6 +198,17 @@
 
         @if ($interview->isOpen())
             <p class="mt-1.5 text-small text-secondary-medium">{{ __('recruitment-applicant.interviews.board.outcome_pending') }}</p>
+        @endif
+    @endif
+
+    @if ($lane === 'scheduling' && $interview->isAwaitingScheduling())
+        {{-- The form asks for both: manage on the interview and schedule on its application. --}}
+        @if ($interview->application && Gate::allows('manage', $interview) && Gate::allows('schedule', [RecruitmentInterview::class, $interview->application]))
+            <div class="relative z-10 mt-3">
+                <x-button size="sm" :href="route('recruitment.interviews.edit', ['interviewId' => $interview->id])" data-testid="board-schedule-draft">
+                    {{ __('recruitment-applicant.interviews.draft.schedule') }}
+                </x-button>
+            </div>
         @endif
     @endif
 

@@ -121,6 +121,15 @@ class Board extends Component
             ];
         }
 
+        // M7 tie-break drafts: no date yet, so outside the dated lanes. Oldest
+        // first — the longest waiting is scheduled first. A date filter hides
+        // them, as they have no date to match.
+        $awaitingQuery = $this->filtered()->awaitingScheduling()->orderBy('created_at')->orderBy('id');
+        $awaitingScheduling = [
+            'count' => (clone $awaitingQuery)->count(),
+            'items' => $awaitingQuery->with($this->relations())->limit(self::PAGE * 4)->get(),
+        ];
+
         $shown = collect($lanes)->flatMap(fn (array $lane) => $lane['items']);
         $submittedIds = RecruitmentInterviewEvaluation::query()
             ->where('reviewer_user_id', $user->getKey())
@@ -129,6 +138,7 @@ class Board extends Component
 
         return view('livewire.recruitment.interviews.board', [
             'lanes' => $lanes,
+            'awaitingScheduling' => $awaitingScheduling,
             'pendingIds' => $pendingIds,
             'submittedIds' => $submittedIds,
             // Candidates with more than one card on the board get a thread.

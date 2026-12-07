@@ -19,6 +19,7 @@ class RecruitmentAutomaticSelectionService
         private readonly RecruitmentApplicationStatusService $statuses,
         private readonly RecruitmentInterviewEvaluationService $evaluations,
         private readonly RecruitmentApproverResolver $approvers,
+        private readonly RecruitmentTieBreakInterviewService $tieBreaks,
     ) {}
 
     public function check(RecruitmentInterview $interview, User $actor, bool $revised = false): void
@@ -36,7 +37,8 @@ class RecruitmentAutomaticSelectionService
         $outcome = $this->run($application, $actor, withdrawalReason: $reason);
 
         if ($outcome === 'replacement_pending_tie') {
-            $this->notify($application, $outcome);
+            $round = Vacancy::query()->whereKey($application->vacancy_id)->first()?->automatic_selection_tie['round'] ?? 1;
+            $this->notify($application, $outcome, round: (int) $round);
         }
 
         return $outcome;
@@ -194,17 +196,28 @@ class RecruitmentAutomaticSelectionService
                 $tied = $eligible->where('score', $cut)->pluck('application');
             }
 
+            // A tie written over an earlier one is the next round; a first tie is round 1.
+            $round = $tieRound === null ? 1 : (int) ($tieRound['round'] ?? 1) + 1;
+            $newTie = $tied->isNotEmpty()
+                ? [
+                    'seats' => $seats - $winners->count(),
+                    'round' => $round,
+                    'candidates' => $tied->mapWithKeys(fn (RecruitmentApplication $candidate): array => [
+                        $candidate->id => $interviews->where('application_id', $candidate->id)->max('id'),
+                    ])->all(),
+                ]
+                : null;
             $vacancy->forceFill([
                 'automatic_selection_decided_at' => $vacancy->automatic_selection_decided_at ?? now(),
-                'automatic_selection_tie' => $tied->isNotEmpty()
-                    ? [
-                        'seats' => $seats - $winners->count(),
-                        'candidates' => $tied->mapWithKeys(fn (RecruitmentApplication $candidate): array => [
-                            $candidate->id => $interviews->where('application_id', $candidate->id)->max('id'),
-                        ])->all(),
-                    ]
-                    : null,
+                'automatic_selection_tie' => $newTie,
             ])->save();
+
+            // One draft interview per tied candidate for this round, nothing sent:
+            // HR schedules each one, and only then do the invitations go out.
+            if ($newTie !== null) {
+                $this->tieBreaks->createDrafts($vacancy, $newTie, $actor);
+            }
+
             $winnerIds = $winners->pluck('application.id');
             foreach ($reconsiderable->whereNotIn('id', $winnerIds) as $candidate) {
                 $this->statuses->releaseAutomaticSelection($actor, $candidate);
@@ -222,7 +235,7 @@ class RecruitmentAutomaticSelectionService
 
             if ($tied->isNotEmpty()) {
                 $outcome = $flagChanged ? 'flag_tie' : ($replacing ? 'replacement_tie' : ($tie === null ? 'tie' : 'tie_unresolved'));
-                $this->notify($tied->first(), $outcome, $tied->pluck('applicant.full_name')->implode(', '));
+                $this->notify($tied->first(), $outcome, $tied->pluck('applicant.full_name')->implode(', '), round: $round);
 
                 return $withdrawalReason === null ? null : 'replacement_tie';
             } elseif ($eligible->isEmpty()) {
@@ -253,10 +266,10 @@ class RecruitmentAutomaticSelectionService
         ];
     }
 
-    private function notify(RecruitmentApplication $application, string $outcome, string $names = '', ?Vacancy $vacancy = null): void
+    private function notify(RecruitmentApplication $application, string $outcome, string $names = '', ?Vacancy $vacancy = null, ?int $round = null): void
     {
         $url = route('recruitment.applicants.show', ['applicantId' => $application->applicant_id]).'#application-'.$application->id;
-        $notice = new RecruitmentAutomaticSelectionNotice($outcome, $url, $names);
+        $notice = new RecruitmentAutomaticSelectionNotice($outcome, $url, $names, $round);
         $recipients = User::query()->whereHas('roles', fn ($query) => $query->where('name', 'like', 'HR-%'))
             ->get()->filter(fn (User $user): bool => $user->activeRoleIs('HR')
                 && RecruitmentInterviewSchedulingService::isActiveUser($user)

@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="font-semibold">{{ __('recruitment-applicant.interviews.title') }} ({{ $interviews->count() }})</h4>
 
-        @if ($canSchedule)
+        @if ($canSchedule && ! $hasDraft)
             <a href="{{ route('recruitment.interviews.create', ['applicationId' => $application->id]) }}" wire:navigate
                class="inline-flex items-center justify-center rounded-control border border-primary px-4 py-2 text-body font-semibold text-primary hover:bg-selection">
                 {{ __('recruitment-applicant.interviews.schedule') }}
@@ -27,13 +27,32 @@
                     <a href="{{ route('recruitment.interviews.show', ['interviewId' => $interview->id]) }}" wire:navigate class="hover:underline">
                         <span class="font-medium">{{ $interview->title() }}</span>
                         <span class="text-secondary-medium">
-                            &middot; {{ $interview->scheduled_at->copy()->setTimezone($timezone)->format('Y-m-d H:i') }}
-                            &middot; {{ __('recruitment-applicant.interviews.location_types.'.$interview->location_type) }}
-                            &middot; {{ trans_choice('recruitment-applicant.interviews.participant_count', $interview->participants_count, ['count' => $interview->participants_count]) }}
+                            @if ($interview->scheduled_at)
+                                &middot; {{ $interview->scheduled_at->copy()->setTimezone($timezone)->format('Y-m-d H:i') }}
+                                @if ($interview->location_type)
+                                    &middot; {{ __('recruitment-applicant.interviews.location_types.'.$interview->location_type) }}
+                                @endif
+                                &middot; {{ trans_choice('recruitment-applicant.interviews.participant_count', $interview->participants_count, ['count' => $interview->participants_count]) }}
+                            @else
+                                &middot; {{ __('recruitment-applicant.interviews.not_scheduled_yet') }}
+                            @endif
                         </span>
                     </a>
-                    @php $interviewChip = \App\Support\Status\RecruitmentStatus::interview($interview->status); @endphp
-                    <x-status class="recruitment-badge" :tone="$interviewChip['tone']" :icon="$interviewChip['icon']" :label="$interviewChip['label']" />
+                    <span class="flex flex-wrap items-center gap-2">
+                        @if ($interview->isTieBreak())
+                            <x-tag variant="soft" data-testid="application-interview-source">{{ $interview->sourceLabel() }}</x-tag>
+                        @endif
+                        @php $interviewChip = \App\Support\Status\RecruitmentStatus::interview($interview->status); @endphp
+                        <x-status class="recruitment-badge" :tone="$interviewChip['tone']" :icon="$interviewChip['icon']" :label="$interviewChip['label']" />
+                    </span>
+                    @if ($interview->isAwaitingScheduling() && $canSchedule && in_array($interview->id, $manageableDrafts, true))
+                        {{-- Scheduling a draft gives it its slot; reschedule and outcome only exist once it has one. Cancelling is on the interview page. --}}
+                        <div class="flex w-full flex-wrap items-center gap-2">
+                            <x-button size="sm" :href="route('recruitment.interviews.edit', ['interviewId' => $interview->id])" data-testid="application-schedule-draft">
+                                {{ __('recruitment-applicant.interviews.draft.schedule') }}
+                            </x-button>
+                        </div>
+                    @endif
                     @if (isset($tallies[$interview->id]) && $tallies[$interview->id]['total'] > 0)
                         <div class="flex w-full flex-wrap items-center gap-1 text-small">
                             <span class="text-secondary-medium">{{ trans_choice('recruitment-applicant.evaluations.count', $tallies[$interview->id]['total'], ['count' => $tallies[$interview->id]['total']]) }}</span>

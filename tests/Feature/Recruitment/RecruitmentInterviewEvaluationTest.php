@@ -629,7 +629,10 @@ class RecruitmentInterviewEvaluationTest extends TestCase
                 }
 
                 $day = sprintf('2026-10-%02d', $firstDay + $index);
-                $round = $this->scheduling()->schedule($this->hr, $candidate->fresh(), [
+                // The tie created this round's interview as a draft; HR schedules it.
+                $draft = RecruitmentInterview::query()->where('application_id', $candidate->id)
+                    ->where('status', Status::AwaitingScheduling)->sole();
+                $round = $this->scheduling()->scheduleDraft($this->hr, $draft, [
                     'type' => 'final',
                     'startsAt' => $day.'T10:00',
                     'duration' => 60,

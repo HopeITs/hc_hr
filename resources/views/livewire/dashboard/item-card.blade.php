@@ -87,7 +87,7 @@
             @case('interview')
                 <div class="hc-me-body">
                     <p class="font-bold text-ink">
-                        <bdi class="num">{{ $data['start']?->locale($locale)->translatedFormat('D j M') }} · {{ $data['start']?->format('H:i') }}@if ($data['end'])–{{ $data['end']->format('H:i') }}@endif</bdi>
+                        @if ($data['start'])<bdi class="num">{{ $data['start']->locale($locale)->translatedFormat('D j M') }} · {{ $data['start']->format('H:i') }}@if ($data['end'])–{{ $data['end']->format('H:i') }}@endif</bdi>@else{{ __('recruitment-applicant.interviews.not_scheduled_yet') }}@endif
                     </p>
                     <p class="text-small text-ink-2">
                         @if ($data['position']){{ $data['position'] }} · @endif{{ $model->title() }}
@@ -96,7 +96,9 @@
                     <dl class="hc-me-kv">
                         <dt>{{ __('dashboard.item.where') }}</dt>
                         <dd>
-                            @if ($model->location_type === \App\Enums\RecruitmentInterviewLocationType::Online)
+                            @if ($model->location_type === null)
+                                {{ __('recruitment-applicant.interviews.not_scheduled_yet') }}
+                            @elseif ($model->location_type === \App\Enums\RecruitmentInterviewLocationType::Online)
                                 {{ __('recruitment-applicant.interviews.location_types.online') }}@if ($model->location_value) · {{ $model->location_value }}@endif
                             @else
                                 {{ $model->location_value ?: __('recruitment-applicant.interviews.location_types.in_person') }}

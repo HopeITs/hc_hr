@@ -202,6 +202,7 @@ class Show extends Component
         ]);
 
         $canManage = Gate::allows('manage', $interview);
+        $isDraft = $interview->isAwaitingScheduling();
 
         return view('livewire.recruitment.interviews.show', [
             'interview' => $interview,
@@ -214,7 +215,12 @@ class Show extends Component
             'canJoin' => $interview->isOpen(),
             'notices' => $canManage ? $interview->notices()->latest('id')->get() : collect(),
             'cancellationReasons' => $scheduling->cancellationReasons(),
-            'hasStarted' => ! $interview->scheduled_at->isFuture(),
+            // A tie-break draft has no date: it has not started.
+            'hasStarted' => $interview->scheduled_at !== null && ! $interview->scheduled_at->isFuture(),
+            'isDraft' => $isDraft,
+            // Scheduling a draft is scheduling for its application: the form asks both.
+            'canScheduleDraft' => $isDraft && $canManage && $interview->application !== null
+                && Gate::allows('schedule', [RecruitmentInterview::class, $interview->application]),
             'attachments' => $interview->getMedia(RecruitmentInterview::ATTACHMENTS),
         ]);
     }
@@ -245,13 +251,15 @@ class Show extends Component
     {
         $interview = $this->resolveInterview();
         Gate::authorize('manage', $interview);
-        abort_unless($interview->isOpen(), 403);
+        // A tie-break draft can only be cancelled (or scheduled, on the form).
+        abort_unless($interview->isOpen() || ($panel === 'cancel' && $interview->isAwaitingScheduling()), 403);
 
         $this->closePanel();
         $this->panel = $panel;
         $this->panelOpen = true;
         $this->expectedStatus = $interview->status;
-        $this->expectedStartsAt = $interview->scheduled_at->toIso8601String();
+        // A draft has no start; the service expects '' for it.
+        $this->expectedStartsAt = $interview->scheduled_at?->toIso8601String() ?? '';
         $this->markClean('interviewActionModal');
 
         $this->dispatch('focus-element', id: 'interview-panel-title');

@@ -57,7 +57,7 @@ class RecruitmentFunnelReport
 
         $interviews = $this->inChunks($ids, fn (array $chunk) => RecruitmentInterview::query()
             ->whereIn('application_id', $chunk)
-            ->where('status', '!=', RecruitmentInterviewStatus::Cancelled)
+            ->whereNotIn('status', [RecruitmentInterviewStatus::Cancelled, RecruitmentInterviewStatus::AwaitingScheduling])
             ->get(['application_id', 'scheduled_at']))->groupBy('application_id');
 
         $offers = $this->inChunks($ids, fn (array $chunk) => RecruitmentJobOffer::query()

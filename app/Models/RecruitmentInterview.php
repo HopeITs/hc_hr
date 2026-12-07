@@ -100,6 +100,26 @@ class RecruitmentInterview extends Model implements HasMedia
         return RecruitmentInterviewStatus::isOpen($this->status);
     }
 
+    /** An M7 tie-break draft not yet given a slot: no date, place or panel. */
+    public function isAwaitingScheduling(): bool
+    {
+        return $this->status === RecruitmentInterviewStatus::AwaitingScheduling;
+    }
+
+    /** Created by M7 automatic selection for a tie-break round (scheduled or not). */
+    public function isTieBreak(): bool
+    {
+        return $this->tie_break_round !== null;
+    }
+
+    /** Where the interview came from, when not from HR's own form: "M7 – Tie-breaking round 2". */
+    public function sourceLabel(?string $locale = null): ?string
+    {
+        return $this->isTieBreak()
+            ? __('recruitment-applicant.interviews.source.tie_break', ['round' => $this->tie_break_round], $locale)
+            : null;
+    }
+
     public function isParticipant(User $user): bool
     {
         return $this->currentParticipants()->where('user_id', $user->getKey())->exists();
@@ -166,6 +186,12 @@ class RecruitmentInterview extends Model implements HasMedia
         return $query->whereIn($query->qualifyColumn('status'), RecruitmentInterviewStatus::open());
     }
 
+    /** M7 tie-break drafts waiting for HR to give them a slot. */
+    public function scopeAwaitingScheduling(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('status'), RecruitmentInterviewStatus::AwaitingScheduling);
+    }
+
     /** Still ahead, or under way right now: open and not yet at its end time. */
     public function scopeUpcoming(Builder $query): Builder
     {
@@ -182,7 +208,7 @@ class RecruitmentInterview extends Model implements HasMedia
         $grammar = $query->getQuery()->getGrammar();
 
         return $query
-            ->whereNotIn($query->qualifyColumn('status'), [RecruitmentInterviewStatus::Cancelled, RecruitmentInterviewStatus::NoShow])
+            ->whereNotIn($query->qualifyColumn('status'), [RecruitmentInterviewStatus::Cancelled, RecruitmentInterviewStatus::NoShow, RecruitmentInterviewStatus::AwaitingScheduling])
             ->where(fn (Builder $past): Builder => $past
                 ->where($query->qualifyColumn('status'), RecruitmentInterviewStatus::Completed)
                 // Wrapped by the grammar, so raw SQL still gets the table prefix.
@@ -343,6 +369,8 @@ class RecruitmentInterview extends Model implements HasMedia
             'evaluations_closed_at' => 'datetime',
             'reschedule_count' => 'integer',
             'interview_number' => 'integer',
+            'tie_break_round' => 'integer',
+            'tie_break_after_interview_id' => 'integer',
         ];
     }
 }

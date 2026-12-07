@@ -27,6 +27,11 @@ use Livewire\Component;
  * Both the component and the service authorize: this guards the screen, the
  * service the action. The meeting link is loaded into the form only for a
  * user allowed to see it — and the form is HR-only anyway.
+ *
+ * An M7 tie-break draft (AwaitingScheduling) opens through the edit route but
+ * is not an edit: it has no slot to change, so the form starts empty, asks
+ * for no reschedule reason, and save() gives the draft its first slot through
+ * scheduleDraft(), which keeps the draft's number and round.
  */
 class Form extends Component
 {
@@ -43,6 +48,10 @@ class Form extends Component
 
     #[Locked]
     public ?string $expectedStartsAt = null;
+
+    /** The interview is an M7 tie-break draft being given its first slot. */
+    #[Locked]
+    public bool $isDraft = false;
 
     /**
      * A preset key from config recruitment.interviews.objectives, OBJECTIVE_OTHER,
@@ -93,6 +102,13 @@ class Form extends Component
         if ($interviewId !== null) {
             $interview = $this->resolveInterview($interviewId);
             Gate::authorize('manage', $interview);
+
+            if ($interview->isAwaitingScheduling()) {
+                $this->mountDraft($scheduling, $interview);
+
+                return;
+            }
+
             abort_unless($interview->isOpen(), 404);
 
             $timezone = $scheduling->timezone();
@@ -119,6 +135,15 @@ class Form extends Component
         abort_if($applicationId === null, 404);
         $application = $this->resolveApplication($applicationId);
         Gate::authorize('schedule', [RecruitmentInterview::class, $application]);
+
+        // A tie-break draft is waiting: a new interview would be refused on
+        // save (draft_pending), so open the draft instead of an empty form.
+        $draftId = RecruitmentInterview::query()->where('application_id', $application->getKey())->awaitingScheduling()->value('id');
+        if ($draftId !== null) {
+            $this->redirectRoute('recruitment.interviews.edit', ['interviewId' => $draftId]);
+
+            return;
+        }
 
         $this->applicationId = $application->getKey();
         $date = request()->query('date');
@@ -182,7 +207,14 @@ class Form extends Component
         ];
 
         try {
-            if ($this->interviewId !== null) {
+            if ($this->isDraft) {
+                $draft = $this->resolveInterview((int) $this->interviewId);
+                Gate::authorize('manage', $draft);
+                Gate::authorize('schedule', [RecruitmentInterview::class, $this->resolveApplication((int) $draft->application_id)]);
+
+                $interview = $scheduling->scheduleDraft(auth()->user(), $draft, $input, $this->notifyCandidate);
+                session()->flash('recruitment_toast', __('recruitment-applicant.interviews.draft.scheduled'));
+            } elseif ($this->interviewId !== null) {
                 $interview = $this->resolveInterview($this->interviewId);
                 Gate::authorize('manage', $interview);
 
@@ -251,12 +283,38 @@ class Form extends Component
             'timezone' => $scheduling->timezone(),
             'shortNoticeHours' => $shortNoticeHours,
             'shortNoticeReschedule' => $interview !== null
+                && $interview->scheduled_at !== null
                 && $this->startsAt !== $interview->scheduled_at->copy()->setTimezone($scheduling->timezone())->format('Y-m-d\TH:i')
                 && ($newTime = $scheduling->parseLocal($this->startsAt)) !== null
                 && $newTime->isFuture()
                 && $newTime->lt(now()->addHours($shortNoticeHours)),
             'isReopenable' => $application->status === RecruitmentApplicationStatus::Rejected,
         ]);
+    }
+
+    /**
+     * A tie-break draft: nothing to edit yet, so the slot starts empty, as for
+     * a new interview, and the panel from the seats' owners. Scheduling it is
+     * scheduling for its application, so that ability is asked too.
+     */
+    private function mountDraft(RecruitmentInterviewSchedulingService $scheduling, RecruitmentInterview $draft): void
+    {
+        $application = $this->resolveApplication((int) $draft->application_id);
+        Gate::authorize('schedule', [RecruitmentInterview::class, $application]);
+
+        $this->isDraft = true;
+        $this->interviewId = $draft->getKey();
+        $this->applicationId = $application->getKey();
+        $this->expectedStatus = $draft->status;
+        $this->expectedStartsAt = '';
+        $this->fillObjective($draft->objective);
+        $this->duration = (int) config('recruitment.interviews.default_duration_minutes', 60);
+        $assignments = $scheduling->requiredParticipantAssignments(auth()->user(), $application, $draft);
+        $this->requiredParticipantOwners = collect($assignments)->mapWithKeys(fn (array $assignment, string $seat): array => [$seat => $assignment['owner_id']])->all();
+        $this->requiredParticipants = collect($assignments)->mapWithKeys(fn (array $assignment, string $seat): array => [$seat => $assignment['attendee_id']])->all();
+        $this->participants = $draft->currentParticipants()
+            ->whereNotIn('user_id', array_values($this->requiredParticipants))
+            ->pluck('role', 'user_id')->all();
     }
 
     /** What is stored: a preset key, HR's own words, or null. */

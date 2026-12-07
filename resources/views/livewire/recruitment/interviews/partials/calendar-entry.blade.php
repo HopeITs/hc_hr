@@ -13,7 +13,12 @@
               {{ $compact ? 'items-center px-1.5 py-1 text-caption' : 'items-start px-3 py-2 text-small' }}">
         <span aria-hidden="true" class="size-2 shrink-0 rounded-full {{ RecruitmentInterviewStatus::dotClasses($interview->status) }} {{ $compact ? '' : 'mt-1' }}"></span>
         <span class="min-w-0 flex-1 {{ $compact ? 'truncate' : '' }}">
-            <time datetime="{{ $interview->scheduled_at->toIso8601String() }}" class="font-semibold tabular-nums {{ $cancelled ? '' : 'text-neutral-900' }}">{{ $interview->scheduled_at->format('H:i') }}</time>
+            @if ($interview->scheduled_at)
+                <time datetime="{{ $interview->scheduled_at->toIso8601String() }}" class="font-semibold tabular-nums {{ $cancelled ? '' : 'text-neutral-900' }}">{{ $interview->scheduled_at->format('H:i') }}</time>
+            @else
+                {{-- The calendar only lists dated interviews; a draft (no date) is guarded all the same. --}}
+                <span class="font-semibold">{{ __('recruitment-applicant.interviews.not_scheduled_yet') }}</span>
+            @endif
             <span class="{{ $cancelled ? 'line-through' : '' }}">{{ $interview->application?->applicant?->full_name }}</span>
             @if ($compact)
                 <span class="sr-only">&middot; {{ $type }} &middot; {{ $status }}</span>

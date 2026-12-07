@@ -239,6 +239,12 @@ class Show extends Component
             'canViewInternalNotes' => $normalScopeApplicationIds->isNotEmpty()
                 || $scopes->ownsApplicantRecord($user, $applicant),
             'currentApplication' => $applications->first(),
+            // An M7 tie-break draft of the current application: scheduling it is the next step.
+            'currentDraft' => $applications->first() === null ? null : \App\Models\RecruitmentInterview::query()
+                ->where('application_id', $applications->first()->getKey())
+                ->awaitingScheduling()
+                ->oldest('id')
+                ->first(),
             // A count only: what the other applications were stays out of scope.
             'hiddenApplications' => max(0, $totalApplications - $applications->count()),
             'isPreviousApplicant' => $totalApplications > 1,
