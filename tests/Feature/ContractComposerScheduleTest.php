@@ -311,7 +311,7 @@ class ContractComposerScheduleTest extends TestCase
             'type' => ContractTypeEnum::FullTime,
             'place' => 1,
             'startDate' => now()->addMonth()->startOfMonth()->toDateString(),
-            'endDate' => now()->endOfYear()->toDateString(),
+            'endDate' => now()->addYear()->endOfYear()->toDateString(),
             'currency' => 1,
             'salary' => 100,
             'salaryPer' => 1,

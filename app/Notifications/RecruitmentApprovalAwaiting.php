@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\RecruitmentRequest;
+use App\Notifications\Contracts\CopiedToLeaveCover;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -28,13 +29,14 @@ use Illuminate\Notifications\Notification;
  * synchronously for the same reason. Nothing here can cost an approval:
  * every dispatch goes through RecruitmentNotifier, which catches and logs.
  */
-class RecruitmentApprovalAwaiting extends Notification
+class RecruitmentApprovalAwaiting extends Notification implements CopiedToLeaveCover
 {
     use Queueable;
 
     public function __construct(
         public RecruitmentRequest $request,
-        public ?string $stepName = null,
+        /** One name, or ['en' => …, 'ar' => …] when sent outside a request (ApprovalSuccession). */
+        public string|array|null $stepName = null,
     ) {}
 
     public function via(object $notifiable): array
@@ -61,12 +63,23 @@ class RecruitmentApprovalAwaiting extends Notification
             ],
             'body' => [
                 'en' => "Request {$this->request->request_number} is waiting on you".
-                    ($this->stepName ? " ({$this->stepName})." : '.'),
+                    (($step = $this->stepIn('en')) ? " ({$step})." : '.'),
                 'ar' => "الطلب {$this->request->request_number} بانتظار قرارك".
-                    ($this->stepName ? " ({$this->stepName})." : '.'),
+                    (($step = $this->stepIn('ar')) ? " ({$step})." : '.'),
             ],
             'url' => $this->url(),
         ];
+    }
+
+    /** The manager's own notice: their alternative gets a copy while they are on leave. */
+    public function copiesToLeaveCover(object $notifiable): bool
+    {
+        return true;
+    }
+
+    private function stepIn(string $locale): ?string
+    {
+        return is_array($this->stepName) ? ($this->stepName[$locale] ?? null) : $this->stepName;
     }
 
     private function url(): string

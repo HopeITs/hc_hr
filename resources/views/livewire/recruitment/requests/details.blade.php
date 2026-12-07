@@ -71,6 +71,9 @@
                     <div class="min-w-0">
                         <h2 id="decision-title" class="text-h4 font-semibold text-neutral-900">{{ __('recruitment.your_decision') }}</h2>
                         <p class="mt-0.5 text-small text-secondary-medium">{{ \App\Enums\WorkflowStepKey::getLocalizedName((int) $pendingStep->workflowStep?->step_key)['value'] }}</p>
+                        @if ($pendingStep->assigned_user_id !== null && (int) $pendingStep->assigned_user_id !== (int) auth()->id())
+                            <p class="mt-1 text-small font-semibold text-ink" data-testid="decide-on-behalf">{{ __('recruitment-workflow.deciding_on_behalf', ['name' => $pendingStep->assignedUser?->profile?->name ?? $pendingStep->assignedUser?->email]) }}</p>
+                        @endif
                     </div>
                 </div>
 

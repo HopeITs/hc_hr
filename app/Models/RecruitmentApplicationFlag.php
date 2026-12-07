@@ -15,11 +15,6 @@ class RecruitmentApplicationFlag extends Model
 
     protected $hidden = ['indicator_snapshot'];
 
-    protected function casts(): array
-    {
-        return ['indicator_snapshot' => 'array'];
-    }
-
     public function application(): BelongsTo
     {
         return $this->belongsTo(RecruitmentApplication::class);
@@ -61,6 +56,22 @@ class RecruitmentApplicationFlag extends Model
 
     public function reasonLabel(): string
     {
+        $snapshot = $this->indicator_snapshot;
+        $locale = app()->getLocale() === 'ar' ? 'ar' : 'en';
+        $fallbackLocale = $locale === 'ar' ? 'en' : 'ar';
+
+        foreach ([$locale, $fallbackLocale] as $language) {
+            $label = $snapshot['label_'.$language] ?? null;
+            if (is_string($label) && trim($label) !== '') {
+                return $label;
+            }
+        }
+
         return __('recruitment-applicant.flags.reasons.'.$this->reason);
+    }
+
+    protected function casts(): array
+    {
+        return ['indicator_snapshot' => 'array'];
     }
 }

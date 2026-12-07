@@ -369,6 +369,8 @@ class Index extends Component
                 }
                 // C5: others in the requester's team away on these days (advisory).
                 $row['overlap'] = $leave ? $this->overlapFor($leave) : null;
+                // They are the named alternative of someone away on these days (advisory).
+                $row['cover_duties'] = $leave ? $this->coverDutiesFor($leave) : [];
             }
             if ($row['action'] === 'review') {
                 // Who decided, from the stored basis, never assumed to be the manager (G-C-4).
@@ -431,6 +433,17 @@ class Index extends Component
     {
         try {
             return app(WorkPresence::class)->for(auth()->user(), $rows->pluck('subject.id'));
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    private function coverDutiesFor(LeaveRequest $leave): array
+    {
+        try {
+            return app(\App\Services\ManagerAbsence::class)->coverDuties($leave);
         } catch (Throwable $e) {
             report($e);
 

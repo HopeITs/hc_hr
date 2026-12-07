@@ -366,10 +366,25 @@ class Details extends Component
      */
     private function pendingStep(RecruitmentRequest $request): ?RecruitmentWorkflowInstanceStep
     {
-        return app(RecruitmentPendingApprovalQuery::class)
+        $step = app(RecruitmentPendingApprovalQuery::class)
             ->forUser(auth()->user())
             ->where('pending_requests.id', $request->getKey())
             ->first();
+
+        if ($step !== null || (int) $request->status !== RecruitmentRequestStatus::UnderReview) {
+            return $step;
+        }
+
+        // HR deciding a manager step while every holder of the manager
+        // position is on leave (RecruitmentScopeResolver::decidesOnBehalf).
+        $instance = $request->workflowInstances()->latest('id')->first();
+        $current = $instance ? app(RecruitmentWorkflowInstanceService::class)->currentStep($instance) : null;
+
+        return $current !== null
+            && $current->decision === null
+            && app(RecruitmentScopeResolver::class)->decidesOnBehalf(auth()->user(), $current->loadMissing('workflowInstance.request'))
+                ? $current
+                : null;
     }
 
     /** The requester and the current approver, never the author. Never blocking. */

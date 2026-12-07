@@ -26,7 +26,10 @@
     // so shrink the name font a little when either line is long.
     $longestNameLine = max(mb_strlen((string) $employee->first_name), mb_strlen((string) $employee->last_name));
     $nameClass = $longestNameLine > 9 ? 'org-id-card__name org-id-card__name--sm' : 'org-id-card__name';
+
 @endphp
+
+<div class="org-id-card__wrap">
 
 <button type="button" wire:click="$dispatch('open-profile', { employeeId: {{ $employee->id }} })"
     data-tour="org.node"
@@ -61,3 +64,10 @@
         </div>
     </div>
 </button>
+
+    {{-- Message this person straight from the chart: the shared button (shown
+         only when the chat is on and the person can receive messages). On a
+         mouse it appears when the card is hovered or focused; on touch it stays. --}}
+    <x-chat.message-button :employee-id="$employee->id" :name="$employee->name" variant="inline"
+        class="org-id-card__chat" data-no-export />
+</div>

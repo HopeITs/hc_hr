@@ -92,9 +92,10 @@ class HiringChainSimulationTest extends TestCase
 
         // selected → offer sent → accepted → hired, as the web does it.
         $application = $this->applyTo($campaign, $this->makeApplicant('Candidate One'), ['status' => AppStatus::Interviewed]);
-        $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $application, AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
+        // Selection after interviews is automatic (HR may no longer select by
+        // hand): the same call the interview evaluation makes.
+        app(RecruitmentApplicationStatusService::class)
+            ->applyAutomaticSelection($this->hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         $offers = app(RecruitmentJobOfferService::class);
         $offer = $offers->create($this->hr, $application->fresh(), [

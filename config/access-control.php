@@ -26,6 +26,12 @@ return [
      * App\Services\Access\OrgRoleSync). 'manager' is not listed: it follows
      * the org chart and is added or removed outright.
      */
+    /*
+     * How long a new account's temporary password can be used before HR has to
+     * issue another (EmployeeActivation, decided 2026-12-02).
+     */
+    'temporary_password_days' => (int) env('TEMPORARY_PASSWORD_DAYS', 14),
+
     'suspend_without_contract' => ['super-admin', 'general-manager', 'HR-*'],
 
     /*

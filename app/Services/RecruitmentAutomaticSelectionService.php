@@ -6,6 +6,7 @@ use App\Enums\RecruitmentApplicationStatus as ApplicationStatus;
 use App\Enums\RecruitmentInterviewStatus as InterviewStatus;
 use App\Enums\WorkflowStepKey;
 use App\Models\RecruitmentApplication;
+use App\Models\RecruitmentApplicationDecision;
 use App\Models\RecruitmentInterview;
 use App\Models\User;
 use App\Models\Vacancy;
@@ -44,6 +45,30 @@ class RecruitmentAutomaticSelectionService
         return $outcome;
     }
 
+    /**
+     * HR closed a refused offer (offer rejected -> rejected): the seat the
+     * candidate held is free again, so one replacement is chosen for it by the
+     * same rule, or HR is told why not. The closing decision is stamped once
+     * handled, so a second call changes nothing.
+     */
+    public function replaceAfterRefusal(RecruitmentApplicationDecision $closing, User $actor): ?string
+    {
+        $application = $closing->application;
+        if ($closing->from_status !== ApplicationStatus::OfferRejected || $closing->to_status !== ApplicationStatus::Rejected
+            || $application?->vacancy_id === null || $closing->replacement_handled_at !== null) {
+            return null;
+        }
+
+        $outcome = $this->run($application, $actor, refusal: $closing);
+
+        if ($outcome === 'refusal_replacement_pending_tie') {
+            $round = Vacancy::query()->whereKey($application->vacancy_id)->first()?->automatic_selection_tie['round'] ?? 1;
+            $this->notify($application, $outcome, round: (int) $round);
+        }
+
+        return $outcome;
+    }
+
     public function checkAfterFlag(RecruitmentApplication $application, User $actor): void
     {
         if ($application->vacancy_id !== null && $actor->activeRoleIs('HR')
@@ -52,15 +77,19 @@ class RecruitmentAutomaticSelectionService
         }
     }
 
-    private function run(RecruitmentApplication $application, User $actor, bool $revised = false, ?string $withdrawalReason = null, bool $flagChanged = false): ?string
+    private function run(RecruitmentApplication $application, User $actor, bool $revised = false, ?string $withdrawalReason = null, bool $flagChanged = false, ?RecruitmentApplicationDecision $refusal = null): ?string
     {
-        return DB::transaction(function () use ($application, $actor, $revised, $withdrawalReason, $flagChanged): ?string {
+        return DB::transaction(function () use ($application, $actor, $revised, $withdrawalReason, $flagChanged, $refusal): ?string {
+            // A withdrawal before the offer, or a refusal HR has closed, releases one seat.
+            $released = $withdrawalReason !== null || $refusal !== null;
+            $label = fn (string $outcome): string => $refusal !== null ? 'refusal_'.$outcome : $outcome;
+
             // Match the offer and hiring services' application-before-vacancy lock order.
             $applications = RecruitmentApplication::query()->where('vacancy_id', $application->vacancy_id)
                 ->orderBy('id')->lockForUpdate()->get();
             $vacancy = Vacancy::query()->lockForUpdate()->find($application->vacancy_id);
             if ($vacancy === null) {
-                abort_if($withdrawalReason !== null, 404);
+                abort_if($released, 404);
 
                 return null;
             }
@@ -78,6 +107,15 @@ class RecruitmentAutomaticSelectionService
                 $withdrawn->refresh();
             }
 
+            if ($refusal !== null) {
+                $closing = RecruitmentApplicationDecision::query()->whereKey($refusal->getKey())->lockForUpdate()->first();
+                if ($closing === null || $closing->replacement_handled_at !== null) {
+                    return null;
+                }
+
+                $closing->forceFill(['replacement_handled_at' => now()])->save();
+            }
+
             if ($vacancy->automatic_selection_decided_at !== null && $revised) {
                 if ($vacancy->applications()->whereHas('decisions', fn ($query) => $query
                     ->where('reason_code', RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION))->exists()) {
@@ -88,7 +126,7 @@ class RecruitmentAutomaticSelectionService
             $tieRound = $vacancy->automatic_selection_tie;
             $tie = $tieRound['candidates'] ?? null;
             if (($vacancy->automatic_selection_decided_at !== null
-                    && $tie === null && $withdrawalReason === null && ! $flagChanged)
+                    && $tie === null && ! $released && ! $flagChanged)
                 || $vacancy->status !== Vacancy::OPEN || $vacancy->closed_at !== null) {
                 return null;
             }
@@ -96,7 +134,7 @@ class RecruitmentAutomaticSelectionService
             // An active tie-break round keeps its interview panel and scoring rules.
             $flagChanged = $flagChanged && $tie === null;
 
-            if ($tie !== null && $withdrawalReason !== null) {
+            if ($tie !== null && $released) {
                 $tieRound['seats']++;
                 $vacancy->forceFill(['automatic_selection_tie' => $tieRound])->save();
             }
@@ -111,9 +149,9 @@ class RecruitmentAutomaticSelectionService
                     && $item->id > $tie[$item->application_id]);
             }
 
-            $replacing = $withdrawalReason !== null && $tie === null;
+            $replacing = $released && $tie === null;
             if (! $replacing && $interviews->contains(fn (RecruitmentInterview $item): bool => InterviewStatus::isOpen($item->status))) {
-                return $withdrawalReason === null ? null : 'replacement_pending_tie';
+                return $released ? $label('replacement_pending_tie') : null;
             }
 
             $completed = $interviews->where('status', InterviewStatus::Completed);
@@ -140,7 +178,7 @@ class RecruitmentAutomaticSelectionService
                     ->groupBy('application_id')->map(fn ($rounds) => $rounds->first());
                 $noShows = $interviews->where('status', InterviewStatus::NoShow)->pluck('application_id');
                 if ($eligibleApplications->pluck('id')->diff($completed->pluck('application_id'))->diff($noShows)->isNotEmpty()) {
-                    return $withdrawalReason === null ? null : 'replacement_pending_tie';
+                    return $released ? $label('replacement_pending_tie') : null;
                 }
             }
 
@@ -155,15 +193,16 @@ class RecruitmentAutomaticSelectionService
 
                 if ($required->diff($submitted)->isNotEmpty()) {
                     if (! $replacing) {
-                        return $withdrawalReason === null ? null : 'replacement_pending_tie';
+                        return $released ? $label('replacement_pending_tie') : null;
                     }
 
                     $eligibleApplications = $eligibleApplications->where('id', '!=', $item->application_id);
                 }
             }
 
+            // A refusal HR has not closed keeps its seat: a revised offer may still go out.
             $reserved = $applications->whereIn('status', [
-                ApplicationStatus::Selected, ApplicationStatus::OfferSent, ApplicationStatus::OfferAccepted,
+                ApplicationStatus::Selected, ApplicationStatus::OfferSent, ApplicationStatus::OfferRejected, ApplicationStatus::OfferAccepted,
             ])->count() - $reconsiderable->count();
             $seats = $vacancy->needed_count - $vacancy->filled_count - $reserved;
             if ($tie !== null) {
@@ -230,22 +269,22 @@ class RecruitmentAutomaticSelectionService
                 }
 
                 $this->statuses->applyAutomaticSelection($actor, $winner['application'], $winner['totals']);
-                $this->notify($winner['application'], $flagChanged ? 'flag_selected' : ($withdrawalReason === null ? 'selected' : 'replacement_selected'), vacancy: $vacancy);
+                $this->notify($winner['application'], $flagChanged ? 'flag_selected' : ($released ? $label('replacement_selected') : 'selected'), vacancy: $vacancy);
             }
 
             if ($tied->isNotEmpty()) {
-                $outcome = $flagChanged ? 'flag_tie' : ($replacing ? 'replacement_tie' : ($tie === null ? 'tie' : 'tie_unresolved'));
+                $outcome = $flagChanged ? 'flag_tie' : ($replacing ? $label('replacement_tie') : ($tie === null ? 'tie' : 'tie_unresolved'));
                 $this->notify($tied->first(), $outcome, $tied->pluck('applicant.full_name')->implode(', '), round: $round);
 
-                return $withdrawalReason === null ? null : 'replacement_tie';
+                return $released ? $label('replacement_tie') : null;
             } elseif ($eligible->isEmpty()) {
-                $outcome = $flagChanged ? 'flag_unavailable' : ($replacing ? 'replacement_unavailable' : ($tie === null ? 'ineligible' : 'round_ineligible'));
+                $outcome = $flagChanged ? 'flag_unavailable' : ($replacing ? $label('replacement_unavailable') : ($tie === null ? 'ineligible' : 'round_ineligible'));
                 $this->notify($replacing ? $application : ($candidates->first()['application'] ?? $application), $outcome);
 
                 return $outcome;
             }
 
-            return $withdrawalReason === null ? null : 'replacement_selected';
+            return $released ? $label('replacement_selected') : null;
         }, attempts: 3);
     }
 

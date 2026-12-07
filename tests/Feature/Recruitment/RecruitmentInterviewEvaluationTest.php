@@ -597,6 +597,128 @@ class RecruitmentInterviewEvaluationTest extends TestCase
         ];
     }
 
+    #[DataProvider('refusalReplacementCases')]
+    public function test_closing_a_refused_offer_replaces_the_candidate_for_that_seat_only(
+        int $seats,
+        array $scores,
+        string $refuser,
+        ?string $expectedReplacement,
+        string $expectedOutcome,
+    ): void {
+        Notification::fake();
+        $this->application->vacancy->update(['needed_count' => $seats]);
+        $this->travelTo(Carbon::parse('2026-10-06 11:00:00'));
+        $this->outcome(Status::NoShow);
+        $applications = [];
+        foreach ($scores as $name => [$green, $redGeneral]) {
+            $candidate = $this->applyTo($this->application->campaign, $this->makeApplicant($name), ['status' => AppStatus::Interviewed]);
+            $applications[$name] = $candidate;
+            $interview = $candidate->interviews()->create([
+                'interview_type' => 'hr',
+                'status' => Status::Completed,
+                'scheduled_at' => now()->subHour(),
+                'location_type' => 'in_person',
+                'created_by_user_id' => $this->hr->id,
+            ]);
+            $answers = [];
+            for ($index = 0; $index < $green; $index++) {
+                $answers['green_'.$index] = ['label_en' => 'Green', 'label_ar' => 'Green', 'scope' => 'general', 'mark' => 'green', 'note' => null];
+            }
+            if ($redGeneral) {
+                $answers['red'] = ['label_en' => 'Red', 'label_ar' => 'Red', 'scope' => 'general', 'mark' => 'red', 'note' => 'General red'];
+            }
+
+            DB::table('recruitment_interview_evaluations')->insert([
+                'interview_id' => $interview->id,
+                'reviewer_user_id' => $this->reviewerA->id,
+                'recommendation' => 'yes',
+                'submitted_at' => now(),
+                'indicator_answers' => json_encode($answers),
+            ]);
+        }
+
+        $selection = app(\App\Services\RecruitmentAutomaticSelectionService::class);
+        $statuses = app(RecruitmentApplicationStatusService::class);
+        $selection->check($this->interview, $this->hr);
+        $selected = collect($applications)->filter(fn ($candidate) => $candidate->fresh()->status === AppStatus::Selected)->keys()->all();
+        $this->assertContains($refuser, $selected);
+
+        // The offer went out and the candidate refused it.
+        $refused = $applications[$refuser]->fresh();
+        $statuses->applyOfferTransition($this->hr, $refused, AppStatus::OfferSent);
+        $statuses->applyOfferTransition($this->hr, $refused->fresh(), AppStatus::OfferRejected);
+
+        // While the refusal is open the seat stays with the refuser: a revised offer may still go out.
+        $selection->checkAfterFlag($applications[array_key_last($applications)]->fresh(), $this->hr);
+        foreach ($applications as $name => $candidate) {
+            if ($name !== $refuser) {
+                $this->assertSame(in_array($name, $selected, true) ? AppStatus::Selected : AppStatus::Interviewed, $candidate->fresh()->status);
+            }
+        }
+
+        $noticesBefore = Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class)->count();
+
+        Livewire::actingAs($this->hr)->test(ApplicantShow::class, ['applicantId' => $refused->applicant_id])
+            ->call('beginStatusChange', $refused->id, AppStatus::Rejected)
+            ->set('statusReasonCode', $statuses->rejectionReasons()[0])
+            ->set('statusReason', 'The candidate refused the offer and will not reconsider.')
+            ->set('statusNotify', false)
+            ->call('changeStatus')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AppStatus::Rejected, $refused->fresh()->status);
+        foreach ($applications as $name => $candidate) {
+            if ($name !== $refuser) {
+                $this->assertSame(
+                    in_array($name, $selected, true) || $name === $expectedReplacement ? AppStatus::Selected : AppStatus::Interviewed,
+                    $candidate->fresh()->status,
+                    $name,
+                );
+            }
+        }
+
+        $sent = Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class);
+        $this->assertCount($noticesBefore + 1, $sent);
+        $notice = $sent->last()->toArray($this->hr);
+        $this->assertSame(trans('recruitment-automatic-selection.'.$expectedOutcome, [], 'en'), $notice['body']['en']);
+        $this->assertSame(trans('recruitment-automatic-selection.'.$expectedOutcome, [], 'ar'), $notice['body']['ar']);
+        $this->assertStringEndsWith('#application-'.($expectedReplacement === null ? $refused->id : $applications[$expectedReplacement]->id), $notice['url']);
+
+        // Handled once: running it again selects nobody and notifies nobody.
+        $closing = $refused->decisions()->latest('id')->firstOrFail();
+        $this->assertNotNull($closing->replacement_handled_at);
+        $this->assertNull($selection->replaceAfterRefusal($closing, $this->hr));
+        $this->assertCount($noticesBefore + 1, Notification::sent($this->hr, RecruitmentAutomaticSelectionNotice::class));
+        $this->assertSame(
+            count($selected) - 1 + (int) ($expectedReplacement !== null),
+            collect($applications)->filter(fn ($candidate) => $candidate->fresh()->status === AppStatus::Selected)->count(),
+        );
+    }
+
+    public static function refusalReplacementCases(): array
+    {
+        return [
+            'the next eligible candidate takes the seat' => [1, ['Top' => [4, false], 'Red' => [3, true], 'Next' => [2, false]], 'Top', 'Next', 'refusal_replacement_selected'],
+            'only the released seat is filled' => [2, ['One' => [5, false], 'Two' => [4, false], 'Next' => [2, false], 'Lower' => [1, false]], 'One', 'Next', 'refusal_replacement_selected'],
+            'no eligible replacement leaves the seat open' => [1, ['Top' => [3, false], 'Red' => [2, true]], 'Top', null, 'refusal_replacement_unavailable'],
+        ];
+    }
+
+    public function test_a_refusal_closed_on_an_ordinary_rejection_does_not_trigger_a_replacement(): void
+    {
+        $selection = app(\App\Services\RecruitmentAutomaticSelectionService::class);
+        $decision = $this->application->decisions()->create([
+            'from_status' => AppStatus::Shortlisted,
+            'to_status' => AppStatus::Rejected,
+            'reason_code' => 'manual_review',
+            'decided_by_user_id' => $this->hr->id,
+            'decided_at' => now(),
+        ]);
+
+        $this->assertNull($selection->replaceAfterRefusal($decision, $this->hr));
+        $this->assertNull($decision->fresh()->replacement_handled_at);
+    }
+
     #[DataProvider('repeatInterviewCases')]
     public function test_repeat_interviews_automatically_resolve_only_the_tied_seat(string $lastMark, bool $needsAnotherRound, ?string $generalRedSource = null): void
     {

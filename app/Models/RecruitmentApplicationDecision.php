@@ -35,6 +35,6 @@ class RecruitmentApplicationDecision extends Model
 
     protected function casts(): array
     {
-        return ['decided_at' => 'datetime'];
+        return ['decided_at' => 'datetime', 'replacement_handled_at' => 'datetime'];
     }
 }

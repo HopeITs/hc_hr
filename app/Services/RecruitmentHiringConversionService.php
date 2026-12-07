@@ -307,7 +307,7 @@ class RecruitmentHiringConversionService
         $electronics = array_key_exists('electronics', $input) ? array_values((array) $input['electronics']) : null;
 
         try {
-            return DB::transaction(fn (): Conversion => $this->run(
+            $converted = DB::transaction(fn (): Conversion => $this->run(
                 $actor,
                 $conversion,
                 $mode,
@@ -330,6 +330,19 @@ class RecruitmentHiringConversionService
 
             throw $exception;
         }
+
+        // After the commit: the account of a hire whose contract already runs
+        // opens now; a later start opens it that morning (EmployeeActivation).
+        if ($converted->contract !== null) {
+            try {
+                app(EmployeeActivation::class)->openAccountOnStart($converted->contract);
+            } catch (Throwable $exception) {
+                // The hire stands; the morning run or HR opens the account.
+                report($exception);
+            }
+        }
+
+        return $converted;
     }
 
     /**

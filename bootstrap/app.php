@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ActivePermissionMiddleware;
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\RecordPresence;
 use App\Http\Middleware\ReferencePageMiddleware;
 use App\Http\Middleware\RememberUserLocale;
@@ -50,6 +51,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // existing sessions, not merely block the next login.
         $middleware->web(append: [
             EnsureAccountIsActive::class,
+            // A temporary password is changed before anything else (decided 2026-12-02).
+            EnsurePasswordChanged::class,
             // Language for mail sent outside a request (A4).
             RememberUserLocale::class,
             // users.last_seen_at, at most once a minute (who is online, on the big clock).

@@ -115,11 +115,8 @@ class RecruitmentApplicationFilters
             return $query;
         }
 
-        return $query->whereIn($query->qualifyColumn('campaign_id'), HiringCampaign::query()
-            ->select('hiring_campaigns.id')
-            ->join('vacancies', 'vacancies.id', '=', 'hiring_campaigns.vacancy_id')
-            ->join('recruitment_requests', 'recruitment_requests.id', '=', 'vacancies.created_from_request_id')
-            ->whereIn('recruitment_requests.scope_city_id', $ids));
+        return $query->whereIn($query->qualifyColumn('campaign_id'), $this->campaignsInCities(HiringCampaign::query(), $ids)
+            ->select('hiring_campaigns.id'));
     }
 
     /** Any of the given tags. A deleted tag matches nothing. */
@@ -344,9 +341,9 @@ class RecruitmentApplicationFilters
     // --------------------------------------------
 
     /** @return array<int, string> */
-    public function campaignOptions(User $user): array
+    public function campaignOptions(User $user, mixed $city = null): array
     {
-        return HiringCampaign::query()
+        $query = HiringCampaign::query()
             ->where(fn (Builder $query) => $query
                 ->whereIn('id', RecruitmentApplication::query()
                     ->profileVisibleTo($user)
@@ -355,15 +352,27 @@ class RecruitmentApplicationFilters
                 // this list, so it is listed before it has any.
                 ->orWhere(fn (Builder $query) => $query
                     ->where('link_mode', HiringCampaign::NO_APPLICATION)
-                    ->visibleTo($user)))
+                    ->visibleTo($user)));
+        $cityIds = $this->ids($city);
+        if ($cityIds !== []) {
+            $this->campaignsInCities($query, $cityIds);
+        }
+
+        $showGovernorate = count($cityIds) !== 1;
+
+        return $query
             ->with('vacancy.position')
+            ->when($showGovernorate, fn (Builder $campaigns) => $campaigns->with('vacancy.createdFromRequest.scopeCity'))
             ->latest('id')
             ->get()
-            ->mapWithKeys(fn (HiringCampaign $campaign): array => [
-                $campaign->getKey() => __('recruitment-applicant.campaign_number', ['number' => $campaign->getKey()])
-                    .' · '.($campaign->vacancy?->position?->title ?? '—')
-                    .($campaign->starts_at ? ' · '.$campaign->starts_at->format('Y-m-d') : ''),
-            ])
+            ->mapWithKeys(function (HiringCampaign $campaign) use ($showGovernorate): array {
+                $city = $showGovernorate ? $campaign->vacancy?->createdFromRequest?->scopeCity : null;
+                $label = __('recruitment-applicant.campaign_number', ['number' => $campaign->getKey()])
+                    .' · '.($campaign->vacancy?->position?->title ?? '—');
+
+                return [$campaign->getKey() => $label
+                    .($city ? ' · '.($city->name ?? $city->slug) : '')];
+            })
             ->all();
     }
 
@@ -471,10 +480,6 @@ class RecruitmentApplicationFilters
             ->all();
     }
 
-    // --------------------------------------------
-    // Internals
-    // --------------------------------------------
-
     /**
      * Did this applicant apply to anything before this application — in any
      * campaign, in scope or not? Only the yes/no leaves the query; which
@@ -493,6 +498,12 @@ class RecruitmentApplicationFilters
                     ->whereColumn('prior.submitted_at', '=', "{$table}.submitted_at")
                     ->whereColumn('prior.id', '<', "{$table}.id")))
             ->limit(1);
+    }
+
+    /** @param list<int> $cityIds */
+    private function campaignsInCities(Builder $query, array $cityIds): Builder
+    {
+        return $query->whereHas('vacancy.createdFromRequest', fn (Builder $request) => $request->whereIn('scope_city_id', $cityIds));
     }
 
     private function cvFiles(Builder $query): QueryBuilder

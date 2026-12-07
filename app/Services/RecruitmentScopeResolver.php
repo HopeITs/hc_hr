@@ -6,6 +6,7 @@ use App\Enums\RecruitmentRequestStatus;
 use App\Enums\RecruitmentScopeType;
 use App\Models\City;
 use App\Models\Contract;
+use App\Models\Employee;
 use App\Models\JobLevel;
 use App\Models\Position;
 use App\Models\RecruitmentApplicant;
@@ -855,9 +856,10 @@ class RecruitmentScopeResolver
             return false;
         }
 
-        // 3. Is this the assigned approver?
+        // 3. Is this the assigned approver? Or HR deciding in their place
+        //    while every holder of the manager position is on leave.
         if ((int) $step->assigned_user_id !== (int) $user->getKey()) {
-            return false;
+            return $this->decidesOnBehalf($user, $step);
         }
 
         // 4. Do they still hold the scope they were assigned under? Someone who
@@ -868,6 +870,36 @@ class RecruitmentScopeResolver
             $step->assigned_scope_type === null ? null : (int) $step->assigned_scope_type,
             $step->assigned_scope_id === null ? null : (int) $step->assigned_scope_id,
         );
+    }
+
+    /**
+     * May HR decide a manager step in the manager's place? Only while every
+     * holder of the manager position is on an accepted leave covering now,
+     * the rule leave decisions follow (ManagerAbsence, decided 2026-12-02),
+     * and only the HR the request's city is reviewed by, working in that
+     * role. Never on their own request. The step keeps its approver: the
+     * decision is recorded as on their behalf.
+     */
+    public function decidesOnBehalf(User $user, RecruitmentWorkflowInstanceStep $step): bool
+    {
+        if ($step->assigned_scope_type !== RecruitmentScopeType::DirectReports || $step->assigned_scope_id === null) {
+            return false;
+        }
+
+        $request = $step->workflowInstance?->request;
+
+        if ($request === null || $request->scope_city_id === null
+            || (int) $request->requester_user_id === (int) $user->getKey()
+            || ! $this->isResolvedReviewer($user, (int) $request->scope_city_id)) {
+            return false;
+        }
+
+        $managers = Employee::query()
+            ->where('is_active', true)
+            ->whereHas('contracts', fn ($contract) => $contract->activeNow()->where('position_id', $step->assigned_scope_id))
+            ->get();
+
+        return app(ManagerAbsence::class)->allAway($managers);
     }
 
     /**
@@ -945,7 +977,8 @@ class RecruitmentScopeResolver
      * Whether somebody active actually holds the role.
      *
      * The same test the approver is picked by: a role nobody active holds would
-     * route requests to a step no one can decide.
+     * route requests to a step no one can decide. Held, not switched into:
+     * see RecruitmentApproverResolver::activeUserIdsForRole.
      */
     private function roleHasHolders(string $roleName): bool
     {
@@ -954,7 +987,6 @@ class RecruitmentScopeResolver
             ->join('users', 'users.id', '=', 'model_has_roles.model_id')
             ->join('employees', 'employees.id', '=', 'users.employee_id')
             ->where('model_has_roles.model_type', User::class)
-            ->where('model_has_roles.is_active', true)
             ->where('roles.name', $roleName)
             ->where('employees.is_active', true)
             ->exists();

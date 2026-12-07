@@ -8,7 +8,6 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\Position;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -245,17 +244,7 @@ final class LeaveDecisionAuthority
 
     private function askIsOnLeaveNow(Employee $employee): bool
     {
-        $now = now();
-
-        return LeaveRequest::query()
-            ->where('status', LeaveRequestStatus::Accepted)
-            ->whereHas('leaveBalance.contract', fn (Builder $contract) => $contract->where('employee_id', $employee->id))
-            ->where(fn (Builder $covers) => $covers
-                ->where(fn (Builder $hour) => $hour->where('type', 'hour')->where('start_at', '<=', $now)->where('end_at', '>=', $now))
-                ->orWhere(fn (Builder $day) => $day->where('type', '!=', 'hour')
-                    ->whereDate('start_at', '<=', $now->toDateString())
-                    ->whereDate('end_at', '>=', $now->toDateString())))
-            ->exists();
+        return app(ManagerAbsence::class)->isAway($employee);
     }
 
     private function askIsManageableBy(User $user, int $id): bool

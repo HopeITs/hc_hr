@@ -181,7 +181,10 @@ class ProbationReviews
                 'decided_at' => now(),
             ])->save();
 
-            $this->record($locked, 'probation_requested', $actor, ['decision' => $decision, 'reason' => $reason]);
+            $onBehalfOf = $locked->contract ? $this->decidedOnBehalfOf($actor, $locked->contract) : [];
+
+            $this->record($locked, 'probation_requested', $actor, ['decision' => $decision, 'reason' => $reason]
+                + ($onBehalfOf === [] ? [] : ['on_behalf_of' => $onBehalfOf]));
 
             return true;
         });
@@ -222,10 +225,31 @@ class ProbationReviews
             return true;
         }
 
-        // HR stands in only when nobody is running the manager's position.
-        return $this->managerEmployees($contract)->isEmpty()
+        // HR stands in when nobody is running the manager's position, or when
+        // everyone who is is on leave right now (on their behalf, as leave
+        // decisions do: ManagerAbsence).
+        $managers = $this->managerEmployees($contract);
+
+        return ($managers->isEmpty() || app(ManagerAbsence::class)->allAway($managers))
             && $this->isHr($user)
             && Gate::forUser($user)->allows('update', $review->employee);
+    }
+
+    /**
+     * The managers HR decided in place of, when HR decides while every one of
+     * them is on leave; empty otherwise (no manager, or the manager decided).
+     *
+     * @return list<int> employee ids
+     */
+    public function decidedOnBehalfOf(User $actor, Contract $contract): array
+    {
+        $managers = $this->managerEmployees($contract);
+
+        if ($this->isDirectManager($actor, $contract) || ! app(ManagerAbsence::class)->allAway($managers)) {
+            return [];
+        }
+
+        return $managers->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     /** Who may open the review: the manager, and HR of the employee's city. */

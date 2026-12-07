@@ -128,6 +128,10 @@ class RecruitmentApprovalTrack
                     // person today: reading an old decision through this
                     // week's roles would misstate who made it.
                     'role' => $event?->actor_role,
+                    // HR deciding while the manager was on leave (RecruitmentApprovalService).
+                    'on_behalf_of' => ($onBehalf = $event?->meta['on_behalf_of_user_id'] ?? null) === null
+                        ? null
+                        : (\App\Models\User::query()->with('profile')->find($onBehalf)?->profile?->name),
                     'comment' => $state === self::SKIPPED ? $this->skipNote($step) : $step->decision_reason,
                     'fields' => $this->fieldsFrom($event, $decision),
                 ];

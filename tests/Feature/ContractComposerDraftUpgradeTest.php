@@ -134,7 +134,7 @@ class ContractComposerDraftUpgradeTest extends TestCase
             'type' => ContractTypeEnum::FullTime,
             'place' => 1,
             'startDate' => now()->addMonth()->startOfMonth()->toDateString(),
-            'endDate' => now()->endOfYear()->toDateString(),
+            'endDate' => now()->addYear()->endOfYear()->toDateString(),
             'workHoursFrom' => '09:00',
             'workHoursTo' => '17:00',
             'weeklyHours' => 40,

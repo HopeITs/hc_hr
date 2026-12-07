@@ -15,6 +15,7 @@ use App\Notifications\LeaveAlternativeChanged;
 use App\Notifications\LeaveAlternativeReleased;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
+use App\Notifications\NamedAsLeaveCover;
 use App\Notifications\NewLeaveRequest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
@@ -92,13 +93,31 @@ class LeaveNotificationService
             new ActionLeaveRequest($leaveRequest, 'hr'),
         );
 
-        // The colleague named to cover is told once the leave is accepted,
-        // whether the requester named them or the decider did.
-        if ((int) $leaveRequest->status === LeaveRequestStatus::Accepted) {
-            Notification::send(
-                $this->alternativeRecipients($leaveRequest, $excludedIds),
-                new LeaveAlternativeAssigned($leaveRequest),
-            );
+        $this->sendCoverNamed($leaveRequest, $actor);
+    }
+
+    /**
+     * The alternative of an accepted leave is told they cover (decided
+     * 2026-12-02). Once per leave and person, whichever path names them.
+     */
+    public function sendCoverNamed(LeaveRequest $leaveRequest, ?User $actor = null): void
+    {
+        $leaveRequest = $this->loadContext($leaveRequest)->loadMissing('alternativeEmployee.account');
+        $cover = $leaveRequest->alternativeEmployee;
+
+        if ((int) $leaveRequest->status !== LeaveRequestStatus::Accepted || ! $cover?->is_active || $cover->account === null) {
+            return;
+        }
+
+        $recipients = $this->eligibleUniqueUsers(collect([$cover->account]), [$actor?->id]);
+        $ledger = app(NotificationDeliveryLedger::class);
+
+        foreach ($recipients as $user) {
+            if ($ledger->claim('leave-cover-named', (int) $user->id, [(int) $leaveRequest->id], $leaveRequest->start_at) === []) {
+                continue;
+            }
+
+            $user->notify(new NamedAsLeaveCover($leaveRequest));
         }
     }
 
@@ -210,29 +229,30 @@ class LeaveNotificationService
             $fromId !== null ? $names->get($fromId) : null,
             $toId !== null ? $names->get($toId) : null,
         ));
+        $this->sendCoverNamed($leaveRequest->unsetRelation('alternativeEmployee'), $actor);
     }
 
     /**
      * The alternative of a leave that WAS accepted no longer covers it:
      * cancelled, or sent back to the manager by HR. Callers send it only for a
-     * request that had been accepted, so only someone told
-     * LeaveAlternativeAssigned hears that it no longer holds.
+     * request that had been accepted, so only someone told NamedAsLeaveCover
+     * hears that it no longer holds.
      */
     public function sendAlternativeReleased(LeaveRequest $leaveRequest, string $reason, ?User $actor = null): void
     {
         $leaveRequest = $this->loadContext($leaveRequest);
+        $recipients = $this->alternativeRecipients($leaveRequest, [$actor?->id]);
 
-        Notification::send(
-            $this->alternativeRecipients($leaveRequest, [$actor?->id]),
-            new LeaveAlternativeReleased($leaveRequest, $reason),
-        );
+        Notification::send($recipients, new LeaveAlternativeReleased($leaveRequest, $reason));
+        $this->forgetCoverNamed($leaveRequest, $recipients);
     }
 
     /**
      * An accepted leave was edited (HR, or a deciding manager). Its alternative
      * was told on acceptance, so: a replaced one hears they no longer cover
-     * it, a newly named one is told as on acceptance, and one who stays is
-     * told the new period when it moved. Nothing for a content-only edit.
+     * it, a newly named one is told as on acceptance (NamedAsLeaveCover), and
+     * one who stays is told the new period when it moved. Nothing for a
+     * content-only edit.
      */
     public function sendAcceptedLeaveEdited(LeaveRequest $leaveRequest, ?int $fromId, bool $periodChanged, ?User $actor = null): void
     {
@@ -242,17 +262,13 @@ class LeaveNotificationService
         if ($fromId !== $toId) {
             if ($fromId !== null) {
                 $previous = Employee::query()->with('account')->find($fromId);
+                $released = $this->eligibleUniqueUsers(collect([$previous?->account]), [$actor?->id]);
 
-                Notification::send(
-                    $this->eligibleUniqueUsers(collect([$previous?->account]), [$actor?->id]),
-                    new LeaveAlternativeReleased($leaveRequest, LeaveAlternativeReleased::REPLACED),
-                );
+                Notification::send($released, new LeaveAlternativeReleased($leaveRequest, LeaveAlternativeReleased::REPLACED));
+                $this->forgetCoverNamed($leaveRequest, $released);
             }
 
-            Notification::send(
-                $this->alternativeRecipients($leaveRequest, [$actor?->id]),
-                new LeaveAlternativeAssigned($leaveRequest),
-            );
+            $this->sendCoverNamed($leaveRequest->unsetRelation('alternativeEmployee'), $actor);
 
             return;
         }
@@ -262,6 +278,22 @@ class LeaveNotificationService
                 $this->alternativeRecipients($leaveRequest, [$actor?->id]),
                 new LeaveAlternativeAssigned($leaveRequest, periodChanged: true),
             );
+        }
+    }
+
+    /**
+     * sendCoverNamed tells a person once per leave. Once they are released
+     * (cancelled, sent back, replaced) that claim is given back, so being
+     * named again, or the leave being accepted again, tells them again.
+     *
+     * @param  Collection<int, User>  $users
+     */
+    private function forgetCoverNamed(LeaveRequest $leaveRequest, Collection $users): void
+    {
+        $ledger = app(NotificationDeliveryLedger::class);
+
+        foreach ($users as $user) {
+            $ledger->release('leave-cover-named', (int) $user->id, [(int) $leaveRequest->id], $leaveRequest->start_at);
         }
     }
 

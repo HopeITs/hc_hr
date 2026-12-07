@@ -61,6 +61,14 @@ class Login extends Component
             Session::regenerateToken();
             $this->failAuthentication();
         }
+        // A temporary password HR handed over lapses unused (EmployeeActivation).
+        if ($user->must_change_password && ! $user->temporary_password_expires_at?->isFuture()) {
+            Auth::guard('web')->logout();
+            Session::invalidate();
+            Session::regenerateToken();
+
+            throw ValidationException::withMessages(['email' => __('auth.temporary_password_expired')]);
+        }
 
         // Only the per-account counter is cleared. Clearing the IP counter on
         // success would let an attacker who holds one valid credential reset

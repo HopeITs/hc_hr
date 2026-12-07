@@ -388,7 +388,10 @@ return [
         'review_stage_hint' => 'Focus the list on the candidates that need attention at each stage.',
         'campaign' => 'Campaign',
         'all_campaigns' => 'All campaigns',
-        'city' => 'Vacancy city',
+        'city' => 'Vacancy governorate',
+        'all_governorates' => 'All governorates',
+        'all_campaigns_in_governorate' => 'All campaigns in this governorate',
+        'no_campaigns_in_governorate' => 'No campaigns in this governorate',
         'cv_available' => 'Has a usable CV',
         'cv_none' => 'No CV uploaded',
         'previous_yes' => 'Returning applicants',
@@ -400,6 +403,7 @@ return [
         'hint' => 'A candidate can match multiple indicator filters. General red indicators also count as red indicators.',
         'evaluation_filter' => 'Evaluation indicators',
         'evaluation_column' => 'Evaluation',
+        'evaluation_column_hint' => 'Counts interview marks and indicator-based flags.',
         'green' => 'Green indicators',
         'red' => 'Red indicators',
         'general_red' => 'General red indicators',
@@ -485,6 +489,7 @@ return [
 
     'flags' => [
         'title' => 'Applicant assessment flags',
+        'column_hint' => 'Flags added on the applicant’s profile for this application.',
         'hint' => 'Saving an assessment flag can update automatic selection before an offer is sent.',
         'type' => 'Flag type',
         'category' => 'Category',
@@ -502,6 +507,7 @@ return [
             'reliability' => 'Reliability', 'experience' => 'Experience', 'eligibility' => 'Eligibility',
         ],
         'reasons' => [
+            'evaluation_indicator' => 'Evaluation indicator',
             'strong' => 'Strong', 'below_requirement' => 'Below requirement', 'integrity' => 'Positive integrity signal',
             'concern' => 'Concern identified', 'weak' => 'Needs improvement', 'dependable' => 'Dependable',
             'relevant' => 'Relevant experience', 'insufficient' => 'Insufficient experience', 'verified' => 'Verified', 'issue' => 'Eligibility issue',
