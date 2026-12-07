@@ -23,7 +23,7 @@
             this.exporting = true
             try {
                 const { toPng } = await import('https://esm.sh/html-to-image@1.11.11')
-                const dataUrl = await toPng(node, { backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--color-card').trim() || '#ffffff', pixelRatio: 2, cacheBust: true })
+                const dataUrl = await toPng(node, { backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--color-card').trim() || '#ffffff', pixelRatio: 2, cacheBust: true, filter: (n) => !(n.dataset && 'noExport' in n.dataset) })
                 if (format === 'png') {
                     const a = document.createElement('a')
                     a.href = dataUrl; a.download = 'org-chart.png'; a.click()
