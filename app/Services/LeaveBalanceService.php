@@ -208,7 +208,7 @@ class LeaveBalanceService
             $left = (float) $balance->deserved - $used;
 
             $balance->update([
-                'deserved' => (int) round($used + $left * $ratio),
+                'deserved' => round($used + $left * $ratio, 2),
                 'amendment_offset' => round($used * (1 - $ratio) + (float) $balance->amendment_offset * $ratio, 2),
                 // Free days from overtime keep their number of days when the working day changes.
                 'overtime_credit' => round((float) $balance->overtime_credit * $ratio, 2),
@@ -222,7 +222,7 @@ class LeaveBalanceService
      */
     private function reprice(LeaveBalance $balance, int|float $hours): void
     {
-        $balance->update(['deserved' => (int) round($hours + (float) $balance->amendment_offset)]);
+        $balance->update(['deserved' => round($hours + (float) $balance->amendment_offset, 2)]);
     }
 
     /**

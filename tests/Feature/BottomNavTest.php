@@ -216,6 +216,9 @@ class BottomNavTest extends TestCase
 
         BaseRole::findByName('HR-ALP', 'web')->revokePermissionTo('employees.view');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        // A role change takes effect on the next request; DashboardLayout is request-scoped and
+        // remembers the places it worked out, so start a fresh one as that request would.
+        app()->forgetScopedInstances();
 
         // Employees is gone; the first default the bar does not already show takes its place.
         $this->assertSame(['app.nav.hr.contracts', 'home', 'profile', self::LEAVES], $this->keys($hr->fresh()));
@@ -224,6 +227,7 @@ class BottomNavTest extends TestCase
 
         BaseRole::findByName('HR-ALP', 'web')->givePermissionTo('employees.view');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        app()->forgetScopedInstances();
         $this->assertSame(['app.nav.hr.employees', 'app.nav.hr.contracts', 'home', 'profile'], $this->keys($hr->fresh()));
     }
 

@@ -45,6 +45,12 @@ class ModalCloseGuardTest extends TestCase
         'livewire/program-management/positions-module.blade.php' => ['showModal'],
         // Read-only: shows the position's current contract holders.
         'livewire/position/current-holders.blade.php' => ['position-current-holders'],
+        // Read-only: an application's green / red indicators.
+        'livewire/recruitment/applicants/index.blade.php' => ['applicant-indicator-details'],
+        // Confirmations with no field of their own: the flag and the evaluation being
+        // confirmed stay in the form outside the dialog, so closing loses nothing.
+        'livewire/recruitment/applicants/application-flags.blade.php' => ['confirm-assessment-flag-{{ $applicationId }}'],
+        'livewire/recruitment/interviews/evaluation-form.blade.php' => ['confirm-evaluation-revision-{{ $interviewId }}'],
     ];
 
     private City $city;
