@@ -73,7 +73,9 @@ class ContractsTableB4Test extends TestCase
 
     public function test_presets_narrow_the_list(): void
     {
-        $this->contract('Running');
+        // Relative to today: the fixture's default term ends on 2026-12-31, which falls
+        // inside "ending soon" for most of December.
+        $this->contract('Running', ['start_date' => now()->subMonths(6)->toDateString(), 'end_date' => now()->addMonths(6)->toDateString()]);
         $this->contract('Soon', ['start_date' => now()->subMonths(6)->toDateString(), 'end_date' => now()->addDays(10)->toDateString()]);
         $this->contract('Gone', ['is_active' => false, 'terminated_at' => now()->subMonth()->toDateString()]);
         $this->contract('Lapsed', ['start_date' => '2025-01-01', 'end_date' => now()->subDays(3)->toDateString(), 'is_active' => false]);

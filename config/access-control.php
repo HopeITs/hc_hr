@@ -315,6 +315,8 @@ return [
         'board.meetings.index' => [
             'openAdd' => 'board-meetings.manage',
             'saveMeeting' => 'board-meetings.manage',
+            // "Yes, add it as an extra meeting": runs saveMeeting(), which checks BoardAccess::canManage.
+            'confirmSameWeek' => 'board-meetings.manage',
         ],
         'board.meetings.show' => [
             'saveDetails' => 'board-meetings.manage',
@@ -484,6 +486,10 @@ return [
             'scheduleManagerOrientation' => 'employees.update',
             'completeManagerOrientation' => 'employees.update',
             'chooseElectronicsDeliverer' => 'employees.update',
+            // HR of the volunteer's city only (activeRoleIs('HR') + authorizedEmployee()); the account
+            // is made, or its temporary password renewed, by EmployeeActivation.
+            'createLoginAccount' => 'employees.update',
+            'reissueTemporaryPassword' => 'employees.update',
         ],
         // Track 5: the Permissions Library page. Each method re-checks Entitlements::canManageLibrary (HR or
         // administrator active role); position links stay inside Position::inCity, job levels are administrators'.
@@ -624,6 +630,8 @@ return [
         'recruitment.public-links.manager' => [
             'generate' => 'recruitment-links.manage',
             'disable' => 'recruitment-links.manage',
+            // Sets a link's expiry to the campaign's end; asks PublicRecruitmentLinkPolicy::update.
+            'followCampaignEnd' => 'recruitment-links.manage',
             'addInvite' => 'recruitment-links.manage',
             'cancelInvite' => 'recruitment-links.manage',
             // Re-points the live address at the newest post and form; the
@@ -803,6 +811,17 @@ return [
             'save' => 'recruitment-indicators.manage',
             'resetToDefaults' => 'recruitment-indicators.manage',
         ],
+        // The interview evaluation indicators; every method runs authorizeManage() on the same permission.
+        'recruitment.indicators.evaluation-catalogue' => [
+            'edit' => 'recruitment-indicators.manage',
+            'save' => 'recruitment-indicators.manage',
+            'startNew' => 'recruitment-indicators.manage',
+        ],
+        // Opens the green / red indicator details of one application, read through
+        // profileVisibleTo() and the view policy.
+        'recruitment.applicants.index' => [
+            'openIndicatorDetails' => 'recruitment-applicants.view-evaluations',
+        ],
         'recruitment.applicants.notes' => [
             'addNote' => 'recruitment-applicants.add-notes',
             'confirmDelete' => 'recruitment-applicants.delete-notes',
@@ -823,6 +842,8 @@ return [
         'recruitment.applicants.application-flags' => [
             'create' => 'recruitment-applicants.tag',
             'discardFlag' => 'recruitment-applicants.tag',
+            // The confirmation step before create(); asks the same tag policy.
+            'reviewFlag' => 'recruitment-applicants.tag',
         ],
         // M5: adding a candidate by hand to a campaign with no application
         // stage. Both re-read the campaign through visibleTo() and ask
@@ -882,6 +903,8 @@ return [
         'recruitment.offers.convert' => [
             'confirmHire' => 'recruitment-applicants.convert-hires',
             'save' => 'recruitment-applicants.convert-hires',
+            // HR only, on a converted offer; asks EmployeePolicy::update on the new employee.
+            'createLoginAccount' => 'recruitment-applicants.convert-hires',
         ],
     ],
 
@@ -913,6 +936,15 @@ return [
         // withdrawAbsence: the member's own pending request. markFollowUp: the secretary, the chair, or the person the row
         // waits on, checked inside (the owner holds no permission).
         'board.meetings.show' => ['requestAbsence', 'withdrawAbsence', 'setMode', 'markFollowUp'],
+        // A new date clears the earlier "same week" answer; form state only.
+        'board.meetings.index' => ['updatedStartsAt'],
+        // "About me" on a profile: edit() and save() refuse anyone but the person themself (isSelf);
+        // the tag and suggestion actions change the open form only, and cancel closes it.
+        'employee.about-me' => ['edit', 'cancel', 'addTag', 'removeTag', 'toggleSuggestion', 'save'],
+        // The lazy panel's empty placeholder; the panel checks Entitlements::canAssign itself.
+        'employee.entitlements-panel' => ['placeholder'],
+        // Read only: the position's current holders, for HR who may open the positions page (checked inside).
+        'position.current-holders' => ['openCurrentHolders'],
         // Reports: each page is opened by mayView() (several permissions or a role, no single
         // name), and export() asks mayView() again before building the file. Clearing filters
         // writes nothing.
@@ -948,6 +980,8 @@ return [
             'toggleLauncher', 'showPeople', 'showChats', 'onUpdated',
             // The viewer's own sound setting only.
             'showSettings', 'toggleSound',
+            // Opens a private chat with someone from the same messageable list as the new-chat picker.
+            'startWithEmployee',
         ],
         // seen(): the viewer's own read marker, in a chat they are a member of.
         'chat.window' => ['send', 'loadOlder', 'onUpdated', 'seen'],
@@ -1001,14 +1035,18 @@ return [
             'toggle', 'expandAll', 'collapseAll', 'toggleVacantOnly', 'setView', 'toggleDensity',
         ],
         // Close an open panel; they clear component state and touch no record.
-        'recruitment.applicants.show' => ['cancelStatusChange', 'cancelArchive'],
+        // refreshAssessment is an empty listener: it re-renders through the same scoped query.
+        'recruitment.applicants.show' => ['cancelStatusChange', 'cancelArchive', 'refreshAssessment'],
         // Reviewer access is checked by policy and the review service for each saved assessment.
         'recruitment.applicants.application-review-panel' => ['saveReview', 'reloadReview'],
         'recruitment.applicants.bulk-review-participants' => ['cancel'],
         'recruitment.applicants.application-flags' => ['updatedCategory'],
         // Filter clicks on the status / endorsement counters; render() asks
         // viewAny and counts through visibleTo().
-        'recruitment.applicants.index' => ['filterByStatus', 'filterByEvaluationRecommendation', 'refreshCounts'],
+        // The governorate filter and its options narrow the campaign list built from cityOptions() for the viewer.
+        'recruitment.applicants.index' => ['filterByStatus', 'filterByEvaluationRecommendation', 'refreshCounts', 'campaignGovernorateOptions', 'updatedCampaignGovernorate'],
+        // A changed city clears the chosen participant; form state only.
+        'recruitment.applicants.applicant-profile-access' => ['updatedParticipantCity'],
         'recruitment.campaigns.index' => ['filterByStatus'],
         // cancelRename clears the rename form (component state only).
         'recruitment.applicants.tag-manager' => ['cancelRename'],
@@ -1026,6 +1064,7 @@ return [
             // Filter changes and the tag refresh: they clear the selection and
             // reset the page; rows still come from query() -> visibleTo().
             'refreshTags', 'filterByStatus', 'updatedStageStatus', 'updatedCampaignFilter', 'updatedEvaluationRecommendation',
+            'updatedGovernorateFilter',
         ],
         'recruitment.applicants.bulk-reject' => ['cancel'],
         // Phase 2 Task 7. Form-only state: the participant list is validated
@@ -1053,7 +1092,8 @@ return [
         // reviewer role, checked by the evaluate policy in the component and
         // again, under a row lock, in RecruitmentInterviewEvaluationService.
         // reload() only re-reads the caller's own row.
-        'recruitment.interviews.evaluation-form' => ['save', 'reload'],
+        // reviewRevision raises the confirmation before save(), after the same evaluate policy.
+        'recruitment.interviews.evaluation-form' => ['save', 'reload', 'reviewRevision'],
         // dismissPanel closes the action popup (component state only);
         // refreshEvaluations re-renders through the same scoped query and
         // writes nothing.

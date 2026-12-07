@@ -130,7 +130,7 @@ class PermissionsLibraryTest extends TestCase
         $this->assertNotNull($rows[$old->id]->needs_review_at);
         $this->assertNull($rows[$manual->id]->needs_review_at, 'An item added by hand is not a default to review.');
 
-        Livewire::actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $employee])
+        Livewire::withoutLazyLoading()->actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $employee])
             ->call('keep', $rows[$old->id]->id);
 
         $this->assertNull($rows[$old->id]->fresh()->needs_review_at);
@@ -143,7 +143,7 @@ class PermissionsLibraryTest extends TestCase
         $item = $this->entitlement('Cameras', 'camera');
         $employee = $this->contract('hand')->employee;
 
-        $panel = Livewire::actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $employee])
+        $panel = Livewire::withoutLazyLoading()->actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $employee])
             ->assertSee(__('entitlements.panel_title'))
             ->set('addId', (string) $item->id)
             ->set('note', 'Center gate only')
@@ -179,7 +179,7 @@ class PermissionsLibraryTest extends TestCase
         $item = $this->entitlement('Team group', 'telegram');
         $employee = $this->contract('report')->employee;
 
-        Livewire::actingAs($this->f['manager'])->test(EntitlementsPanel::class, ['employee' => $employee])
+        Livewire::withoutLazyLoading()->actingAs($this->f['manager'])->test(EntitlementsPanel::class, ['employee' => $employee])
             ->assertSee(__('entitlements.panel_title'))
             ->set('addId', (string) $item->id)
             ->call('add')
@@ -202,12 +202,12 @@ class PermissionsLibraryTest extends TestCase
         foreach (['other-city HR' => $otherHr, 'not the direct manager' => $otherManager, 'the employee' => $plainEmployee] as $who => $user) {
             $this->assertFalse(app(Entitlements::class)->canAssign($user, $employee), $who);
 
-            Livewire::actingAs($user)->test(EntitlementsPanel::class, ['employee' => $employee])
+            Livewire::withoutLazyLoading()->actingAs($user)->test(EntitlementsPanel::class, ['employee' => $employee])
                 ->assertDontSee(__('entitlements.panel_title'))
                 ->call('markGranted', $row->id)
                 ->assertForbidden();
 
-            Livewire::actingAs($user)->test(EntitlementsPanel::class, ['employee' => $employee])
+            Livewire::withoutLazyLoading()->actingAs($user)->test(EntitlementsPanel::class, ['employee' => $employee])
                 ->set('addId', (string) $item->id)
                 ->call('add')
                 ->assertForbidden();
@@ -223,7 +223,7 @@ class PermissionsLibraryTest extends TestCase
         $theirs = $this->contract('theirs')->employee;
         $theirRow = EmployeeEntitlement::query()->where('employee_id', $theirs->id)->sole();
 
-        Livewire::actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $mine])
+        Livewire::withoutLazyLoading()->actingAs($this->f['hr'])->test(EntitlementsPanel::class, ['employee' => $mine])
             ->call('markGranted', $theirRow->id)
             ->assertNotFound();
 
