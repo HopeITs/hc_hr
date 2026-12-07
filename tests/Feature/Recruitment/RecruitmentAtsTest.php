@@ -85,15 +85,53 @@ class RecruitmentAtsTest extends TestCase
         $this->assertArrayNotHasKey($damascusCampaign->id, $filters->campaignOptions($hr));
 
         $this->actingAs($hr);
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.campaign_id', $damascusCampaign->id)
+        Livewire::test(ApplicationTable::class, ['campaignFilter' => $damascusCampaign->id])
             ->assertDontSee('Damascus Dima')
             ->assertDontSee('Homs Huda');
 
-        Livewire::test(ApplicationTable::class)
-            ->set('filters.city', $this->homs->id)
+        Livewire::test(ApplicationTable::class, ['governorateFilter' => $this->homs->id])
             ->assertSee('Homs Huda')
             ->assertDontSee('Damascus Dima');
+    }
+
+    public function test_top_governorate_picker_narrows_campaign_choices_and_applicants(): void
+    {
+        $homsCampaign = $this->makeCampaignIn($this->homs);
+        $damascusCampaign = $this->makeCampaignIn($this->damascus);
+        $this->applyTo($homsCampaign, $this->makeApplicant('Homs Huda'));
+        $this->applyTo($damascusCampaign, $this->makeApplicant('Damascus Dima'));
+        $hrSyr = $this->makeUser($this->homs, 'HR-SYR');
+        $options = app(RecruitmentApplicationFilters::class)->campaignOptions($hrSyr);
+
+        $this->assertStringContainsString(' · '.$this->homs->name, $options[$homsCampaign->id]);
+        $this->assertStringContainsString(' · '.$this->damascus->name, $options[$damascusCampaign->id]);
+        $homsLabel = str_replace(' · '.$this->homs->name, '', $options[$homsCampaign->id]);
+        $damascusLabel = str_replace(' · '.$this->damascus->name, '', $options[$damascusCampaign->id]);
+
+        Livewire::actingAs($hrSyr)->test(Index::class)
+            ->assertSeeHtml('id="applicant-campaign-governorate"')
+            ->assertViewHas('campaignOptions', $options)
+            ->assertViewHas('allCount', 2)
+            ->set('activeCampaignId', $homsCampaign->id)
+            ->set('campaignGovernorate', $this->homs->id)
+            ->assertSet('activeCampaignId', $homsCampaign->id)
+            ->assertViewHas('campaignOptions', [$homsCampaign->id => $homsLabel])
+            ->set('campaignGovernorate', $this->damascus->id)
+            ->assertSet('activeCampaignId', null)
+            ->assertViewHas('allCount', 1)
+            ->assertViewHas('campaignOptions', [$damascusCampaign->id => $damascusLabel])
+            ->set('campaignGovernorate', '')
+            ->assertViewHas('campaignOptions', $options)
+            ->assertViewHas('allCount', 2);
+
+        Livewire::actingAs($hrSyr)->test(ApplicationTable::class, ['governorateFilter' => $this->damascus->id])
+            ->assertSee('Damascus Dima')
+            ->assertDontSee('Homs Huda')
+            ->assertDontSeeHtml('wire:model.live="filters.city"')
+            ->assertDontSeeHtml('wire:model.live="filters.campaign_id"');
+
+        Livewire::actingAs($this->hr($this->homs))->test(Index::class)
+            ->assertDontSeeHtml('id="applicant-campaign-governorate"');
     }
 
     public function test_malformed_filter_values_are_dropped_not_obeyed(): void
@@ -254,6 +292,8 @@ class RecruitmentAtsTest extends TestCase
         $this->actingAs($hr);
         Livewire::test(ApplicationTable::class)
             ->assertSee('show-applicant-indicators')
+            ->assertSee(__('recruitment-applicant.dashboard.evaluation_column_hint'))
+            ->assertSee(__('recruitment-applicant.flags.column_hint'))
             ->assertDontSee('General red review note');
 
         Livewire::test(Index::class)
@@ -353,6 +393,15 @@ class RecruitmentAtsTest extends TestCase
         $this->assertSame([$application->id], app(RecruitmentApplicationFilters::class)->query($hr, ['flag_category' => 'evaluation_indicator'])->pluck('id')->all());
 
         $this->actingAs($hr);
+        Livewire::test(ApplicationTable::class)
+            ->assertSee('Red flag: Mission alignment')
+            ->assertSee('Green flag: Technical skills')
+            ->assertDontSee('recruitment-applicant.flags.reasons.evaluation_indicator');
+
+        app()->setLocale('ar');
+        $this->assertSame($red->indicator_snapshot['label_ar'], $red->reasonLabel());
+        app()->setLocale('en');
+
         Livewire::test(ApplicationFlags::class, ['applicationId' => $application->id])
             ->assertSee(__('recruitment-applicant.flags.types.red'))
             ->assertSee('Mission alignment')

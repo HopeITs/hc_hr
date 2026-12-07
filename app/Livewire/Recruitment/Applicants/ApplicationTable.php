@@ -79,6 +79,9 @@ class ApplicationTable extends LivewireTable
     #[Reactive]
     public int|string|null $campaignFilter = null;
 
+    #[Reactive]
+    public int|string|null $governorateFilter = null;
+
     /** 'yes' | 'maybe' | 'no' | 'none' | null */
     #[Reactive]
     public ?string $evaluationRecommendation = null;
@@ -206,6 +209,12 @@ class ApplicationTable extends LivewireTable
         $this->resetPage();
     }
 
+    public function updatedGovernorateFilter(): void
+    {
+        $this->clearSelection();
+        $this->resetPage();
+    }
+
     protected function query(): Builder
     {
         Gate::authorize('viewAny', RecruitmentApplicant::class);
@@ -227,6 +236,7 @@ class ApplicationTable extends LivewireTable
 
         $filters->status($query, $this->stageStatus);
         $filters->campaign($query, $this->campaignFilter);
+        $filters->city($query, $this->governorateFilter);
         if ($this->canViewEvaluationDashboard()) {
             $filters->evaluationRecommendation($query, $this->evaluationRecommendation);
         }
@@ -420,7 +430,8 @@ class ApplicationTable extends LivewireTable
                             .e(__('recruitment-applicant.evaluations.recommendations.'.$recommendation))
                             .' <span class="tabular-nums text-secondary-medium">'.(int) $counts->get($recommendation).'</span></span>')
                         ->implode('').'</span>';
-                })->asHtml()->clickable(false),
+                })->asHtml()->clickable(false)
+                    ->setMeta('headerHint', __('recruitment-applicant.dashboard.evaluation_column_hint')),
             ] : []),
 
             Column::make(__('recruitment-applicant.source'), 'applicant.source')
@@ -453,7 +464,8 @@ class ApplicationTable extends LivewireTable
                 return '<span class="flex flex-wrap gap-1">'.$application->flags
                     ->map(fn (RecruitmentApplicationFlag $flag): string => '<span class="inline-flex whitespace-nowrap rounded-control px-2 py-0.5 text-caption font-semibold '.($flag->type === RecruitmentApplicationFlag::TYPE_RED ? 'border border-primary bg-white text-primary' : 'bg-neutral-100 text-secondary-dark').'">'.e($flag->typeLabel()).': '.e($flag->reasonLabel()).'</span>')
                     ->implode('').'</span>';
-            })->asHtml(),
+            })->asHtml()
+                ->setMeta('headerHint', __('recruitment-applicant.flags.column_hint')),
 
             Column::make(__('recruitment-applicant.indicators.column'), function (RecruitmentApplication $application): string {
                 return $this->indicatorSummary($application);
@@ -486,14 +498,8 @@ class ApplicationTable extends LivewireTable
         $filters = app(RecruitmentApplicationFilters::class);
 
         return [
-            SelectFilter::make(__('recruitment-applicant.campaign'), fn (Builder $query, $value) => $filters->campaign($query, $value), 'campaign_id')
-                ->options($filters->campaignOptions($user)),
-
             SelectFilter::make(__('recruitment-applicant.status'), fn (Builder $query, $value) => $filters->status($query, $value), 'status')
                 ->options($filters->statusOptions()),
-
-            SelectFilter::make(__('recruitment-applicant.filters.city'), fn (Builder $query, $value) => $filters->city($query, $value), 'city')
-                ->options($filters->cityOptions($user)),
 
             DateFilter::make(__('recruitment-applicant.applied_at'), 'submitted_at'),
 
