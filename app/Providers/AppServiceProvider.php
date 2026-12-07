@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Http\Middleware\ActiveLivewirePermissionMiddleware;
 use App\Listeners\ApplyNotificationPreferences;
+use App\Listeners\CopyToLeaveCover;
 use App\Listeners\ForgetPushDeviceOnLogout;
 use App\Livewire\Features\SupportToasts;
 use App\Models\ApplicationForm;
@@ -374,6 +375,9 @@ class AppServiceProvider extends ServiceProvider
         // Preferences are applied around the notification classes, which stay
         // untouched. Registered here by method name (not handle()), so event
         // discovery does not register them a second time.
+        // First: NotificationSending stops at the first listener that answers, and the
+        // preferences listener answers false when the manager turned the bell off.
+        Event::listen(NotificationSending::class, [CopyToLeaveCover::class, 'copy']);
         Event::listen(NotificationSending::class, [ApplyNotificationPreferences::class, 'apply']);
         Event::listen(Logout::class, [ForgetPushDeviceOnLogout::class, 'forget']);
 

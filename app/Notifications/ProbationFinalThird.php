@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\ProbationReview;
+use App\Notifications\Contracts\CopiedToLeaveCover;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -11,7 +12,7 @@ use Illuminate\Notifications\Notification;
  * per audience: the volunteer is told, the direct manager is asked to answer
  * (and reminded every week until they do), HR of the city is informed.
  */
-class ProbationFinalThird extends Notification
+class ProbationFinalThird extends Notification implements CopiedToLeaveCover
 {
     use Queueable;
 
@@ -82,5 +83,11 @@ class ProbationFinalThird extends Notification
                 : route('probation.show', $review),
             'subject' => ['type' => 'probation_review', 'id' => $review->id, 'action' => null],
         ];
+    }
+
+    /** The manager's own notice: their alternative gets a copy while they are on leave. */
+    public function copiesToLeaveCover(object $notifiable): bool
+    {
+        return $this->audience === 'manager';
     }
 }

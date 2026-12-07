@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Contracts\CopiedToLeaveCover;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -9,7 +10,7 @@ use Illuminate\Notifications\Notification;
  * A nudge at the start of a month: a manager has timesheets to approve (and days to answer), HR has
  * approved months to lock. Sent each morning of the first days of the month until it is done.
  */
-class AttendanceMonthReminder extends Notification
+class AttendanceMonthReminder extends Notification implements CopiedToLeaveCover
 {
     use Queueable;
 
@@ -56,5 +57,11 @@ class AttendanceMonthReminder extends Notification
             'to_decide' => $this->toDecide,
             'url' => route('attendance.timesheets', ['month' => $this->month], false),
         ];
+    }
+
+    /** The manager's own notice: their alternative gets a copy while they are on leave. */
+    public function copiesToLeaveCover(object $notifiable): bool
+    {
+        return $this->kind === self::APPROVE;
     }
 }

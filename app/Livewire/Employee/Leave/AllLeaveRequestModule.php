@@ -21,6 +21,7 @@ use App\Services\LeaveEligibility;
 use App\Services\LeaveNotificationService;
 use App\Services\LeaveRequestNextStep;
 use App\Services\LeaveRequestPricing;
+use App\Services\ManagerAbsence;
 use App\Services\TeamCoverage;
 use App\Support\Leave\LeaveQuote;
 use Blade;
@@ -367,6 +368,7 @@ class AllLeaveRequestModule extends Component
         return view('livewire.employee.leave.all', [
             ...compact('employees', 'allAvailableLeaves', 'alternativeEmployees'),
             'decisionOverlap' => $this->decisionOverlap(),
+            'decisionCoverDuties' => $this->decisionCoverDuties(),
             'decisionBalance' => $this->decisionBalance(),
             'decisionAttendance' => $this->decisionAttendance(),
             'decisionAlternatives' => $this->decisionAlternatives(),
@@ -728,6 +730,22 @@ class AllLeaveRequestModule extends Component
             report($e);
 
             return null;
+        }
+    }
+
+    /** Whom the requester covers for on these dates, for the open decision (advisory, never blocks). */
+    private function decisionCoverDuties(): array
+    {
+        if (! $this->decisionModal || ! $this->decisionLeave || (int) $this->decisionLeave->status !== LeaveRequestStatus::Pending) {
+            return [];
+        }
+
+        try {
+            return app(ManagerAbsence::class)->coverDuties($this->decisionLeave);
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
         }
     }
 

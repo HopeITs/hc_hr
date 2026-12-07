@@ -81,6 +81,17 @@
                                     @elseif ($step['note'] === 'account-link-held')
                                         <p class="mt-1 text-small text-ink-2">@lang('employees.journey.account-link-held')</p>
                                     @endif
+                                    @if ($temporaryPassword)
+                                        {{-- Handed over on the first day; changed at the first sign-in (EnsurePasswordChanged). --}}
+                                        <div class="mt-2 rounded-control border border-line bg-soft p-2" data-testid="temporary-password">
+                                            <p class="text-small text-ink-2">@lang('employees.journey.temporary-password')</p>
+                                            <p class="mt-0.5 font-bold text-ink num" dir="ltr"><bdi>{{ $temporaryPassword }}</bdi></p>
+                                            <p class="mt-0.5 text-caption text-ink-2">@lang('employees.journey.temporary-password-hint')</p>
+                                        </div>
+                                    @endif
+                                    @if ($canReissueTemporaryPassword)
+                                        <x-button variant="link" size="sm" class="mt-1" wire:click="reissueTemporaryPassword" data-testid="reissue-temporary-password">@lang('employees.journey.temporary-password-reissue')</x-button>
+                                    @endif
                                     @break
 
                                 @case('card')

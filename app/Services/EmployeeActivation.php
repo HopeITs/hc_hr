@@ -100,6 +100,28 @@ class EmployeeActivation
     }
 
     /**
+     * A recruitment hire's account opens by itself on the day their contract
+     * starts (decided 2026-12-02): at the hire when it starts today or earlier,
+     * otherwise the morning run (employees:open-hire-accounts) on the day. A
+     * hire who withdrew before starting never gets one. HR can still open it
+     * earlier from the onboarding journey.
+     */
+    public function openAccountOnStart(Contract $contract): string
+    {
+        $employee = $contract->employee()->first();
+
+        if (! $contract->is_active
+            || (int) $contract->type === ContractTypeEnum::Draft
+            || $contract->start_date === null
+            || $contract->start_date->startOfDay()->isFuture()
+            || ! $employee?->is_active) {
+            return self::RESULT_NONE;
+        }
+
+        return $this->ensureAccount($employee);
+    }
+
+    /**
      * The work mailbox is an "Email" item on the employee's electronics list
      * that IT has not delivered yet: a link sent now would go nowhere.
      */
@@ -125,6 +147,37 @@ class EmployeeActivation
         Password::sendResetLink(['email' => $user->email]);
 
         return true;
+    }
+
+    /**
+     * Twelve characters in three groups, easy to read out and type: no 0/o,
+     * 1/l/i. About 60 bits, and it has to be changed at the first sign-in.
+     */
+    public static function temporaryPassword(): string
+    {
+        $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+        $chars = '';
+
+        for ($i = 0; $i < 12; $i++) {
+            $chars .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return implode('-', str_split($chars, 4));
+    }
+
+    /** A fresh temporary password for an account still waiting on its first sign-in. */
+    public function reissueTemporaryPassword(User $user): string
+    {
+        $temporary = self::temporaryPassword();
+
+        $user->forceFill([
+            'password' => Hash::make($temporary),
+            'temporary_password' => $temporary,
+            'temporary_password_expires_at' => now()->addDays((int) config('access-control.temporary_password_days', 14)),
+            'must_change_password' => true,
+        ])->save();
+
+        return $temporary;
     }
 
     private function sendPasswordSetup(string $email): void
@@ -161,11 +214,22 @@ class EmployeeActivation
             return [self::RESULT_EMAIL_TAKEN, null];
         }
 
+        // A first password of its own (decided 2026-12-02): HR hands it over on
+        // the first day, the employee must change it at the first sign-in, and
+        // it lapses unused after a while. Never one password shared by every
+        // new account: the seat's roles reach the account by themselves.
+        $temporary = self::temporaryPassword();
+
         $user = User::create([
             'email' => $email,
-            'password' => Hash::make(Str::password(64)),
+            'password' => Hash::make($temporary),
             'employee_id' => $employee->id,
         ]);
+        $user->forceFill([
+            'temporary_password' => $temporary,
+            'temporary_password_expires_at' => now()->addDays((int) config('access-control.temporary_password_days', 14)),
+            'must_change_password' => true,
+        ])->save();
 
         if ($role = Role::query()->where('name', 'employee')->first()) {
             $user->assignRole($role);

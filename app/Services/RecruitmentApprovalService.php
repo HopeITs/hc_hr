@@ -187,7 +187,13 @@ class RecruitmentApprovalService
                 'comment' => $comment,
                 // The fields live on the decision that asked for them, so the
                 // audit trail and the lock can never disagree about the ask.
-                'meta' => $fields === [] ? null : ['requested_fields' => $fields],
+                // HR deciding while the manager is on leave says whose step it was.
+                'meta' => array_filter([
+                    'requested_fields' => $fields,
+                    'on_behalf_of_user_id' => (int) $locked->assigned_user_id !== (int) $actor->getKey()
+                        ? $locked->assigned_user_id
+                        : null,
+                ]) ?: null,
             ]);
 
             return match ($decision) {

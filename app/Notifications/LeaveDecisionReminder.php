@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\LeaveRequest;
+use App\Notifications\Contracts\CopiedToLeaveCover;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * or every one on leave), HR gets the decide wording instead (G-C-18).
  * In-app only.
  */
-class LeaveDecisionReminder extends Notification
+class LeaveDecisionReminder extends Notification implements CopiedToLeaveCover
 {
     use Queueable;
 
@@ -80,5 +81,11 @@ class LeaveDecisionReminder extends Notification
             'url' => route('inbox', ['open' => "leave:{$leaveRequest->id}:decide"]),
             'subject' => ['type' => 'leave_request', 'id' => $leaveRequest->id, 'action' => 'decide'],
         ];
+    }
+
+    /** The manager's own notice: their alternative gets a copy while they are on leave. */
+    public function copiesToLeaveCover(object $notifiable): bool
+    {
+        return $this->recipientType === 'manager';
     }
 }

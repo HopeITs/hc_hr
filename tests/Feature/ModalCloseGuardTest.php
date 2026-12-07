@@ -43,6 +43,8 @@ class ModalCloseGuardTest extends TestCase
         'livewire/employee/leave/form.blade.php' => ['showModal'],
         // No component renders this view.
         'livewire/program-management/positions-module.blade.php' => ['showModal'],
+        // Read-only: shows the position's current contract holders.
+        'livewire/position/current-holders.blade.php' => ['position-current-holders'],
     ];
 
     private City $city;

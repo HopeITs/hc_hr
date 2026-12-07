@@ -214,7 +214,7 @@ class ContractActivationPathsTest extends TestCase
             'type' => ContractTypeEnum::FullTime,
             'place' => 1,
             'startDate' => now()->addMonth()->startOfMonth()->toDateString(),
-            'endDate' => now()->endOfYear()->toDateString(),
+            'endDate' => now()->addYear()->endOfYear()->toDateString(),
             'scheduleMode' => 1,
             'workHoursFrom' => '09:00',
             'workHoursTo' => '17:00',

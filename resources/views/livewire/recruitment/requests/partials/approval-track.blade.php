@@ -116,6 +116,7 @@
                                 @if ($stop['by'] || $stop['at'] || $role !== '')
                                     <p class="mt-1 text-caption leading-snug text-secondary-medium">
                                         @if ($stop['by'])<span class="block font-medium text-secondary-dark">{{ $stop['by'] }}</span>@endif
+                                        @if (! empty($stop['on_behalf_of']))<span class="block" data-testid="track-on-behalf">{{ __('recruitment-workflow.on_behalf_of', ['name' => $stop['on_behalf_of']]) }}</span>@endif
                                         {{-- The role recorded on the decision, never today's (task 10). --}}
                                         @if ($role !== '')<span class="block">{{ $role }}</span>@endif
                                         @if ($stop['at'])<span class="block tabular-nums">{{ $stop['at'] }}</span>@endif

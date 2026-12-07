@@ -21,11 +21,13 @@ use App\Notifications\InterestMatched;
 use App\Notifications\LeaveAlternativeAssigned;
 use App\Notifications\LeaveAlternativeChanged;
 use App\Notifications\LeaveAlternativeReleased;
+use App\Notifications\LeaveCoverCopy;
 use App\Notifications\LeaveDecisionReminder;
 use App\Notifications\LeaveRequestCancelled;
 use App\Notifications\LeaveRequestObjected;
 use App\Notifications\LeavingReasonsMissing;
 use App\Notifications\ManagerOrientationOverdue;
+use App\Notifications\NamedAsLeaveCover;
 use App\Notifications\NewCenterCreated;
 use App\Notifications\NewEmployeeWelcome;
 use App\Notifications\NewLeaveRequest;
@@ -74,6 +76,8 @@ enum NotificationCategory: string
         LeaveAlternativeChanged::class => self::LeaveUpdates,
         LeaveAlternativeAssigned::class => self::LeaveUpdates,
         LeaveAlternativeReleased::class => self::LeaveUpdates,
+        NamedAsLeaveCover::class => self::LeaveUpdates,
+        LeaveCoverCopy::class => self::LeaveUpdates,
         ActionLeaveBalance::class => self::LeaveUpdates,
         BirthdayChoiceDecided::class => self::LeaveUpdates,
         ContractsAutoRenewedSummary::class => self::Contracts,

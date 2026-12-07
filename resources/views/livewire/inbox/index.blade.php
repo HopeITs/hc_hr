@@ -161,6 +161,9 @@
                             @if (! empty($row['overlap']['members']))
                                 <div class="mt-2">@include('livewire.team.partials.overlap-warning', ['overlap' => $row['overlap']])</div>
                             @endif
+                            @if (! empty($row['cover_duties']))
+                                <div class="mt-2">@include('livewire.employee.leave.partials.cover-duty', ['duties' => $row['cover_duties']])</div>
+                            @endif
                         </div>
                         @if ($row['source'] === 'leave')
                             <x-button variant="link" size="sm" class="shrink-0" :href="route('leaves.all', ['leave' => $row['id'], 'mode' => 'details'])">{{ __('inbox.details') }}</x-button>
