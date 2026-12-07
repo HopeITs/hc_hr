@@ -40,6 +40,7 @@
                     @if($isMailto)
                         wire:click="markAsRead('{{ $notification->id }}')"
                     @else
+                        data-ws-skip
                         wire:click.prevent="openNotification('{{ $notification->id }}')"
                     @endif
                 @elseif($isUnread)

@@ -120,7 +120,6 @@ class RecruitmentDecisionTest extends TestCase
         $statuses->applyAutomaticSelection($hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         $this->assertSame(Status::Selected, $application->status);
-        // M7: an automatic pick with no offer sent may still be withdrawn and replaced.
         $this->assertSame([Status::Withdrawn], $statuses->targetsFor($hr, $application));
         Livewire::test(Show::class, ['applicantId' => $applicant->id])
             ->assertSee(__('recruitment-applicant.offers.create'))

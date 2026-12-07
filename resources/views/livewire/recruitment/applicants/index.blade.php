@@ -100,7 +100,6 @@
         </div>
     </section>
 
-    {{-- Campaign lens: evaluations only mean something inside one campaign. --}}
     @if ($mayViewEvaluationDashboard && $evaluationCounts !== null)
         <section aria-labelledby="evaluation-title" class="{{ $filterPanel }}">
             <div>
@@ -113,9 +112,9 @@
                         </button>
                     @endif
                 </div>
-                <p class="text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
+                <p class="min-h-[2lh] text-small text-secondary-medium">{{ __('recruitment-applicant.dashboard.hint') }}</p>
             </div>
-            <div class="mt-3 flex flex-wrap gap-1.5">
+            <div class="mt-auto flex flex-wrap gap-1.5">
                 @foreach ($evaluationCounts as $recommendation => $count)
                     @php
                         $isActive = $activeEvaluationRecommendation === $recommendation;
