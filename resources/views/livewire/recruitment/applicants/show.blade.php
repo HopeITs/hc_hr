@@ -303,7 +303,7 @@
                             @if (in_array($application->status, [ApplicationStatus::Submitted, ApplicationStatus::UnderReview], true))
                                 <p class="px-5 pt-5 text-small text-ink-2">{{ __('recruitment-applicant.match.screened_automatically') }}</p>
                             @endif
-                            @if (! empty($targets) || $showEndorse || $application->rejectionNotice || $application->decisions->isNotEmpty())
+                            @if (! empty($targets) || $application->rejectionNotice || $application->decisions->isNotEmpty())
                                 <section id="workflow-{{ $application->id }}-section" aria-labelledby="workflow-{{ $application->id }}" class="scroll-mt-24 space-y-4 p-5">
                                     <h4 id="workflow-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.workflow') }}</h4>
 
