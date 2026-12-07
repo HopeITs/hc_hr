@@ -53,6 +53,7 @@ class PositionExport implements FromCollection, ShouldAutoSize, WithHeadings, Wi
                 'directManager_title_en', 'directManager_title_ar' => __('general.direct-manager', [], 'en'),
                 'is_active' => __('general.is-active', [], 'en'),
                 'is_critical' => __('critical-positions.critical', [], 'en'),
+                'running_holder_count' => __('general.running-seat-holders', [], 'en'),
                 default => $code,
             };
         }
@@ -79,6 +80,8 @@ class PositionExport implements FromCollection, ShouldAutoSize, WithHeadings, Wi
 
                 'is_active' => $row->is_active ? 'Yes' : 'No',
                 'is_critical' => $row->is_critical ? 'Yes' : 'No',
+                // Only on the shared-seats view, where the query counts the holders.
+                'running_holder_count' => (int) ($row->running_holder_count ?? 0),
                 default => '',
             };
         }

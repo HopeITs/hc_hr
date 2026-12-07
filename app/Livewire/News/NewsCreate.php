@@ -124,7 +124,7 @@ class NewsCreate extends Component
     {
         return view('livewire.news.news-create', [
             'tagSuggestions' => NewsForm::tagSuggestions(),
-            'audienceOptions' => $this->form->audienceEnum()->needsTargets() ? $this->form->audienceOptions() : collect(),
+            'audienceOptions' => $this->form->audienceEnum()->needsTargets() ? $this->pickableOptions() : collect(),
             'currentState' => $this->news?->exists ? $this->news->state() : null,
             // HR-040: tells a manager, before they press Publish, that this audience goes to HR first.
             'needsApproval' => NewsAccess::needsApproval(auth()->user(), $this->form->audienceEnum(), $this->form->audience_ids),
@@ -167,6 +167,29 @@ class NewsCreate extends Component
      *
      * @return array<string, array<string, mixed>>
      */
+    /**
+     * What the picker offers. A manager who does not publish directly is
+     * offered their own team as people (HR-040): wider news goes by city,
+     * center, program or department and waits for HR, and the names of the
+     * rest of the organisation never reach their browser. Validation still
+     * takes any active employee, so a list sent around the picker waits for
+     * HR instead of failing (NewsApprovalTest).
+     */
+    private function pickableOptions()
+    {
+        $options = $this->form->audienceOptions();
+        $user = auth()->user();
+
+        if ($this->form->audienceEnum() !== AudienceType::Employees || NewsAccess::publishesDirectly($user)) {
+            return $options;
+        }
+
+        // Keep anyone already chosen on this news, so an edit never drops them silently.
+        $keep = array_merge(NewsAccess::teamEmployeeIds($user), array_map('intval', $this->form->audience_ids));
+
+        return $options->whereIn('id', $keep)->values();
+    }
+
     private function previewProps(): array
     {
         $form = $this->form;

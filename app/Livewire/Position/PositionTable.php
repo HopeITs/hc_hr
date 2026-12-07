@@ -183,7 +183,7 @@ class PositionTable extends LivewireTable
             Column::make(__('general.running-seat-holders'), fn (Model $position): string => Blade::render(
                 '<x-button variant="quiet" size="sm" :loading="false" aria-haspopup="dialog" x-on:click="$dispatch(\'open-position-holders\', { positionId: '.$position->id.' })">{{ $label }}</x-button>',
                 ['label' => __('general.view-running-seat-holders', ['count' => $position->running_holder_count])],
-            ))->asHtml()->clickable(false)->visible($this->sharedSeats),
+            ), 'running_holder_count')->asHtml()->clickable(false)->visible($this->sharedSeats),
 
             Column::make(__('general.actions'), function (Model $m) use ($canUpdate, $canDelete, $canHire): string {
                 $isActive = $m->is_active ? 1 : 0;
