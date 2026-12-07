@@ -17,7 +17,7 @@ class LeaveBalance extends Model
 
     protected $fillable = ['contract_id', 'type_id', 'deserved', 'used', 'amendment_offset', 'overtime_credit'];
 
-    protected $casts = ['overtime_credit' => 'float'];
+    protected $casts = ['deserved' => 'float', 'overtime_credit' => 'float'];
 
     /** @var array{0: float|null}|null */
     private ?array $workHoursPerDay = null;
@@ -48,11 +48,11 @@ class LeaveBalance extends Model
         return $this->getFormattedLabel($days, $remaining);
     }
 
-    public function eligibleAnnualLeaveHours(?Carbon $contractStart = null, ?Carbon $contractEnd = null): int
+    public function eligibleAnnualLeaveHours(?Carbon $contractStart = null, ?Carbon $contractEnd = null): float
     {
         $contract = $this->contract;
         if (! $contract) {
-            return 0;
+            return 0.0;
         }
 
         $start = Carbon::parse($contract->start_date);
@@ -61,12 +61,12 @@ class LeaveBalance extends Model
 
         // If contract hasn’t started yet, no leave
         if ($now->lt($start)) {
-            return 0;
+            return 0.0;
         }
 
         $totalHours = $this->deserved ?? 0; // e.g. 96 hours
         if ($totalHours <= 0) {
-            return (int) round($this->creditHours());
+            return round($this->creditHours(), 2);
         }
 
         // Contract duration in months
@@ -81,7 +81,7 @@ class LeaveBalance extends Model
 
         // Cap at total. Overtime given back as free days is not earned over the contract: it is
         // there in full from the moment it is credited.
-        return (int) round(min($sectionsPassed * $hoursPerSection, $totalHours) + $this->creditHours());
+        return round(min($sectionsPassed * $hoursPerSection, $totalHours) + $this->creditHours(), 2);
     }
 
     /** Hours of overtime given back as free days (AppServicesAttendanceMonthWorkflow). */
