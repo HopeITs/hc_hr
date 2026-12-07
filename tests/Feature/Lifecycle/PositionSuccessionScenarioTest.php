@@ -173,9 +173,10 @@ class PositionSuccessionScenarioTest extends TestCase
         $campaign = app(HiringCampaignService::class)->create($hr, $vacancy);
         $campaign->forceFill(['status' => HiringCampaignStatus::Open])->save();
         $application = $this->applyTo($campaign->fresh(), $this->makeApplicant('New Manager'), ['status' => AppStatus::Interviewed]);
-        $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($hr, $application, AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($hr, $application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
+        // Selection after interviews is automatic (HR may no longer select by
+        // hand): the same call the interview evaluation makes.
+        app(RecruitmentApplicationStatusService::class)
+            ->applyAutomaticSelection($hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         $offers = app(RecruitmentJobOfferService::class);
         $offer = $offers->create($hr, $application->fresh(), [
