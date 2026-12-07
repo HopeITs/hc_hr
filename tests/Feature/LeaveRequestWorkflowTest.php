@@ -18,6 +18,7 @@ use App\Notifications\LeaveAlternativeAssigned;
 use App\Notifications\LeaveAlternativeChanged;
 use App\Notifications\LeaveAlternativeReleased;
 use App\Notifications\LeaveRequestCancelled;
+use App\Notifications\NamedAsLeaveCover;
 use App\Notifications\NewLeaveRequest;
 use App\Services\LeaveNotificationService;
 use App\Services\NotificationRequestState;
@@ -2493,18 +2494,21 @@ class LeaveRequestWorkflowTest extends TestCase
         $from = $leave->start_at->format('Y-m-d');
         $to = $leave->end_at->format('Y-m-d');
 
-        Notification::assertSentTo($namedUser, LeaveAlternativeAssigned::class, function (LeaveAlternativeAssigned $notification) use ($namedUser, $from, $to) {
+        Notification::assertSentTo($namedUser, NamedAsLeaveCover::class, function (NamedAsLeaveCover $notification) use ($namedUser, $from, $to) {
             $data = $notification->toArray($namedUser);
 
-            return $data['title']['ar'] === 'أنت الموظف البديل في إجازة'
+            return $data['title']['ar'] === 'أنت البديل لزميل في إجازة'
                 && str_contains($data['body']['en'], 'Test Employee')
                 && str_contains($data['body']['en'], "from {$from} to {$to}")
                 && str_contains($data['body']['ar'], "من {$from} إلى {$to}")
                 // Informational: the alternative may not open the request itself.
-                && ! isset($data['subject'], $data['url']);
+                && $data['url'] === null
+                && $data['subject']['type'] === 'leave_cover';
         });
-        Notification::assertSentTimes(LeaveAlternativeAssigned::class, 1);
-        Notification::assertNotSentTo($requester, LeaveAlternativeAssigned::class);
+        Notification::assertSentTimes(NamedAsLeaveCover::class, 1);
+        Notification::assertNotSentTo($requester, NamedAsLeaveCover::class);
+        // One notice, not two: the "moved" notice is for edits only.
+        Notification::assertNotSentTo($namedUser, LeaveAlternativeAssigned::class);
     }
 
     public function test_the_alternative_the_decider_names_is_told_and_the_one_never_told_hears_nothing(): void
@@ -2525,9 +2529,9 @@ class LeaveRequestWorkflowTest extends TestCase
             ->call('submitDecision')
             ->assertHasNoErrors();
 
-        Notification::assertSentTo($otherUser, LeaveAlternativeAssigned::class);
+        Notification::assertSentToTimes($otherUser, NamedAsLeaveCover::class, 1);
         // Named only on a pending request, so never told: nothing to take back.
-        Notification::assertNotSentTo($namedUser, LeaveAlternativeAssigned::class);
+        Notification::assertNotSentTo($namedUser, NamedAsLeaveCover::class);
         Notification::assertNotSentTo($namedUser, LeaveAlternativeReleased::class);
     }
 
@@ -2621,8 +2625,28 @@ class LeaveRequestWorkflowTest extends TestCase
 
         $this->assertSame($other, (int) $leave->fresh()->alternative_employee_id);
         Notification::assertSentTo($namedUser, LeaveAlternativeReleased::class, fn ($n) => $n->reason === LeaveAlternativeReleased::REPLACED);
-        Notification::assertSentTo($otherUser, LeaveAlternativeAssigned::class, fn ($n) => $n->periodChanged === false);
-        Notification::assertNotSentTo($namedUser, LeaveAlternativeAssigned::class);
+        Notification::assertSentTo($otherUser, NamedAsLeaveCover::class);
+        Notification::assertNotSentTo($otherUser, LeaveAlternativeAssigned::class);
+        Notification::assertNotSentTo($namedUser, NamedAsLeaveCover::class);
+    }
+
+    public function test_a_released_alternative_is_told_again_when_the_leave_is_accepted_again(): void
+    {
+        [, $leave] = $this->createPendingDecisionFixture();
+        $named = $this->colleagueOf($leave, 'named', 'Nader');
+        $namedUser = $this->accountFor($named, 'nader@example.test');
+        $leave->update(['status' => LeaveRequestStatus::Accepted, 'alternative_employee_id' => $named]);
+        $notifications = app(LeaveNotificationService::class);
+        Notification::fake();
+
+        $notifications->sendCoverNamed($leave->fresh());
+        $notifications->sendCoverNamed($leave->fresh());
+        Notification::assertSentToTimes($namedUser, NamedAsLeaveCover::class, 1);
+
+        // Sent back to the manager, then accepted again: the reopened notice promised they would hear.
+        $notifications->sendAlternativeReleased($leave->fresh(), LeaveAlternativeReleased::REOPENED);
+        $notifications->sendCoverNamed($leave->fresh());
+        Notification::assertSentToTimes($namedUser, NamedAsLeaveCover::class, 2);
     }
 
     public function test_an_edit_of_an_accepted_leave_tells_a_kept_alternative_only_when_the_period_moved(): void
