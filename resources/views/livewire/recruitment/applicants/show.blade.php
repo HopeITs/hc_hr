@@ -41,10 +41,11 @@
     // The road an application travels. Anything past "Selected" counts as the whole road walked.
     $pipeline = [
         ApplicationStatus::Submitted, ApplicationStatus::Shortlisted, ApplicationStatus::InterviewScheduled,
-        ApplicationStatus::Interviewed, ApplicationStatus::Finalist, ApplicationStatus::Selected,
+        ApplicationStatus::Interviewed, ApplicationStatus::Selected,
     ];
     $stepIndex = fn (string $status) => match ($status) {
         ApplicationStatus::UnderReview => 0,
+        ApplicationStatus::Finalist => array_search(ApplicationStatus::Interviewed, $pipeline, true),
         ApplicationStatus::OfferSent, ApplicationStatus::OfferAccepted, ApplicationStatus::Hired => count($pipeline),
         default => array_search($status, $pipeline, true),
     };
@@ -271,7 +272,7 @@
                                             'font-semibold text-neutral-900' => $current,
                                             'text-secondary-dark' => $done,
                                             'text-secondary-medium' => ! $done && ! $current,
-                                        ])>{{ $step === ApplicationStatus::Finalist ? __('recruitment-applicant.statuses.finalist') : __('recruitment-applicant.statuses.'.$step) }}</span>
+                                        ])>{{ __('recruitment-applicant.statuses.'.$step) }}</span>
                                     </li>
                                 @endforeach
                             </ol>
@@ -298,19 +299,11 @@
 
                         {{-- Decisions sit first inside the application: they are what people come here to do. --}}
                         @unless ($isDelegated)
-                            @php
-                                $showEndorse = $canEndorse;
-                                if ($showEndorse) {
-                                    $myEndorsement = $endorsementService->hasEndorsed(auth()->user(), $application);
-                                    $hrVoted = $application->endorsements->contains('voter_role', 'hr');
-                                    $mgVoted = $application->endorsements->contains('voter_role', 'manager');
-                                }
-                            @endphp
                             {{-- M4: screening is automatic; say so instead of showing no buttons at all. --}}
                             @if (in_array($application->status, [ApplicationStatus::Submitted, ApplicationStatus::UnderReview], true))
                                 <p class="px-5 pt-5 text-small text-ink-2">{{ __('recruitment-applicant.match.screened_automatically') }}</p>
                             @endif
-                            @if (! empty($targets) || $showEndorse || $application->rejectionNotice || $application->decisions->isNotEmpty())
+                            @if (! empty($targets) || $application->rejectionNotice || $application->decisions->isNotEmpty())
                                 <section id="workflow-{{ $application->id }}-section" aria-labelledby="workflow-{{ $application->id }}" class="scroll-mt-24 space-y-4 p-5">
                                     <h4 id="workflow-{{ $application->id }}" class="{{ $eyebrow }}">{{ __('recruitment-applicant.profile.workflow') }}</h4>
 
@@ -424,30 +417,6 @@
                                         @endif
                                     @endif
 
-                                    {{-- Endorsement: HR and managers each cast one shortlist vote. --}}
-                                    @if ($showEndorse)
-                                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-control border border-neutral-200 px-4 py-3">
-                                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                                                <span class="text-small font-semibold text-secondary-dark">{{ __('recruitment-applicant.endorsement.title') }}</span>
-                                                @foreach (['hr' => $hrVoted, 'manager' => $mgVoted] as $role => $voted)
-                                                    <span class="inline-flex items-center gap-1.5 text-small {{ $voted ? 'font-semibold text-neutral-900' : 'text-secondary-medium' }}">
-                                                        @if ($voted)
-                                                            <span class="flex size-4 items-center justify-center rounded-full bg-neutral-900 text-white" aria-hidden="true"><flux:icon.check variant="micro" class="size-3" /></span>
-                                                        @else
-                                                            <span class="size-4 rounded-full border-2 border-neutral-300" aria-hidden="true"></span>
-                                                        @endif
-                                                        {{ __('recruitment-applicant.endorsement.role_'.$role) }}
-                                                    </span>
-                                                @endforeach
-                                            </div>
-                                            @if ($myEndorsement)
-                                                <button type="button" wire:click="retractEndorsement({{ $application->id }})" class="{{ $quietBtn }}">{{ __('recruitment-applicant.endorsement.retract') }}</button>
-                                            @else
-                                                <button type="button" wire:click="endorse({{ $application->id }})" class="{{ $inkBtn }}"><flux:icon.hand-thumb-up variant="micro" class="size-4" aria-hidden="true" />{{ __('recruitment-applicant.endorsement.endorse') }}</button>
-                                            @endif
-                                        </div>
-                                    @endif
-
                                     @if ($application->rejectionNotice)
                                         @php $notice = $application->rejectionNotice; @endphp
                                         <p class="flex items-center gap-2 text-small text-secondary-medium">
@@ -456,6 +425,14 @@
                                                 'date' => ($notice->sent_at ?? $notice->failed_at ?? $notice->queued_at)?->format('Y-m-d H:i'),
                                             ]) }}
                                         </p>
+                                    @endif
+
+                                    @php $latestDecision = $application->decisions->first(); @endphp
+                                    @if ($latestDecision?->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION)
+                                        <div class="space-y-1 rounded-control bg-soft p-3 text-small text-ink">
+                                            <p class="font-semibold">{{ __('recruitment-automatic-selection.title') }}</p>
+                                            <p class="whitespace-pre-line">{{ $latestDecision->reasonForDisplay() }}</p>
+                                        </div>
                                     @endif
 
                                     {{-- Decision history as a timeline: who, when, from/to and why. Staff only. --}}
@@ -472,8 +449,9 @@
                                                         <span aria-hidden="true" class="absolute -start-[27px] top-1 size-3 rounded-full border-2 border-white {{ $statusDot($decision->to_status) }} ring-1 ring-neutral-300"></span>
                                                         <p class="font-semibold text-neutral-900">{{ __('recruitment-applicant.statuses.'.$decision->from_status) }} <x-recruitment.transition-arrow /> {{ __('recruitment-applicant.statuses.'.$decision->to_status) }}</p>
                                                         <p class="text-secondary-medium">
-                                                            {{-- M4: no actor = the automatic shortlist. --}}
-                                                            {{ $decision->decided_by_user_id === null ? __('recruitment-applicant.match.system') : ($decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '—') }}
+                                                            {{ $decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION
+                                                                ? __('recruitment-automatic-selection.title')
+                                                                : ($decision->decided_by_user_id === null ? __('recruitment-applicant.match.system') : ($decision->decidedBy?->profile?->name ?? $decision->decidedBy?->name ?? '-')) }}
                                                             @if ($decision->decided_at)
                                                                 &middot; <time datetime="{{ $decision->decided_at->toIso8601String() }}" class="tabular-nums">{{ $decision->decided_at->translatedFormat('j M Y, H:i') }}</time>
                                                             @endif
@@ -487,8 +465,8 @@
                                                             <p class="mt-1 text-secondary-dark">{{ __('recruitment-applicant.add_candidate.history') }}</p>
                                                         @elseif ($decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTO_SHORTLIST)
                                                             <p class="mt-1 text-secondary-dark">{{ __(str_contains((string) $decision->reason_text, '/100') ? 'recruitment-applicant.match.auto_reason' : 'recruitment-applicant.match.auto_reason_order', ['figures' => $decision->reason_text]) }}</p>
-                                                        @elseif ($decision->reason_text)
-                                                            <p class="mt-1.5 whitespace-pre-line rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark wrap-break-word">{{ $decision->reason_text }}</p>
+                                                        @elseif ($decision->reason_text && ! ($decision->is($latestDecision) && $decision->reason_code === \App\Services\RecruitmentApplicationStatusService::REASON_AUTOMATIC_SELECTION))
+                                                            <p class="mt-1.5 whitespace-pre-line rounded-control bg-neutral-50 px-3 py-2 text-secondary-dark wrap-break-word">{{ $decision->reasonForDisplay() }}</p>
                                                         @endif
                                                     </li>
                                                 @endforeach

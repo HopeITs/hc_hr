@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Notifications\Counter;
 use App\Livewire\Notifications\Dropdown;
 use App\Livewire\Notifications\Index;
 use App\Models\User;
@@ -30,6 +31,64 @@ class NotificationNavigationTest extends TestCase
         $this->assertNotNull(
             DB::table('notifications')->where('id', $id)->value('read_at'),
         );
+    }
+
+    public function test_opening_navigates_like_the_rest_of_the_app_so_the_workspace_can_take_it(): void
+    {
+        $user = $this->createUser('notification.navigate@example.test');
+        $id = $this->createDatabaseNotification($user, route('notifications.index'));
+
+        $dropdown = Livewire::actingAs($user)->test(Dropdown::class);
+
+        // The workspace (dashboard tabs) swallows plain link clicks; the row opts
+        // out so the read is saved first, then the visit goes through wire:navigate.
+        $dropdown->assertSeeHtml('data-ws-skip');
+
+        $dropdown->call('openNotification', $id);
+        $this->assertTrue($dropdown->effects['redirectUsingNavigate'] ?? false);
+    }
+
+    public function test_the_read_is_saved_and_the_count_drops_once(): void
+    {
+        $user = $this->createUser('notification.count@example.test');
+        $first = $this->createDatabaseNotification($user, route('notifications.index'));
+        $this->createDatabaseNotification($user);
+
+        $counter = Livewire::actingAs($user)->test(Counter::class)->assertSet('count', 2);
+
+        Livewire::actingAs($user)->test(Dropdown::class)
+            ->call('openNotification', $first)
+            ->assertDispatched('notification-read');
+        $counter->call('updateCount')->assertSet('count', 1);
+
+        // Opening it again (a double click, or a second visit) changes nothing.
+        Livewire::actingAs($user)->test(Dropdown::class)
+            ->call('openNotification', $first)
+            ->assertNotDispatched('notification-read');
+        $counter->call('updateCount')->assertSet('count', 1);
+
+        // Still read after a fresh load.
+        $this->assertNotNull($user->notifications()->find($first)->read_at);
+        Livewire::actingAs($user)->test(Counter::class)->assertSet('count', 1);
+    }
+
+    public function test_a_notification_without_a_destination_is_marked_read_on_click(): void
+    {
+        $user = $this->createUser('notification.no-url@example.test');
+        $id = $this->createDatabaseNotification($user);
+
+        Livewire::actingAs($user)->test(Dropdown::class)
+            ->assertSeeHtml("wire:click=\"markAsRead('{$id}')\"")
+            ->call('markAsRead', $id)
+            ->assertDispatched('notification-read')
+            ->assertNoRedirect();
+
+        Livewire::actingAs($user)->test(Dropdown::class)
+            ->call('openNotification', $id)
+            ->assertNoRedirect();
+
+        $this->assertNotNull($user->notifications()->find($id)->read_at);
+        $this->assertSame(0, $user->unreadNotifications()->count());
     }
 
     public function test_user_cannot_open_or_mark_another_users_notification(): void

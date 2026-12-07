@@ -273,8 +273,7 @@ class RecruitmentJobOfferTest extends TestCase
 
         $this->assertSame(
             [
-                [AppStatus::Interviewed, AppStatus::Finalist],
-                [AppStatus::Finalist, AppStatus::Selected],
+                [AppStatus::Interviewed, AppStatus::Selected],
                 [AppStatus::Selected, AppStatus::OfferSent], [AppStatus::OfferSent, AppStatus::OfferRejected],
                 [AppStatus::OfferRejected, AppStatus::OfferSent], [AppStatus::OfferSent, AppStatus::OfferAccepted],
             ],
@@ -351,7 +350,25 @@ class RecruitmentJobOfferTest extends TestCase
     // Exceptional cases
     // ------------------------------------------------------------------
 
-    /** edge: once selected, the candidate moves through offers rather than back to screening. */
+    public function test_flag_recheck_does_not_release_selection_after_a_sent_offer_is_cancelled(): void
+    {
+        $application = $this->selected('Rita');
+        $this->cancel($this->send($this->create($application)));
+        $application->refresh();
+        $this->assertSame(AppStatus::Selected, $application->status);
+
+        $statuses = app(RecruitmentApplicationStatusService::class);
+        $this->assertFalse($statuses->canReplaceAutomaticSelection($application));
+        app(\App\Services\RecruitmentAutomaticSelectionService::class)->checkAfterFlag($application, $this->hr);
+        $this->assertSame(AppStatus::Selected, $application->fresh()->status);
+        $this->assertNotContains(AppStatus::Interviewed, $statuses->targetsFor($this->hr, $application));
+        $this->assertValidationError(
+            fn () => $statuses->change($this->hr, $application, AppStatus::Selected, AppStatus::Interviewed, 'Reverse selection.'),
+            'statusTarget',
+        );
+    }
+
+    /** A selected candidate cannot be rejected or sent back to the shortlist directly. */
     public function test_a_selected_candidate_cannot_be_manually_rejected_or_sent_back_before_offer(): void
     {
         $statuses = app(RecruitmentApplicationStatusService::class);
@@ -907,8 +924,7 @@ class RecruitmentJobOfferTest extends TestCase
         // owns the earlier recruitment stages.
         $application = $this->applyTo($campaign ?? $this->campaign, $this->makeApplicant($name), ['status' => AppStatus::Interviewed]);
         $statuses = app(RecruitmentApplicationStatusService::class);
-        $statuses->change($this->hr, $application, AppStatus::Interviewed, AppStatus::Finalist, null);
-        $statuses->change($this->hr, $application->fresh(), AppStatus::Finalist, AppStatus::Selected, null);
+        $statuses->applyAutomaticSelection($this->hr, $application, ['green_count' => 1, 'red_count' => 0, 'red_in_general' => false]);
 
         return $application->fresh();
     }

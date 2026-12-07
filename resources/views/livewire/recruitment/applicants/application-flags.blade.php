@@ -33,7 +33,7 @@
     @endif
 
     @if ($mayFlag)
-        <form wire:submit="create" class="mt-4 grid gap-3 border-t border-neutral-200 pt-4 md:grid-cols-2">
+        <form wire:submit="reviewFlag" class="mt-4 grid gap-3 border-t border-neutral-200 pt-4 md:grid-cols-2">
             <div>
                 <x-forms.input-label for="flagType" required>{{ __('recruitment-applicant.flags.type') }}</x-forms.input-label>
                 <select id="flagType" wire:model.live="type" class="mt-1 hc-field text-sm">
@@ -53,13 +53,25 @@
                 <x-forms.input-error field="flagIndicator" input-id="flagIndicator" />
             </div>
             <div>
-                <x-forms.input-label for="flagNote" :required="$type === 'red'">{{ __('recruitment-evaluation-indicators.note') }}</x-forms.input-label>
-                <textarea id="flagNote" wire:model="note" aria-required="{{ $type === 'red' ? 'true' : 'false' }}" maxlength="1000" rows="2" class="mt-1 hc-field text-sm"></textarea>
+                <x-forms.input-label for="flagNote" required>{{ __('recruitment-automatic-selection.assessment_source_label') }}</x-forms.input-label>
+                <textarea id="flagNote" wire:model="note" required maxlength="1000" rows="2" class="mt-1 hc-field text-sm"></textarea>
                 <x-forms.input-error field="flagNote" input-id="flagNote" />
             </div>
             <div class="md:col-span-2">
-                <x-button type="submit" wire:loading.attr="disabled" wire:target="create" class="!w-auto">{{ __('recruitment-applicant.flags.add') }}</x-button>
+                <x-button type="submit" wire:loading.attr="disabled" wire:target="reviewFlag,create" class="!w-auto">{{ __('recruitment-applicant.flags.add') }}</x-button>
             </div>
         </form>
+        <x-modal.dialog id="confirm-assessment-flag-{{ $applicationId }}"
+            :title="__('recruitment-automatic-selection.assessment_confirm_title')" wire:model.live="confirmFlag">
+            <p>{{ __('recruitment-automatic-selection.assessment_confirm_status', [
+                'status' => __('recruitment-applicant.statuses.'.$applicationStatus),
+            ]) }}</p>
+            <p class="mt-2">{{ __('recruitment-automatic-selection.assessment_confirm_impact') }}</p>
+            <div class="mt-4 flex justify-end">
+                <x-button type="button" wire:click="create" wire:loading.attr="disabled" wire:target="create">
+                    {{ __('recruitment-automatic-selection.assessment_confirm_save') }}
+                </x-button>
+            </div>
+        </x-modal.dialog>
     @endif
 </div>
