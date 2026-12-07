@@ -64,7 +64,7 @@ class RecruitmentAuthorizationTest extends TestCase
         $recruitment = collect(AccessPermissionCatalog::names())
             ->filter(fn (string $name): bool => str_starts_with($name, 'recruitment-'));
 
-        $this->assertCount(43, $recruitment);
+        $this->assertCount(42, $recruitment);
         $this->assertSame(
             $recruitment->sort()->values()->all(),
             Permission::query()
@@ -76,10 +76,10 @@ class RecruitmentAuthorizationTest extends TestCase
         );
 
         $counts = [
-            'super-admin' => 39,
-            'HR-SYR' => 39,
-            'general-manager' => 16,
-            'manager' => 14,
+            'super-admin' => 38,
+            'HR-SYR' => 38,
+            'general-manager' => 15,
+            'manager' => 13,
             'employee' => 0,
         ];
 
@@ -126,7 +126,7 @@ class RecruitmentAuthorizationTest extends TestCase
     {
         $role = Role::findOrCreate('HR-TAR', 'web');
 
-        $this->assertSame(39, $role->permissions()->where('name', 'like', 'recruitment-%')->count());
+        $this->assertSame(38, $role->permissions()->where('name', 'like', 'recruitment-%')->count());
         $this->assertFalse($role->hasPermissionTo('recruitment-requests.submit-without-manager'));
 
         $administrator = Role::findOrCreate('super-admin-clone', 'web');
