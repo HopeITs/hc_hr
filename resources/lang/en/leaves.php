@@ -5,6 +5,8 @@ return [
     'balances' => [
         'show-others' => '{1} Show the other balance|[2,*] Show the other :count balances',
         'hide-others' => 'Hide the other balances',
+        // A 2027 balance with half a day left over: "17½ Days" (LeaveBalance::exactLabel).
+        'days-half' => '{0} Half a Day|[1,*] :count Days',
     ],
 
     // Leave request workflow status: one term per status, used everywhere.
@@ -278,6 +280,21 @@ return [
         'line' => 'Named alternative of :name (leave :status, :from to :to)',
         'advisory' => 'For your information: the request is not blocked. Decide whether someone else should cover.',
         'notice' => 'Note: they are the named alternative of :names on these dates.',
+    ],
+
+    // The line under the 2027 annual-leave preview (App\Support\Leave\EntitlementNote).
+    'entitlement-note' => [
+        'service' => '{1} :count month of service|[0,*] :count months of service',
+        'no-service' => 'No earlier service',
+        'line' => ':service, :tiers',
+        'tier' => '{1} tier :count day|[0,*] tier :count days',
+        'until' => ' until :month',
+        'then' => ', then :days',
+        'carried' => '; includes :days days carried over from the previous contract',
+        'months' => [
+            1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April', 5 => 'May', 6 => 'June',
+            7 => 'July', 8 => 'August', 9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+        ],
     ],
 
 ];

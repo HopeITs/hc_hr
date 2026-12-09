@@ -89,13 +89,17 @@
         place the user ever learns what the contract actually grants, so it sits
         at the foot of the card like a total.
     --}}
-    <div class="flex items-baseline justify-between gap-3 rounded-b-surface border-t border-line-soft
-                bg-soft px-4 py-2.5">
-        <dt class="shrink-0 text-caption font-semibold uppercase tracking-wider text-ink-2">
-            @lang('general.composer.annual-leave')
-        </dt>
-        <dd class="min-w-0 truncate text-end text-body font-semibold tabular-nums"
-            x-bind:class="leaveDays === null ? 'text-ink-3' : 'text-ink'"
-            x-text="cardLeave"></dd>
+    <div class="rounded-b-surface border-t border-line-soft bg-soft px-4 py-2.5">
+        <div class="flex items-baseline justify-between gap-3">
+            <dt class="shrink-0 text-caption font-semibold uppercase tracking-wider text-ink-2">
+                @lang('general.composer.annual-leave')
+            </dt>
+            <dd class="min-w-0 truncate text-end text-body font-semibold tabular-nums"
+                x-bind:class="leaveDays === null ? 'text-ink-3' : 'text-ink'"
+                x-text="cardLeave"></dd>
+        </div>
+        {{-- Where a 2027 figure comes from, worded by the server (EntitlementNote): service, then the tier of each stretch. --}}
+        <p x-show="leaveDays !== null && leaveNote" x-cloak x-text="leaveNote"
+           class="mt-1 text-small text-ink-2" data-testid="leave-preview-note"></p>
     </div>
 </div>
