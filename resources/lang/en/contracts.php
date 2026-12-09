@@ -18,6 +18,7 @@ return [
     'go-to-page' => 'Page :page',
 
     // List table status column.
+    'leave-notice-hint' => 'Annual leave accrual stops on this date. Annual leave requests must be submitted before this date and cannot extend past it.',
     'status-terminated' => 'Terminated',
     'status-ending' => 'Active — ending',
     'status-ending-on' => 'Active — ends on :date',
@@ -87,6 +88,7 @@ return [
         'is_active' => 'status',
         'start_date' => 'start date',
         'end_date' => 'end date',
+        'leave_notice_at' => 'termination notice date',
         'terminated_at' => 'termination date',
         'termination_reason_id' => 'termination reason',
         'reason_of_termination' => 'termination note',

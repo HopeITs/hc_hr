@@ -61,6 +61,8 @@ class ContractForm extends Form
 
     public ?string $terminated_at = null;
 
+    public ?string $leave_notice_at = null;
+
     public ?string $reason_of_termination = null;
 
     public ?int $termination_reason_id = null;
@@ -208,6 +210,7 @@ class ContractForm extends Form
         $this->currency = 1; // SYP
         $this->salary_per = SalaryPer::Month;
         $this->terminated_at = null;
+        $this->leave_notice_at = null;
         $this->termination_reason_id = null;
         $this->reason_of_termination = null;
         $this->auto_renew = null;
@@ -264,6 +267,7 @@ class ContractForm extends Form
 
         $this->is_active = true;
         $this->terminated_at = null;
+        $this->leave_notice_at = null;
         $this->termination_reason_id = null;
         $this->reason_of_termination = null;
         // The source's answer was about the gap before it, not this one.
@@ -292,6 +296,7 @@ class ContractForm extends Form
         $this->start_date = $contract->start_date?->toDateString();
         $this->end_date = $contract->end_date?->toDateString();
         $this->terminated_at = $contract->terminated_at?->toDateString();
+        $this->leave_notice_at = $contract->leave_notice_at?->toDateString();
         $this->termination_reason_id = $contract->termination_reason_id;
         $this->reason_of_termination = $contract->reason_of_termination;
         $this->leave_carry_over = $contract->leave_carry_over;
@@ -383,6 +388,7 @@ class ContractForm extends Form
                 $maxEndDate ? "before_or_equal:{$maxEndDate}" : null,
             ]),
             'terminated_at' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'leave_notice_at' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before_or_equal:'.($this->terminated_at ? 'terminated_at' : 'end_date')],
             'termination_reason_id' => ['nullable', 'exists:termination_reasons,id'],
             'reason_of_termination' => ['nullable', 'string'],
             // Computed automatically in fixed mode (day range × daily hours) and
@@ -869,6 +875,7 @@ class ContractForm extends Form
             'start_date' => $this->start_date,
             'end_date' => $this->end_date,
             'terminated_at' => $this->terminated_at ?? null,
+            'leave_notice_at' => $this->leave_notice_at,
             'termination_reason_id' => $this->termination_reason_id,
             'reason_of_termination' => $this->reason_of_termination ?? null,
             'leave_carry_over' => app(CarryOverChoice::class)->normalize($this->carryOverProbe(), $this->leave_carry_over),

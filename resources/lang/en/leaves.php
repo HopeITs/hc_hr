@@ -162,6 +162,8 @@ return [
     ],
 
     'eligibility' => [
+        'annual-notice-submitted' => 'You cannot submit an annual leave request on or after the termination notice date.',
+        'annual-notice-period' => 'Annual leave cannot extend past the termination notice date.',
         'no-balance' => 'There is no balance left for this leave type.',
         'annual-remains' => 'You cannot request unpaid leave while you still have annual leave balance.',
         'annual-exhausted' => 'Your annual leave balance is used up; you can now request unpaid leave.',

@@ -238,6 +238,7 @@ trait DrivesContractComposer
             // Always null on create, where the termination section is not
             // rendered at all; ContractEdit is the only screen that reads them.
             'terminatedAt' => $this->form->terminated_at,
+            'leaveNoticeAt' => $this->form->leave_notice_at,
             'terminationReasonId' => $this->form->termination_reason_id,
             'reasonOfTermination' => $this->form->reason_of_termination,
             'autoRenew' => (bool) $this->form->auto_renew,
@@ -335,6 +336,7 @@ trait DrivesContractComposer
     {
         $this->form->is_active = true;
         $this->form->terminated_at = null;
+        $this->form->leave_notice_at = null;
         $this->form->termination_reason_id = null;
         $this->form->reason_of_termination = null;
     }

@@ -3,7 +3,7 @@
     moment it is written, so the create screen does not render this at all.
 
     Optional throughout: the section never blocks the ones before it and never
-    holds up the save. Leaving all three fields empty is the normal case.
+    holds up the save when its optional fields are empty.
 --}}
 <x-contract.section
     name="termination"
@@ -38,6 +38,19 @@
         </div>
 
         <div>
+            <x-forms.input-label for="composer_leave_notice_at">@lang('contracts.attributes.leave_notice_at')</x-forms.input-label>
+            <x-forms.date-input
+                id="composer_leave_notice_at"
+                x-model="leaveNoticeAt"
+                x-bind:min="startDate"
+                x-bind:max="terminatedAt || endDate"
+                aria-describedby="composer_leave_notice_hint"
+            />
+            <p id="composer_leave_notice_hint" class="mt-1 text-small text-ink">@lang('contracts.leave-notice-hint')</p>
+            <x-error-span>{{ $errors->first('form.leave_notice_at') }}</x-error-span>
+        </div>
+
+        <div>
             <x-forms.input-label for="composer_termination_reason">
                 @lang('general.reason-of-termination')
             </x-forms.input-label>
@@ -65,7 +78,7 @@
     </div>
 
     {{-- Only offered once there is something to undo. --}}
-    <div x-cloak x-show="isTerminated || reasonOfTermination" class="mt-4">
+    <div x-cloak x-show="isTerminated || reasonOfTermination || leaveNoticeAt" class="mt-4">
         <x-button variant="outline" size="sm" :loading="false" x-on:click="clearTermination()">
             <svg class="size-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M6 6l8 8M14 6l-8 8" stroke-linecap="round"/>

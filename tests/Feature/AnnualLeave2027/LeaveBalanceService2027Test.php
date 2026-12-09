@@ -15,6 +15,7 @@ use App\Models\LeaveType;
 use App\Models\Position;
 use App\Models\Program;
 use App\Services\LeaveBalanceService;
+use App\Services\LeaveEligibility;
 use Carbon\Carbon;
 use Database\Seeders\AnnualLeaveRuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -268,7 +269,7 @@ class LeaveBalanceService2027Test extends TestCase
         $this->assertSame(96.0, (float) $this->balance($contract)->deserved);
     }
 
-    public function test_a_notice_date_ends_accrual(): void
+    public function test_e5_a_september_notice_leaves_seventeen_days_of_accrual(): void
     {
         // E5's figures through the service: tier 24, notice 15 September.
         $this->history('2020-01-01', '2026-12-31');
@@ -278,6 +279,40 @@ class LeaveBalanceService2027Test extends TestCase
         app(LeaveBalanceService::class)->update($contract);
 
         $this->assertSame(17.0, $this->annualDays($contract));
+    }
+
+    public function test_e6_a_july_notice_leaves_thirteen_days_and_clearing_it_restores_accrual(): void
+    {
+        $this->history('2020-01-01', '2026-12-31');
+        $contract = $this->contract(self::ANNUAL, '2027-01-01', '2027-12-31');
+        $service = app(LeaveBalanceService::class);
+
+        $contract->update(['leave_notice_at' => '2027-07-15']);
+        $service->update($contract);
+
+        $this->assertSame(13.0, $this->annualDays($contract));
+
+        $contract->update(['leave_notice_at' => null]);
+        $service->update($contract);
+
+        $this->assertSame(24.0, $this->annualDays($contract));
+    }
+
+    public function test_e13_a_june_notice_leaves_zero_available_and_preserves_fourteen_used_days(): void
+    {
+        $this->travelTo(Carbon::parse('2027-06-15 10:00:00'));
+        $this->history('2020-01-01', '2026-12-31');
+        $contract = $this->contract(self::ANNUAL, '2027-01-01', '2027-12-31');
+        $this->useDays($contract, 14);
+
+        $contract->update(['leave_notice_at' => '2027-06-15']);
+        app(LeaveBalanceService::class)->update($contract);
+
+        $balance = $this->balance($contract);
+        $this->assertSame(11.0, $this->annualDays($contract));
+        $this->assertSame(0.0, app(LeaveEligibility::class)->remainingHours($balance));
+        $this->assertSame($balance->getFormattedLabel(0, 0), $balance->remaining);
+        $this->assertEquals(14 * $contract->work_hour_per_day, $balance->used);
     }
 
     /** A contract on file before 2027, with no balance unless asked. */

@@ -208,6 +208,72 @@ class LeaveEligibilityTest extends TestCase
         $this->assertSame(1, LeaveRequest::query()->where('leave_balance_id', $balances[LeaveTypeCases::Unpaid]->id)->count());
     }
 
+    public function test_annual_leave_cannot_be_submitted_on_the_notice_date(): void
+    {
+        [, $balances, $user] = $this->staff();
+        $annual = $balances[LeaveTypeCases::Annual];
+        $annual->contract->update(['leave_notice_at' => '2026-10-21']);
+
+        $component = Livewire::actingAs($user)->test(MyLeaveRequestModule::class)
+            ->call('create')
+            ->set('form.leave_balance_id', (string) $annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-10-21')
+            ->set('form.end_at', '2026-10-21')
+            ->set('form.reason', 'Annual leave on the notice date.')
+            ->call('processSave')
+            ->assertHasErrors(['form.leave_balance_id']);
+
+        $this->assertSame(__('leaves.eligibility.annual-notice-submitted'), $component->errors()->first('form.leave_balance_id'));
+        $this->assertDatabaseCount('leave_requests', 0);
+    }
+
+    public function test_annual_leave_submitted_before_notice_may_end_on_the_notice_date(): void
+    {
+        [, $balances, $user] = $this->staff();
+        $annual = $balances[LeaveTypeCases::Annual];
+        $annual->contract->update(['leave_notice_at' => '2026-11-23']);
+
+        $component = Livewire::actingAs($user)->test(MyLeaveRequestModule::class)
+            ->call('create')
+            ->set('form.leave_balance_id', (string) $annual->id)
+            ->set('form.type', 'day')
+            ->set('form.start_at', '2026-11-23')
+            ->set('form.end_at', '2026-11-24')
+            ->set('form.reason', 'Annual leave around the notice date.')
+            ->call('processSave')
+            ->assertHasErrors(['form.end_at']);
+
+        $this->assertSame(__('leaves.eligibility.annual-notice-period'), $component->errors()->first('form.end_at'));
+        $this->assertDatabaseCount('leave_requests', 0);
+
+        $component->set('form.end_at', '2026-11-23')
+            ->call('processSave')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('leave_requests', ['leave_balance_id' => $annual->id]);
+    }
+
+    public function test_sick_leave_remains_requestable_after_notice(): void
+    {
+        [$employee, $balances] = $this->staff();
+        $sick = $balances[LeaveTypeCases::FullSick];
+        $sick->contract->update(['leave_notice_at' => '2026-10-20']);
+
+        $this->assertAllowed($employee, $sick);
+    }
+
+    public function test_annual_overuse_displays_zero_without_changing_used_hours(): void
+    {
+        [, $balances] = $this->staff(annualUsed: 130);
+        $annual = $balances[LeaveTypeCases::Annual];
+
+        $this->assertSame(0.0, app(LeaveEligibility::class)->remainingHours($annual));
+        $this->assertSame(0, $annual->int_remaining);
+        $this->assertSame($annual->getFormattedLabel(0, 0), $annual->remaining);
+        $this->assertEquals(130, $annual->fresh()->used);
+    }
+
     public function test_an_edit_may_not_move_a_request_to_an_ineligible_balance_but_keeps_its_own_type(): void
     {
         [, $balances, $user] = $this->staff(fullSickUsed: 0);

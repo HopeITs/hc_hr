@@ -175,6 +175,7 @@ class ContractAutoRenewalService
             // new year), or of tonight when a missed run catches up later.
             $renewal->end_date = ($start->gt($asOf) ? $start : $asOf)->copy()->endOfYear()->toDateString();
             $renewal->terminated_at = null;
+            $renewal->leave_notice_at = null;
             $renewal->termination_reason_id = null;
             $renewal->reason_of_termination = null;
             $renewal->is_active = true;
