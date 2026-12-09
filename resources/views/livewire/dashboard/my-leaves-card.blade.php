@@ -7,7 +7,7 @@
 --}}
 <div class="hc-leaves flex h-full w-full flex-col overflow-hidden rounded-surface border border-line-soft bg-card shadow-sm">
     <div class="hc-leaves-compact items-center gap-4 px-5 py-3">
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-initial">
             <p class="truncate text-small font-bold text-ink-2">{{ $title ?: __('general.annual-leave') }}</p>
             <p class="num text-h4 font-extrabold leading-tight text-ink">
                 {{ $remainingDays }}<span class="text-body font-semibold text-ink-2">/{{ $totalDays }}</span>
@@ -40,7 +40,7 @@
                         <li>@lang('general.used-leave', ['attr' => $used])</li>
                         <li>@lang('general.available-leave', ['attr' => $remaining])</li>
                         <li>@lang('general.pending-leave', ['attr' => $pending])</li>
-                        <li>@lang('general.total-leave', ['attr' => $total])</li>
+                        <li class="hc-leaves-total">@lang('general.total-leave', ['attr' => $total])</li>
                     </ul>
                 </div>
             </div>

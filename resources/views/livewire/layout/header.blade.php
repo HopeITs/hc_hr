@@ -89,11 +89,13 @@
             @auth
             <div x-data="roleDropdown()" x-init="$store.dir = { rtl: @js($isRtl) }" class="relative shrink-0 ms-0 sm:ms-3" @keydown.escape.window="open=false" x-on:hc-workspace-opened.window="open = false; rolesOpen = false" x-on:hc-workspace-frame-click.window="open = false; rolesOpen = false">
 
+                    {{-- Named for what it opens, not only whose it is ("Account menu: Lana Abdo"). --}}
                     <button @click="toggle()" :aria-expanded="open" aria-haspopup="menu"
-                        aria-label="{{ $user->profile?->name }}"
+                        aria-label="{{ __('general.a11y.account-menu', ['name' => $user->profile?->name ?: $user->email]) }}"
                         class="inline-flex items-center justify-center transition rounded-full size-11 sm:size-10">
                         <img class="object-cover border rounded-full size-10 shrink-0 border-line"
                             src="{{ $user->profile?->avatar_url }}" alt="" />
+
                     </button>
 
                     <div x-cloak x-show="open" x-transition.duration.160ms.origin.bottom @click.outside="open=false"

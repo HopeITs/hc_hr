@@ -924,6 +924,7 @@ return [
     // screen readers but never painted, so they must stay translated like any
     // other user-facing copy.
     'a11y' => [
+        'account-menu' => 'Account menu: :name',
         'open-sidebar' => 'Open sidebar',
         'breadcrumb' => 'Breadcrumb',
         'skip-to-content' => 'Skip to main content',

@@ -88,7 +88,7 @@ use App\Enums\LeaveRequestStatus;
                 'dates' => $isHourly
                     ? filled($form->leave_date) && filled($form->start_hour) && filled($form->end_hour)
                     : filled($form->start_at) && filled($form->end_at),
-                'details' => mb_strlen(trim((string) $form->reason)) >= 3,
+                'details' => $form->reasonStepDone(),
             ];
             // An annual leave shows its dates once the unit is picked, as before.
             $visibleSteps = array_values(array_filter([
@@ -105,7 +105,7 @@ use App\Enums\LeaveRequestStatus;
             $numberOf = fn (string $step) => array_search($step, $visibleSteps, true) + 1;
         @endphp
         {{-- Phones (M1): the sheet itself scrolls, so there is no nested scroll area; sm and up keeps the capped panel. --}}
-        <div data-csb-exclude class="thin-scroll w-full sheet:flex-1 sheet:flex sheet:flex-col bg-card rounded-surface px-0 py-0 dialog:max-h-[60dvh] dialog:overflow-y-auto dialog:px-6 dialog:py-4 dialog:md:px-10 dialog:md:py-6">
+        <div data-csb-exclude class="thin-scroll w-full sheet:flex-1 sheet:flex sheet:flex-col bg-card rounded-surface px-0 py-0 dialog:max-h-[calc(100dvh-10rem)] dialog:overflow-y-auto dialog:scroll-pb-24 dialog:px-6 dialog:pt-4 dialog:pb-0 dialog:md:px-10 dialog:md:pt-6">
             {{-- Enter and Save take the same path: validate, then confirm. --}}
             <form wire:submit.prevent="confirmSave" class="space-y-8 sheet:flex-1 sheet:flex sheet:flex-col">
                 <x-forms.errors-validation-list/>
@@ -237,12 +237,7 @@ use App\Enums\LeaveRequestStatus;
                 <x-leave.request-step :number="$numberOf('details')" id="leave-step-details" :title="__('leaves.request.steps.details')"
                                       :state="$stateOf('details')" wire:key="leave-step-details">
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div class="md:col-span-2">
-                            <x-forms.input-label for="reason" required>{{__('general.reason')}}</x-forms.input-label>
-                            <x-forms.input id="reason" wire:model="form.reason" examples="examples.leave_reason"
-                                :hint="__('examples.hints.leave_reason')" :hint-always="false"/>
-                            <x-error-span>{{ $errors->first('form.reason') }}</x-error-span>
-                        </div>
+                        @include('livewire.employee.leave.partials.reason-field')
                         {{-- T5: a native select (see the employee dialog): reachable by keyboard and screen readers, and its value is kept. --}}
                         <div class="md:col-span-2" wire:key="container-alt-emp-{{ $form->employee_id }}-{{ $form->leaveRequest ? 'edit' : 'create' }}">
                             <x-forms.input-label for="alternative_employee">{{__('general.alternative-employee')}}</x-forms.input-label>
@@ -260,7 +255,9 @@ use App\Enums\LeaveRequestStatus;
                 </x-leave.request-step>
 
                 {{-- Phones (M1): Save/Cancel stay pinned to the bottom of the sheet while the form scrolls. --}}
-                <x-modal.actions>
+                {{-- Pinned to the bottom of this scroll box: it spans the box (negative margins over its side
+                     padding) and carries the bottom padding the box gives up, so nothing shows under it. --}}
+                <x-modal.actions class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10">
                     <x-primary-button type="submit" class="!w-auto">@lang('general.save')</x-primary-button>
                     {{-- Closes through the guard, like Escape and the header close: no link, no submit. --}}
                     <x-button variant="quiet" :loading="false" x-on:click="close()">@lang('general.cancel')</x-button>
@@ -340,7 +337,7 @@ use App\Enums\LeaveRequestStatus;
 
                     <div class="rounded-xl border border-line-soft p-4 sm:col-span-2">
                         <dt class="text-small text-ink-2">{{ __('general.reason') }}</dt>
-                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reason }}</dd>
+                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $selectedLeave->reasonText() }}</dd>
                     </div>
                 </dl>
 
@@ -432,7 +429,7 @@ use App\Enums\LeaveRequestStatus;
 
                     <div class="rounded-xl border border-line-soft p-4 sm:col-span-2">
                         <dt class="text-small text-ink-2">{{ __('general.reason') }}</dt>
-                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $decisionLeave->reason }}</dd>
+                        <dd class="mt-1 whitespace-pre-line break-words text-ink">{{ $decisionLeave->reasonText() }}</dd>
                     </div>
                 </dl>
 

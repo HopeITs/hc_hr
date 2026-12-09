@@ -562,7 +562,7 @@ return [
     'divorced' => 'مطلق',
     'widowed' => 'ارمل',
     'separated' => 'منفصل',
-    'notifications' => 'الاشعارات',
+    'notifications' => 'الإشعارات',
     'notification_checklist_assigned' => 'يرجى تسليم :item إلى :employee',
     'news-management' => 'إدارة الأخبار',
     'news' => 'الأخبار',
@@ -924,6 +924,7 @@ return [
     // screen readers but never painted, so they must stay translated like any
     // other user-facing copy.
     'a11y' => [
+        'account-menu' => 'قائمة الحساب: :name',
         'open-sidebar' => 'فتح القائمة الجانبية',
         'breadcrumb' => 'مسار التنقل',
         'skip-to-content' => 'تخطَّ إلى المحتوى الرئيسي',

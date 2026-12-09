@@ -307,7 +307,7 @@ class LeaveProgramCentersTest extends TestCase
             ->set('form.leave_date', '2026-11-07')
             ->set('form.start_hour', '17:00')
             ->set('form.end_hour', '21:00')
-            ->set('form.reason', 'Evening shift, Saturday.')
+            ->set('form.reason_category', 'other')->set('form.reason', 'Evening shift, Saturday.')
             ->call('processSave')
             ->assertHasNoErrors();
 

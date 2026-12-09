@@ -173,6 +173,14 @@ class AllLeaveRequestModule extends Component
      */
     public function updatedForm($value, $key): void
     {
+        // The reason chips are live: a picked reason clears "choose a reason", and the
+        // details' own error too, since the new reason may not need them.
+        if ($key === 'reason_category') {
+            $this->form->resetErrorBag(['reason_category', 'reason']);
+
+            return;
+        }
+
         if (! $this->formModal
             || ! in_array($key, ['type', 'start_at', 'end_at', 'leave_date', 'start_hour', 'end_hour'], true)
             || (! $this->form->employee_id && ! $this->form->leaveRequest)) {
@@ -548,7 +556,7 @@ class AllLeaveRequestModule extends Component
             ? $this->formatLeaveSplit($quote->requestedHours, $quote->hoursPerDay)
             : ($this->form->leaveRequest?->duration ?? '—');
         $date = $this->form->leave_date;
-        $reason = $this->form->reason;
+        $reason = $this->form->reasonPreview();
 
         return Blade::render(
             '<x-leave.request-confirmation

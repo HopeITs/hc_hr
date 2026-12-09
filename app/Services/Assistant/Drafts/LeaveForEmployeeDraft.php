@@ -35,6 +35,7 @@ class LeaveForEmployeeDraft implements RecordDraft
             'type' => ['type' => 'string', 'enum' => ['day', 'hour'], 'description' => 'day for whole days; hour for part of one day (only for balances where hours_allowed is true).'],
             'start' => ['type' => 'string', 'description' => 'First day as YYYY-MM-DD, or for an hourly leave the day and start time as YYYY-MM-DD HH:MM (24-hour).'],
             'end' => ['type' => 'string', 'description' => 'Last day as YYYY-MM-DD (the same as start for one day), or for an hourly leave the same day and end time as YYYY-MM-DD HH:MM.'],
+            'reason_category' => ['type' => 'string', 'enum' => ['travel', 'family', 'home_repairs', 'rest', 'overtime_compensation', 'medical_appointment', 'official_errand', 'study_exam', 'social_occasion', 'other'], 'description' => 'Annual or unpaid leave only: the reason from this list, matching what was said. Then reason holds any details; it is required for other and for a leave starting within 2 days.'],
             'reason' => ['type' => 'string', 'description' => 'The reason for the leave. Required by the leave rules: ask the user for it if it is missing.'],
             'alternative_employee_id' => ['type' => 'integer', 'description' => 'Optional: the id of the colleague covering, only from the alternatives listed by get_employee_leave_options.'],
             'is_exceptional' => ['type' => 'boolean', 'description' => 'Only for leave in December, when the user explicitly asks for an exceptional December leave (it needs manager and HR approval).'],
@@ -113,7 +114,7 @@ class LeaveForEmployeeDraft implements RecordDraft
                 __('assistant-leave-for.fields.from') => $proposal['start'] ?? null,
                 __('assistant-leave-for.fields.to') => $proposal['end'] ?? null,
                 __('assistant-leave-for.fields.duration') => $proposal['duration'] ?? null,
-                __('assistant-leave-for.fields.reason') => $proposal['reason'] ?? null,
+                __('assistant-leave-for.fields.reason') => ($proposal['reason_text'] ?? null) ?: ($proposal['reason'] ?? null),
                 __('assistant-leave-for.fields.alternative') => $proposal['alternative_employee'] ?? null,
             ], fn ($value) => filled($value)),
         ];

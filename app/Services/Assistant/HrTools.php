@@ -309,7 +309,7 @@ class HrTools
                     'employee_id' => $request->leaveBalance?->contract?->employee_id,
                     'employee' => $request->leaveBalance?->contract?->employee?->nameForLocale($locale),
                     'position' => $request->leaveBalance?->contract?->position?->title,
-                    'reason' => $request->reason,
+                    'reason' => $request->reasonText(),
                     'current_step' => $nextStep->describe($request, $user),
                     'you_can_decide' => $pending ? $authority->basisFor($user, $request) !== null : null,
                 ], fn ($value) => $value !== null && $value !== '');

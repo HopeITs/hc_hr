@@ -29,7 +29,7 @@
             'subtype' => $chosen,
             // A date error (past start, end before start) means the step is not done.
             'dates' => $ready && ! $errors->hasAny(['form.start_at', 'form.end_at', 'form.leave_date', 'form.start_hour', 'form.end_hour']),
-            'details' => mb_strlen(trim((string) $form->reason)) >= 3,
+            'details' => $form->reasonStepDone(),
             'summary' => $ready && ($impact['errors'] ?? []) === [],
         ];
         $current = collect($done)->filter(fn ($isDone, $step) => $step !== 'subtype' || $hasSubtypeStep)
@@ -47,7 +47,7 @@
         $numberOf = fn (string $step) => array_search($step, $visibleSteps, true) + 1;
     @endphp
     {{-- Phones (M1): the sheet itself scrolls, so there is no nested scroll area; sm and up keeps the capped panel. --}}
-    <div data-csb-exclude class="thin-scroll w-full sheet:flex-1 sheet:flex sheet:flex-col bg-card rounded-surface px-0 py-0 dialog:max-h-[60dvh] dialog:overflow-y-auto dialog:px-6 dialog:py-4 dialog:md:px-10 dialog:md:py-6">
+    <div data-csb-exclude class="thin-scroll w-full sheet:flex-1 sheet:flex sheet:flex-col bg-card rounded-surface px-0 py-0 dialog:max-h-[calc(100dvh-10rem)] dialog:overflow-y-auto dialog:scroll-pb-24 dialog:px-6 dialog:pt-4 dialog:pb-0 dialog:md:px-10 dialog:md:pt-6">
         {{-- Enter in a field takes the same path as Save (there is no save()). --}}
         <form wire:submit.prevent="confirmSave" class="space-y-8 sheet:flex-1 sheet:flex sheet:flex-col" data-testid="leave-request-form">
             <x-forms.errors-validation-list/>
@@ -229,12 +229,7 @@
                 <x-leave.request-step :number="$numberOf('details')" id="leave-step-details" :title="__('leaves.request.steps.details')"
                                       :state="$stateOf('details')" wire:key="leave-step-details">
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div class="md:col-span-2">
-                            <x-forms.input-label for="reason" required>{{__('general.reason')}}</x-forms.input-label>
-                            <x-forms.input id="reason" wire:model="form.reason" required examples="examples.leave_reason"
-                                :hint="__('examples.hints.leave_reason')" :hint-always="false"/>
-                            <x-error-span>{{ $errors->first('form.reason') }}</x-error-span>
-                        </div>
+                        @include('livewire.employee.leave.partials.reason-field')
                         {{-- T5: a native select, not select2 — select2 hid the real control from the keyboard,
                              screen readers and automation, and its value was lost. The list is short (who is free). --}}
                         <div class="md:col-span-2" wire:key="container-alt-employee-{{ $form->leaveRequest ? 'edit' : 'new' }}">
@@ -272,7 +267,9 @@
 
             {{-- Phones (M1): Submit/Cancel stay pinned to the bottom of the sheet, above the safe area, while
                  the form scrolls; the modal root's scroll padding keeps a focused field clear of this bar. --}}
-            <x-modal.actions data-testid="leave-form-actions">
+            {{-- Pinned to the bottom of this scroll box: it spans the box (negative margins over its side
+                 padding) and carries the bottom padding the box gives up, so nothing shows under it. --}}
+            <x-modal.actions data-testid="leave-form-actions" class="dialog:-mx-6 dialog:px-6 dialog:pb-4 dialog:md:-mx-10 dialog:md:px-10">
                 {{-- Disabled while saving is feedback only; duplicates are
                      stopped on the server (LeaveRequestForm::store). --}}
                 <x-primary-button
