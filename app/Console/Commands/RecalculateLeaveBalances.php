@@ -16,7 +16,8 @@ class RecalculateLeaveBalances extends Command
         {--contract=* : Limit to specific contract IDs}
         {--employee=* : Limit to the contracts of specific employee IDs}
         {--active : Only process active contracts}
-        {--changed-only : Only list contracts whose annual balance actually changes}';
+        {--changed-only : Only list contracts whose annual balance actually changes}
+        {--new-rules : Only contracts starting on or after leave.annual.new_rules_from (the 2027 rules)}';
 
     protected $description = 'Reconcile the leave balances of contracts that already have them, after a change to the entitlement rules (e.g. seniority now running from employees.joined_at).';
 
@@ -34,6 +35,12 @@ class RecalculateLeaveBalances extends Command
 
         if ($employeeIds = $this->option('employee')) {
             $query->whereIn('employee_id', $employeeIds);
+        }
+
+        // The 2027 rollout reprices only the contracts the new rules cover;
+        // older balances stay as they are (R15).
+        if ($this->option('new-rules')) {
+            $query->whereDate('start_date', '>=', config('leave.annual.new_rules_from', '2027-01-01'));
         }
 
         if ($this->option('active')) {
