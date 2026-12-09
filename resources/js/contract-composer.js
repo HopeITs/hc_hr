@@ -356,6 +356,7 @@ document.addEventListener('alpine:init', () => {
         termEnd: config.seed?.endDate ?? '',
 
         terminatedAt: config.seed?.terminatedAt ?? '',
+        leaveNoticeAt: config.seed?.leaveNoticeAt ?? '',
         terminationReasonId: str(config.seed?.terminationReasonId ?? ''),
         reasonOfTermination: config.seed?.reasonOfTermination ?? '',
         // A new contract starts with auto-renew on (G-B-10; ContractObserver
@@ -1417,6 +1418,7 @@ document.addEventListener('alpine:init', () => {
 
         clearTermination() {
             this.terminatedAt = '';
+            this.leaveNoticeAt = '';
             this.terminationReasonId = '';
             this.reasonOfTermination = '';
         },
@@ -2021,6 +2023,7 @@ document.addEventListener('alpine:init', () => {
                 // Ignored by ContractCreate, which always writes a contract
                 // that is active and un-terminated.
                 terminatedAt: this.terminatedAt,
+                leaveNoticeAt: this.leaveNoticeAt,
                 terminationReasonId: this.terminationReasonId,
                 reasonOfTermination: this.reasonOfTermination,
             };

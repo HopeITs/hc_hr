@@ -111,7 +111,7 @@ class LeaveBalance extends Model
 
     public function getIntRemainingAttribute(): int
     {
-        [$days] = $this->splitIntoDays(($this->deserved ?? 0) + $this->creditHours() - ($this->used ?? 0));
+        [$days] = $this->splitIntoDays($this->remainingEntitlementHours());
 
         return (int) $days;
     }
@@ -185,7 +185,7 @@ class LeaveBalance extends Model
 
     public function getRemainingAttribute(): string
     {
-        [$days, $remaining] = $this->splitIntoDays(($this->deserved ?? 0) + $this->creditHours() - ($this->used ?? 0));
+        [$days, $remaining] = $this->splitIntoDays($this->remainingEntitlementHours());
 
         return $this->getFormattedLabel($days, $remaining);
     }
@@ -269,6 +269,13 @@ class LeaveBalance extends Model
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
+    }
+
+    private function remainingEntitlementHours(): float
+    {
+        $remaining = ($this->deserved ?? 0) + $this->creditHours() - ($this->used ?? 0);
+
+        return (int) $this->type_id === LeaveTypeCases::Annual ? max(0.0, $remaining) : $remaining;
     }
 
     /**

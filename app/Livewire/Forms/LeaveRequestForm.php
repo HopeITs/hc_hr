@@ -1244,6 +1244,14 @@ class LeaveRequestForm extends Form
     ): void {
         $errors = [];
 
+        $eligibility = app(LeaveEligibility::class);
+        if (($reason = $eligibility->annualNoticeReason($balance, $window)) !== null) {
+            $field = $reason === LeaveEligibility::REASON_ANNUAL_NOTICE_PERIOD
+                ? ($window->isHourly() ? 'leave_date' : 'end_at')
+                : 'leave_balance_id';
+            $errors[$field][] = $eligibility->message($reason);
+        }
+
         foreach ($quote->errors as $code) {
             if ($code !== LeaveQuote::EXCEEDS_BALANCE) {
                 $errors[$this->fieldForCode($code, $window)][] = __(LeaveQuote::messageKey($code));

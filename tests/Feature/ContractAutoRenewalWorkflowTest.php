@@ -272,6 +272,7 @@ class ContractAutoRenewalWorkflowTest extends TestCase
         $source = $this->makeContract($fixtures, $employee, $position, [
             'start_date' => '2026-01-01',
             'end_date' => '2026-12-31',
+            'leave_notice_at' => '2026-12-15',
             'is_active' => true,
             'auto_renew' => true,
         ]);
@@ -282,6 +283,7 @@ class ContractAutoRenewalWorkflowTest extends TestCase
         $renewal = Contract::query()->where('employee_id', $employee->id)->whereKeyNot($source->id)->sole();
         $this->assertSame('2027-01-01', $renewal->start_date->toDateString());
         $this->assertSame('2027-12-31', $renewal->end_date->toDateString(), 'The whole new year, not the year it was made in.');
+        $this->assertNull($renewal->leave_notice_at);
         $this->assertTrue($renewal->is_active);
         $this->assertTrue($source->fresh()->is_active, 'The source runs through its last day.');
         $this->assertSame(2, (int) $position->fresh()->exist_emp, 'Both hold a seat until the source is closed.');

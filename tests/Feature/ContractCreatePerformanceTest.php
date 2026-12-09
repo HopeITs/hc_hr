@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\LeaveTypeCases;
 use App\Livewire\Contract\ContractCreate;
 use App\Livewire\Contract\ContractEdit;
 use App\Models\Center;
@@ -13,6 +14,7 @@ use App\Models\Position;
 use App\Models\Program;
 use App\Services\LeaveBalanceService;
 use Carbon\Carbon;
+use Database\Seeders\LeaveTypeSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -309,6 +311,7 @@ class ContractCreatePerformanceTest extends TestCase
             // ...plus the one only an existing contract can have.
             ->assertSeeHtml('composer-section-termination')
             ->assertSeeHtml('id="composer_terminated_at"')
+            ->assertSeeHtml('id="composer_leave_notice_at"')
             ->assertSeeHtml('id="composer_reason_of_termination"')
             // Whose contract this is, and the term it runs for, are stated once
             // — in the card — rather than repeated in a banner above the form.
@@ -373,6 +376,71 @@ class ContractCreatePerformanceTest extends TestCase
             'reason_of_termination' => 'Resigned.',
             'is_active' => false,
         ]);
+    }
+
+    public function test_notice_date_can_be_saved_and_cleared_with_balance_recalculation(): void
+    {
+        $this->travelTo(Carbon::parse('2027-02-01'));
+        $fixtures = $this->makeFixtures();
+        $contract = $this->makeExistingContract($fixtures);
+        $noticeDate = $contract->start_date->copy()->addWeek()->toDateString();
+        $payload = $this->payload($fixtures, [
+            'startDate' => $contract->start_date->toDateString(),
+            'endDate' => $contract->end_date->toDateString(),
+            'leaveNoticeAt' => $noticeDate,
+        ]);
+
+        $this->seed(LeaveTypeSeeder::class);
+        $contract->leaveBalances()->create(['type_id' => LeaveTypeCases::Annual, 'deserved' => 80, 'used' => 0]);
+        $recalculation = $this->mock(LeaveBalanceService::class);
+        $recalculation->shouldReceive('update')->once()->ordered()
+            ->withArgs(fn (Contract $saved): bool => $saved->is($contract) && $saved->leave_notice_at?->toDateString() === $noticeDate);
+        $recalculation->shouldReceive('update')->once()->ordered()
+            ->withArgs(fn (Contract $saved): bool => $saved->is($contract) && $saved->leave_notice_at === null);
+
+        Livewire::actingAs($fixtures['hr'])->test(ContractEdit::class, ['contract' => $contract])
+            ->call('submit', $payload)
+            ->assertHasNoErrors();
+
+        $this->assertSame($noticeDate, $contract->refresh()->leave_notice_at?->toDateString());
+        $this->assertTrue((bool) $contract->is_active);
+        $this->assertArrayHasKey('leave_notice_at', $contract->activities()->latest('id')->firstOrFail()->properties['attributes']);
+
+        Livewire::actingAs($fixtures['hr'])->test(ContractEdit::class, ['contract' => $contract])
+            ->assertSet('form.leave_notice_at', $noticeDate)
+            ->call('submit', array_replace($payload, ['leaveNoticeAt' => '']))
+            ->assertHasNoErrors();
+
+        $this->assertNull($contract->refresh()->leave_notice_at);
+    }
+
+    public function test_notice_date_after_termination_is_refused(): void
+    {
+        $this->travelTo(Carbon::parse('2027-02-01'));
+        $fixtures = $this->makeFixtures();
+        $contract = $this->makeExistingContract($fixtures);
+
+        Livewire::actingAs($fixtures['hr'])->test(ContractEdit::class, ['contract' => $contract])
+            ->call('submit', $this->payload($fixtures, [
+                'startDate' => $contract->start_date->toDateString(),
+                'endDate' => $contract->end_date->toDateString(),
+                'terminatedAt' => $contract->start_date->copy()->addWeek()->toDateString(),
+                'leaveNoticeAt' => $contract->start_date->copy()->addWeeks(2)->toDateString(),
+            ]))
+            ->assertHasErrors(['form.leave_notice_at']);
+
+        $this->assertNull($contract->refresh()->leave_notice_at);
+    }
+
+    public function test_hr_from_another_city_cannot_open_the_notice_editor(): void
+    {
+        $fixtures = $this->makeFixtures();
+        $contract = $this->makeExistingContract($fixtures);
+        $otherHr = $this->makeUser($fixtures['remoteCity'], 'HR-HMS', ['contracts.update']);
+
+        Livewire::actingAs($otherHr)->test(ContractEdit::class, ['contract' => $contract])->assertForbidden();
+
+        $this->assertNull($contract->refresh()->leave_notice_at);
     }
 
     public function test_the_composer_creates_the_complete_contract_in_one_request(): void

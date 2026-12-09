@@ -12,6 +12,7 @@ use App\Models\Contract;
 use App\Models\TerminationReason;
 use App\Services\EmployeeActivation;
 use App\Services\NewColleagueWelcome;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -103,14 +104,16 @@ class ContractEdit extends Component
         // Read before the save: the form's type is the one being written.
         $wasDraft = (int) $this->contract->type === ContractTypeEnum::Draft;
 
-        $this->form->update($this->contract);
+        DB::transaction(function (): void {
+            $this->form->update($this->contract);
 
-        // All contract types receive annual leave balances.
-        if ($this->contract->leaveBalances()->exists()) {
-            $this->balanceForm->update($this->contract->id);
-        } else {
-            $this->balanceForm->store($this->contract->id);
-        }
+            // All contract types receive annual leave balances.
+            if ($this->contract->leaveBalances()->exists()) {
+                $this->balanceForm->update($this->contract->id);
+            } else {
+                $this->balanceForm->store($this->contract->id);
+            }
+        });
 
         // A reservation filled in here is a first real contract, exactly as
         // the same upgrade through ContractCreate (B5, T13). Any other edit
@@ -203,6 +206,9 @@ class ContractEdit extends Component
         }
 
         $this->form->terminated_at = $this->dateOrNull($payload['terminatedAt'] ?? null);
+        $this->form->leave_notice_at = array_key_exists('leaveNoticeAt', $payload)
+            ? $this->textOrNull($payload['leaveNoticeAt'])
+            : $this->contract->leave_notice_at?->toDateString();
         $this->form->termination_reason_id = $this->selectionId($payload, 'terminationReasonId');
         $this->form->reason_of_termination = $this->textOrNull($payload['reasonOfTermination'] ?? null);
 
@@ -228,6 +234,7 @@ class ContractEdit extends Component
     {
         return array_merge($this->baseSectionOfField(), [
             'terminated_at' => 'termination',
+            'leave_notice_at' => 'termination',
             'termination_reason_id' => 'termination',
             'reason_of_termination' => 'termination',
             'auto_renew' => 'termination',

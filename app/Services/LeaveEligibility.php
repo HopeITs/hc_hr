@@ -9,6 +9,7 @@ use App\Enums\MaritalStatus;
 use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveRequest;
+use App\Support\Leave\LeaveWindow;
 use Illuminate\Support\Collection;
 
 /**
@@ -37,6 +38,10 @@ class LeaveEligibility
     public const REASON_NO_BALANCE = 'no-balance';
 
     public const REASON_ANNUAL_REMAINS = 'annual-remains';
+
+    public const REASON_ANNUAL_NOTICE_SUBMITTED = 'annual-notice-submitted';
+
+    public const REASON_ANNUAL_NOTICE_PERIOD = 'annual-notice-period';
 
     public const REASON_FULL_SICK_REMAINS = 'full-sick-remains';
 
@@ -82,6 +87,10 @@ class LeaveEligibility
         // Read the stored row, never a value the caller may have changed.
         $balance = $balances->first(fn (LeaveBalance $own) => $own->getKey() === $balance->getKey());
 
+        if (($reason = $this->annualNoticeReason($balance)) !== null) {
+            return $reason;
+        }
+
         if ($this->remainingHours($balance) <= self::EPSILON) {
             return self::REASON_NO_BALANCE;
         }
@@ -106,10 +115,31 @@ class LeaveEligibility
         return __('leaves.eligibility.'.$reason);
     }
 
+    public function annualNoticeReason(LeaveBalance $balance, ?LeaveWindow $window = null): ?string
+    {
+        if ((int) $balance->type_id !== LeaveTypeCases::Annual) {
+            return null;
+        }
+
+        $notice = $balance->contract?->leave_notice_at;
+
+        if ($notice === null) {
+            return null;
+        }
+
+        if (today()->greaterThanOrEqualTo($notice)) {
+            return self::REASON_ANNUAL_NOTICE_SUBMITTED;
+        }
+
+        return $window !== null && $window->endDate->greaterThan($notice)
+            ? self::REASON_ANNUAL_NOTICE_PERIOD
+            : null;
+    }
+
     /**
      * Remaining hours on a balance: the pricing service's "available"
      * (eligible-to-date − used for annual, deserved − used otherwise).
-     * Negative when more was used than is eligible; callers treat ≤ 0 as none.
+     * Annual leave has no debt when usage exceeds the entitlement.
      */
     public function remainingHours(LeaveBalance $balance): float
     {
@@ -117,7 +147,9 @@ class LeaveEligibility
             ? (float) $balance->eligibleAnnualLeaveHours()
             : (float) ($balance->deserved ?? 0);
 
-        return round($base - (float) ($balance->used ?? 0), 2);
+        $remaining = round($base - (float) ($balance->used ?? 0), 2);
+
+        return (int) $balance->type_id === LeaveTypeCases::Annual ? max(0.0, $remaining) : $remaining;
     }
 
     /** True once the employee has an Accepted request on a balance of $typeId, on any contract. */

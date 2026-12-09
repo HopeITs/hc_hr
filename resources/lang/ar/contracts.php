@@ -17,6 +17,7 @@ return [
     'go-to-page' => 'الصفحة :page',
 
     // عمود الحالة في جدول العقود.
+    'leave-notice-hint' => 'يتوقف استحقاق الإجازة السنوية في هذا التاريخ. يجب تقديم طلب الإجازة السنوية قبله، ولا يجوز أن تمتد الإجازة إلى ما بعده.',
     'status-terminated' => 'تم إنهاؤه',
     'status-ending' => 'سارٍ — مُنهى',
     'status-ending-on' => 'سارٍ — ينتهي في :date',
@@ -79,6 +80,7 @@ return [
         'is_active' => 'الحالة',
         'start_date' => 'تاريخ البداية',
         'end_date' => 'تاريخ النهاية',
+        'leave_notice_at' => 'تاريخ الإعلام بالإنهاء',
         'terminated_at' => 'تاريخ الإنهاء',
         'termination_reason_id' => 'سبب الإنهاء',
         'reason_of_termination' => 'ملاحظة الإنهاء',
