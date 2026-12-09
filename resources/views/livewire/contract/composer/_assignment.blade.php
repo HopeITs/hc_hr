@@ -312,6 +312,40 @@
         </div>
     </div>
 
+    {{-- R10: after a gap of more than 30 days HR says whether the previous
+         contract's unused annual leave comes across. Asked of the server
+         (carryQuestion) whenever the employee or the dates change. --}}
+    <fieldset x-cloak x-show="carryQuestion" class="mt-5" role="radiogroup"
+        aria-describedby="composer_leave_carry_over_hint">
+        <legend class="mb-1">
+            <x-forms.input-label required>@lang('contracts.leave-carry-over.label')</x-forms.input-label>
+        </legend>
+        <p id="composer_leave_carry_over_hint" class="mb-2 text-small text-ink-2"
+            x-text="carryQuestion ? @js(__('contracts.leave-carry-over.gap')).replace(':gap', formatNumber(carryQuestion.gapDays)) : ''"></p>
+
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            @foreach (['carry', 'reset'] as $value)
+                <label class="cursor-pointer">
+                    <input type="radio" class="sr-only peer" name="composer_leave_carry_over" value="{{ $value }}"
+                        x-model="leaveCarryOver" />
+                    <span
+                        class="flex min-h-[2.625rem] items-center rounded-control border-2 border-line-soft bg-card
+                               px-3 py-2 text-body text-ink shadow-e1 transition hover:border-ink-3
+                               peer-checked:border-ink peer-checked:bg-surface
+                               peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
+                        @if ($value === 'carry')
+                            <span class="font-semibold"
+                                x-text="carryQuestion ? @js(__('contracts.leave-carry-over.carry')).replace(':days', formatNumber(carryQuestion.carryDays)) : ''"></span>
+                        @else
+                            <span class="font-semibold">@lang('contracts.leave-carry-over.reset')</span>
+                        @endif
+                    </span>
+                </label>
+            @endforeach
+        </div>
+        <x-error-span>{{ $errors->first('form.leave_carry_over') }}</x-error-span>
+    </fieldset>
+
     {{-- What "active" means for the contract this saves, and that it
          renews on its own unless it is a trial (ContractObserver). --}}
     <p class="mt-3 text-caption text-ink-2">@lang('contracts.composer-help.status')</p>

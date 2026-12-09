@@ -147,6 +147,15 @@
                     <x-forms.input-error field="employeeId" input-id="employeeId" />
                 </div>
 
+                {{-- R10: hiring an earlier employee back after a long gap. --}}
+                @if ($carryQuestion)
+                    @include('livewire.contract.partials.leave-carry-over', [
+                        'question' => $carryQuestion,
+                        'wireModel' => 'leaveCarryOver',
+                        'name' => 'convert_leave_carry_over',
+                    ])
+                @endif
+
                 {{-- An email or phone on someone else's record: said plainly, never linked. --}}
                 @if ($warnings->isNotEmpty())
                     <div role="status" class="space-y-1 rounded-control border border-secondary-light bg-secondary-soft/30 p-3 text-sm">

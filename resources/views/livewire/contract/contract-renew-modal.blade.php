@@ -67,7 +67,7 @@
                                 @lang('general.start-date')
                             </x-forms.input-label>
                             <x-forms.date-input id="renew_start_date" class="w-full"
-                                                wire:model.defer="form.start_date"/>
+                                                wire:model.live.debounce.400ms="form.start_date"/>
                             <x-error-span>{{ $errors->first('form.start_date') }}</x-error-span>
                         </div>
 
@@ -80,6 +80,14 @@
                             <x-error-span>{{ $errors->first('form.end_date') }}</x-error-span>
                         </div>
                     </div>
+
+                    @if($carryQuestion)
+                        @include('livewire.contract.partials.leave-carry-over', [
+                            'question' => $carryQuestion,
+                            'wireModel' => 'form.leave_carry_over',
+                            'name' => 'renew_leave_carry_over',
+                        ])
+                    @endif
 
                     {{-- Errors from the identity/pay validators, which have no
                          field of their own inside this modal. --}}

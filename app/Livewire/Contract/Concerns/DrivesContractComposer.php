@@ -7,6 +7,7 @@ use App\Enums\ScheduleMode;
 use App\Livewire\Forms\ContractForm;
 use App\Models\Contract;
 use App\Models\Employee;
+use App\Services\Leave\CarryOverChoice;
 use App\Services\LeaveBalanceService;
 use Livewire\Attributes\Renderless;
 
@@ -50,14 +51,7 @@ trait DrivesContractComposer
 
         // The preview must not leak entitlement figures for employees outside
         // the caller's city, so it is scoped exactly like the option lists are.
-        $activeCityIds = $user->activeCityIds();
-
-        $isVisible = Employee::query()
-            ->whereKey($employeeId)
-            ->when($activeCityIds !== null, fn ($query) => $query->whereIn('city_id', $activeCityIds))
-            ->exists();
-
-        if (! $isVisible) {
+        if (! $this->employeeVisibleToComposer($user, $employeeId)) {
             return null;
         }
 
@@ -67,6 +61,9 @@ trait DrivesContractComposer
         $contract->start_date = $startDate;
         $contract->end_date = $endDate;
         $contract->weekly_hours = $weeklyHours;
+        // HR's carry/reset answer (R10) changes the figure, so the preview
+        // follows it as soon as it is picked.
+        $contract->leave_carry_over = $this->textOrNull($payload['leaveCarryOver'] ?? null);
 
         // An edit is pricing a contract that already exists. Carrying its key
         // across lets the service exclude it from its own carry-over lookup,
@@ -76,6 +73,45 @@ trait DrivesContractComposer
         }
 
         return app(LeaveBalanceService::class)->previewAnnual($contract);
+    }
+
+    /**
+     * Whether the contract being composed follows an interruption that HR
+     * must answer (R10): the gap in days and the days that would carry, or
+     * null. Scoped like leavePreview(), so nothing about an employee outside
+     * the caller's city is answered.
+     *
+     * @return array{gapDays: int, carryDays: float}|null
+     */
+    #[Renderless]
+    public function carryQuestion(array $payload): ?array
+    {
+        $user = auth()->user();
+
+        abort_unless($user, 403);
+        abort_unless($user->hasActivePermission($this->locationOptionsPermission()), 403);
+
+        $employeeId = $this->selectionId($payload, 'employeeId');
+        $startDate = $this->dateOrNull($payload['startDate'] ?? null);
+
+        if (! $employeeId || ! $startDate || ! $this->employeeVisibleToComposer($user, $employeeId)) {
+            return null;
+        }
+
+        $contract = new Contract;
+        $contract->employee_id = $employeeId;
+        $contract->start_date = $startDate;
+        $contract->end_date = $this->dateOrNull($payload['endDate'] ?? null);
+
+        if ($existingId = $this->composerContractKey()) {
+            $contract->setAttribute('id', $existingId);
+        }
+
+        $question = app(CarryOverChoice::class)->question($contract);
+
+        return $question === null
+            ? null
+            : ['gapDays' => $question['gapDays'], 'carryDays' => $question['carryDays']];
     }
 
     /**
@@ -164,6 +200,7 @@ trait DrivesContractComposer
             'place' => $this->form->place,
             'startDate' => $this->form->start_date,
             'endDate' => $this->form->end_date,
+            'leaveCarryOver' => $this->form->leave_carry_over,
             'scheduleMode' => $this->form->schedule_mode,
             'workHoursFrom' => $this->form->work_hours_from,
             'workHoursTo' => $this->form->work_hours_to,
@@ -223,6 +260,7 @@ trait DrivesContractComposer
         // ...which the dates the user actually chose then override.
         $this->form->start_date = $this->dateOrNull($payload['startDate'] ?? null);
         $this->form->end_date = $this->dateOrNull($payload['endDate'] ?? null);
+        $this->form->leave_carry_over = $this->textOrNull($payload['leaveCarryOver'] ?? null);
 
         $this->applyComposerSchedule($payload);
         $this->applyComposerPay($payload);
@@ -320,6 +358,7 @@ trait DrivesContractComposer
             'place' => 'assignment',
             'start_date' => 'assignment',
             'end_date' => 'assignment',
+            'leave_carry_over' => 'assignment',
             'weekly_hours' => 'schedule',
             'work_hours_from' => 'schedule',
             'work_hours_to' => 'schedule',
@@ -414,5 +453,15 @@ trait DrivesContractComposer
         $value = is_string($value) ? trim($value) : '';
 
         return $value === '' ? null : $value;
+    }
+
+    private function employeeVisibleToComposer($user, int $employeeId): bool
+    {
+        $activeCityIds = $user->activeCityIds();
+
+        return Employee::query()
+            ->whereKey($employeeId)
+            ->when($activeCityIds !== null, fn ($query) => $query->whereIn('city_id', $activeCityIds))
+            ->exists();
     }
 }

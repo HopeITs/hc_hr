@@ -12,7 +12,10 @@ use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
+use App\Services\Leave\AnnualEntitlementCalculator;
+use App\Services\Leave\ServicePeriod;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 
 /**
  * Generates and reconciles the leave balances a contract is entitled to.
@@ -52,6 +55,10 @@ class LeaveBalanceService
         [$extra, $annualMonths] = $this->annualCarryOver($employee, $contract, $leaveRule);
 
         [$yearly, $sick, $unpaid] = $this->calculateDeservedLeaves($contract->duration, $annualMonths, $leaveRule, $dailyWorkHours, $extra);
+
+        if ($this->usesNewRules($contract)) {
+            $yearly = $this->annualHours2027($contract);
+        }
 
         // Annual leave
         LeaveBalance::create([
@@ -100,6 +107,11 @@ class LeaveBalanceService
             return null;
         }
 
+        // From 2027 the screen shows exactly the figure create() will write.
+        if ($this->usesNewRules($contract)) {
+            return $this->annualDays2027($contract);
+        }
+
         // annualCarryOver() excludes the contract being priced by primary
         // key. An unsaved model has none, and `whereNot('id', null)` matches
         // no rows at all — which would silently drop every previous contract
@@ -142,6 +154,10 @@ class LeaveBalanceService
         [$extra, $annualMonths] = $this->annualCarryOver($employee, $contract, $leaveRule);
 
         [$yearly, $sick, $unpaid] = $this->calculateDeservedLeaves($contract->duration, $annualMonths, $leaveRule, $dailyWorkHours, $extra);
+
+        if ($this->usesNewRules($contract)) {
+            $yearly = $this->annualHours2027($contract);
+        }
 
         // Annual
         $annual = $contract->leaveBalances->where('type_id', LeaveTypeCases::Annual)->first();
@@ -217,6 +233,41 @@ class LeaveBalanceService
     }
 
     /**
+     * How a contract follows the one before it (R9–R11 of
+     * docs/annual-leave-2027-tasks-ar.md): the previous contract, the days
+     * with no contract between the previous one's end of accrual and this
+     * one's start, and whether HR must choose carry or reset — a gap of more
+     * than interruption_gap_days after a contract of the same year that still
+     * has leave left. Works on an unsaved contract too.
+     *
+     * @return array{previous: ?Contract, gapDays: ?int, needsChoice: bool}
+     */
+    public function continuityWith(Contract $new): array
+    {
+        $none = ['previous' => null, 'gapDays' => null, 'needsChoice' => false];
+
+        if (! $new->employee_id || ! $new->start_date) {
+            return $none;
+        }
+
+        $previous = $this->previousContract($new);
+
+        if (! $previous) {
+            return $none;
+        }
+
+        $gapDays = $this->gapDays($previous, $new);
+
+        return [
+            'previous' => $previous,
+            'gapDays' => $gapDays,
+            'needsChoice' => $gapDays > $this->interruptionGapDays()
+                && $this->sameYear($previous, $new)
+                && $this->remainingDays($previous) > 0,
+        ];
+    }
+
+    /**
      * Set an existing balance to a freshly priced figure, keeping the
      * conversion an amendment made to it (zero for a balance never converted).
      */
@@ -234,6 +285,206 @@ class LeaveBalanceService
     {
         return (int) $contract->type === ContractTypeEnum::Draft
             || $contract->contractType->category === 'service';
+    }
+
+    /** ------------------------------------------------------------
+     *  ANNUAL LEAVE FROM 2027 (R1–R17)
+     * -------------------------------------------------------------*/
+
+    /** Contracts starting on or after new_rules_from are priced by the calculator (R15). */
+    private function usesNewRules(Contract $contract): bool
+    {
+        return $contract->start_date !== null
+            && Carbon::parse($contract->start_date)->startOfDay()
+                ->gte(Carbon::parse(config('leave.annual.new_rules_from', '2027-01-01'))->startOfDay());
+    }
+
+    /** The contract's annual entitlement in hours of its own working day (R8). */
+    private function annualHours2027(Contract $contract): float
+    {
+        return round($this->annualDays2027($contract) * $contract->work_hour_per_day, 2);
+    }
+
+    /**
+     * The contract's annual entitlement in days. Alone, it is the calculator's
+     * price for its own months. Continuing a contract of the same year (a gap
+     * of at most interruption_gap_days, or HR chose carry), it is what is
+     * left of the previous one plus what the chain earns between the two ends,
+     * so the month they share is priced once and rounded once (R9).
+     */
+    private function annualDays2027(Contract $contract): float
+    {
+        $own = $this->servicePeriod($contract);
+
+        if (! $own) {
+            return 0.0;
+        }
+
+        $tiers = AnnualLeaveRule::query()
+            ->pluck('days', 'years_of_volunteering')
+            ->mapWithKeys(fn ($days, $years) => [(int) $years => (int) $days])
+            ->all();
+
+        $calculator = AnnualEntitlementCalculator::fromConfig();
+
+        $all = $this->otherContracts($contract)
+            ->map(fn (Contract $c) => $this->servicePeriod($c))
+            ->filter()
+            ->values()
+            ->push($own)
+            ->all();
+
+        $previous = $this->carriedFrom($contract);
+
+        if (! $previous) {
+            return $calculator->price($all, $own, null, $tiers)->days;
+        }
+
+        $chain = $this->chainEndingWith($previous);
+
+        $withNew = $calculator->priceChain($all, [...$chain, $own], null, $tiers)->days;
+        $withoutNew = $calculator->priceChain($all, $chain, null, $tiers)->days;
+
+        return max(0.0, $this->remainingDays($previous) + $withNew - $withoutNew);
+    }
+
+    /**
+     * The previous contract whose balance moves into this one, or null: none
+     * moves from another year (R11), after an interruption HR did not choose
+     * to carry over (R10), or from a contract with no balance of its own.
+     */
+    private function carriedFrom(Contract $contract): ?Contract
+    {
+        ['previous' => $previous, 'gapDays' => $gapDays] = $this->continuityWith($contract);
+
+        if (! $previous || ! $this->continues($previous, $contract, $gapDays)) {
+            return null;
+        }
+
+        return $previous;
+    }
+
+    private function continues(Contract $previous, Contract $next, int $gapDays): bool
+    {
+        if (! $this->sameYear($previous, $next) || $this->isExemptFromLeave($previous)) {
+            return false;
+        }
+
+        return $gapDays <= $this->interruptionGapDays()
+            || $next->getAttribute('leave_carry_over') === 'carry';
+    }
+
+    /**
+     * The periods of the chain $last closes, earliest first: walk back while
+     * each contract continues the one before it.
+     *
+     * @return list<ServicePeriod>
+     */
+    private function chainEndingWith(Contract $last): array
+    {
+        $chain = [];
+        $seen = [];
+
+        for ($current = $last; $current && ! isset($seen[$current->getKey()]); $current = $this->carriedFrom($current)) {
+            $seen[$current->getKey()] = true;
+
+            if ($period = $this->servicePeriod($current)) {
+                array_unshift($chain, $period);
+            }
+        }
+
+        return $chain;
+    }
+
+    /**
+     * The contract before $new: of those that started earlier (drafts aside),
+     * the one whose accrual ends last.
+     */
+    private function previousContract(Contract $new): ?Contract
+    {
+        $start = Carbon::parse($new->start_date)->startOfDay();
+
+        return $this->otherContracts($new)
+            ->filter(fn (Contract $c) => $c->start_date && Carbon::parse($c->start_date)->lt($start))
+            ->filter(fn (Contract $c) => $this->servicePeriod($c) !== null)
+            ->sortByDesc(fn (Contract $c) => $this->servicePeriod($c)->accrualEnd->timestamp)
+            ->first();
+    }
+
+    /**
+     * The employee's other contracts that count in seniority: every one but
+     * drafts (R2).
+     *
+     * @return \Illuminate\Support\Collection<int, Contract>
+     */
+    private function otherContracts(Contract $contract)
+    {
+        return Contract::query()
+            ->where('employee_id', $contract->employee_id)
+            ->when($contract->getKey(), fn ($q) => $q->whereKeyNot($contract->getKey()))
+            ->with([
+                'contractType',
+                'leaveBalances' => fn ($q) => $q->where('type_id', LeaveTypeCases::Annual),
+            ])
+            ->get()
+            ->reject(fn (Contract $c) => (int) $c->type === ContractTypeEnum::Draft)
+            ->values();
+    }
+
+    /** From the start to the earliest of notice, termination and end (R3); null without an end. */
+    private function servicePeriod(Contract $contract): ?ServicePeriod
+    {
+        $ends = array_filter([
+            $contract->getAttribute('leave_notice_at'),
+            $contract->terminated_at,
+            $contract->end_date,
+        ], fn ($end) => $end !== null && $end !== '');
+
+        if (! $contract->start_date || $ends === []) {
+            return null;
+        }
+
+        return ServicePeriod::until(Carbon::parse($contract->start_date), ...array_values($ends));
+    }
+
+    /** Days with no contract between the previous accrual end and the new start; 0 when they meet or overlap. */
+    private function gapDays(Contract $previous, Contract $new): int
+    {
+        $end = $this->servicePeriod($previous)->accrualEnd;
+        $start = CarbonImmutable::parse($new->start_date)->startOfDay();
+
+        return max(0, (int) round($end->diffInDays($start, false)) - 1);
+    }
+
+    private function sameYear(Contract $previous, Contract $new): bool
+    {
+        return $this->servicePeriod($previous)->accrualEnd->year === Carbon::parse($new->start_date)->year;
+    }
+
+    /**
+     * What is left of a contract's annual balance in days of its own working
+     * day: deserved + overtime_credit − used, never below zero (R9).
+     */
+    private function remainingDays(Contract $contract): float
+    {
+        $balance = $contract->relationLoaded('leaveBalances')
+            ? $contract->leaveBalances->firstWhere('type_id', LeaveTypeCases::Annual)
+            : $contract->leaveBalances()->where('type_id', LeaveTypeCases::Annual)->first();
+
+        $dailyHours = $contract->work_hour_per_day;
+
+        if (! $balance || $dailyHours < 1) {
+            return 0.0;
+        }
+
+        $hours = (float) $balance->deserved + (float) $balance->overtime_credit - (float) $balance->used;
+
+        return max(0.0, $hours / $dailyHours);
+    }
+
+    private function interruptionGapDays(): int
+    {
+        return (int) config('leave.annual.interruption_gap_days', 30);
     }
 
     /** ------------------------------------------------------------

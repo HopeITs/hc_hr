@@ -8,6 +8,8 @@ use App\Livewire\Forms\ContractForm;
 use App\Livewire\Forms\LeaveBalanceForm;
 use App\Models\Contract;
 use App\Services\EmployeeActivation;
+use App\Services\Leave\CarryOverChoice;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +62,7 @@ class ContractRenewModal extends Component
         $this->contractId = $contract->id;
         $this->submissionToken = (string) Str::uuid();
         [$this->form->start_date, $this->form->end_date] = $contract->renewalWindow();
+        $this->form->leave_carry_over = null;
         $this->markClean('contractRenewModal');
         $this->show = true;
     }
@@ -131,14 +134,17 @@ class ContractRenewModal extends Component
 
     public function render(): View
     {
+        // employee.media is eager-loaded so Employee::$avatar_url resolves
+        // from the loaded relation instead of firing its own query.
+        $contract = $this->contractId
+            ? Contract::query()
+                ->with(['employee.media', 'position', 'contractType'])
+                ->find($this->contractId)
+            : null;
+
         return view('livewire.contract.contract-renew-modal', [
-            // employee.media is eager-loaded so Employee::$avatar_url resolves
-            // from the loaded relation instead of firing its own query.
-            'contract' => $this->contractId
-                ? Contract::query()
-                    ->with(['employee.media', 'position', 'contractType'])
-                    ->find($this->contractId)
-                : null,
+            'contract' => $contract,
+            'carryQuestion' => $contract && $this->show ? $this->carryQuestionFor($contract) : null,
         ]);
     }
 
@@ -164,6 +170,27 @@ class ContractRenewModal extends Component
         $this->close();
     }
 
+    /**
+     * The carry/reset question for the period on screen (R10), or null. The
+     * source was authorized to this user when the dialog opened.
+     *
+     * @return array{gapDays: int, carryDays: float, previousId: int}|null
+     */
+    private function carryQuestionFor(Contract $source): ?array
+    {
+        $start = (string) $this->form->start_date;
+
+        if (! CarbonImmutable::canBeCreatedFromFormat($start, 'Y-m-d')) {
+            return null;
+        }
+
+        $probe = new Contract;
+        $probe->employee_id = $source->employee_id;
+        $probe->start_date = $start;
+
+        return app(CarryOverChoice::class)->question($probe);
+    }
+
     private function renewOnce(string $key): mixed
     {
         $source = $this->authorizedContract($this->contractId);
@@ -173,14 +200,21 @@ class ContractRenewModal extends Component
         }
 
         // Keep whatever period is on screen; everything else comes from source.
+        // So does the carry/reset answer (R10): the period can be moved here,
+        // and with it a gap that HR has to answer.
+        $carryOver = $this->form->leave_carry_over;
+
         $this->form->fillFromRenewal(
             $source,
             (string) $this->form->start_date,
             (string) $this->form->end_date,
         );
 
+        $this->form->leave_carry_over = $carryOver;
+
         $this->form->validateIdentity();
         $this->form->validateTerms();
+        $this->form->validateLeaveCarryOver();
         $this->form->validatePay();
 
         // The contract and its leave balances are one operation: a failure in
