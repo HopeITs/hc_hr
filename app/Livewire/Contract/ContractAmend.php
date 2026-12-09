@@ -130,6 +130,12 @@ class ContractAmend extends Component
         return null;
     }
 
+    /** An amendment never moves the dates or the employee, so the carry-over question never arises here. */
+    public function carryQuestion(array $payload): ?array
+    {
+        return null;
+    }
+
     public function render(): View
     {
         $category = $this->contract->contractType?->category ?? 'annual';

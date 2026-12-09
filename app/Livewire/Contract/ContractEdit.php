@@ -86,6 +86,7 @@ class ContractEdit extends Component
         try {
             $this->form->validateIdentity();
             $this->form->validateTerms();
+            $this->form->validateLeaveCarryOver();
             $this->form->validatePay();
         } catch (ValidationException $exception) {
             // Reopen the offending section before Livewire renders the errors.

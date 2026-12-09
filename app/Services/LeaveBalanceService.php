@@ -12,6 +12,7 @@ use App\Models\Contract;
 use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
+use App\Services\Leave\Concerns\TemporaryContinuity;
 use Carbon\Carbon;
 
 /**
@@ -23,6 +24,9 @@ use Carbon\Carbon;
  */
 class LeaveBalanceService
 {
+    // TEMPORARY (L4) until L2 brings continuityWith(); delete with the trait.
+    use TemporaryContinuity;
+
     /**
      * A new contract starting this soon after the previous one was ended early
      * continues it — the employee moved to another position rather than left.
