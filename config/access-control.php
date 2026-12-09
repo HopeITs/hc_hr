@@ -556,6 +556,7 @@ return [
             'locationOptions' => 'contracts.create',
             'employeeSearchOptions' => 'contracts.create',
             'leavePreview' => 'contracts.create',
+            'leavePreviewDetail' => 'contracts.create',
             'draftContractFor' => 'contracts.create',
         ],
         // The amendment page and the amendments card on a contract. Every one of
@@ -565,6 +566,7 @@ return [
         'contract.contract-amend' => [
             'submit' => 'contracts.amend',
             'leavePreview' => 'contracts.amend', // returns null, reads nothing
+            'leavePreviewDetail' => 'contracts.amend', // returns null, reads nothing
         ],
         'contract.contract-amendments' => [
             'askApprove' => 'contracts.amend',
@@ -578,6 +580,7 @@ return [
             'locationOptions' => 'contracts.update',
             'employeeSearchOptions' => 'contracts.update',
             'leavePreview' => 'contracts.update',
+            'leavePreviewDetail' => 'contracts.update',
         ],
         // A renewal creates a contract. The permission here is the coarse
         // gate; ContractRenewModal re-reads the contract and runs the `renew`

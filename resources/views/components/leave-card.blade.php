@@ -15,7 +15,12 @@
     @if($isAnnual)
         {{-- Phones: the details drop below the figure instead of being pushed off-screen (M1). --}}
         <div class="flex items-end sm:-mb-3 shrink-0 max-sm:w-full">
-            <span class="num text-[72px] sm:text-[125px] font-extrabold text-ink-2 leading-none">{{$remainingDays}}</span>
+            {{-- A 2027 figure keeps its fraction ("6.16"): at the full 125px it would crowd the words beside it. --}}
+            <span @class([
+                'num font-extrabold text-ink-2 leading-none',
+                'text-[72px] sm:text-[125px]' => mb_strlen((string) $remainingDays) <= 3,
+                'text-[56px] sm:text-[88px]' => mb_strlen((string) $remainingDays) > 3,
+            ])>{{$remainingDays}}</span>
             <span class="text-h2 text-ink-2 font-semibold mb-4">/{{$totalDays}}</span>
         </div>
 

@@ -18,7 +18,7 @@
             <p class="hc-nt-empty">{{ __('dashboard.leave-balance.none') }}</p>
         @else
             <div class="hc-balance-body">
-                <div class="hc-ring" role="img" aria-label="{{ trans_choice('dashboard.leave-balance.left-of', $balance['remaining'], ['count' => $balance['remaining'], 'total' => $balance['total']]) }}">
+                <div class="hc-ring" role="img" aria-label="{{ trans_choice('dashboard.leave-balance.left-of', $balance['choice'], ['count' => $balance['remaining'], 'total' => $balance['total']]) }}">
                     <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
                         <circle class="hc-ring-track" cx="60" cy="60" r="50" pathLength="100" />
                         @if ($balance['share'] > 0)
@@ -32,7 +32,7 @@
                 </div>
 
                 <div class="hc-balance-side">
-                    <p class="hc-balance-words text-small text-ink-2">{{ trans_choice('dashboard.leave-balance.days-left', $balance['remaining'], ['count' => $balance['remaining']]) }}</p>
+                    <p class="hc-balance-words text-small text-ink-2">{{ trans_choice('dashboard.leave-balance.days-left', $balance['choice'], ['count' => $balance['remaining']]) }}</p>
                     @if ($requestUrl)
                         <x-button size="sm" :href="$requestUrl" icon="plus">{{ __('dashboard.leave-balance.request') }}</x-button>
                     @endif

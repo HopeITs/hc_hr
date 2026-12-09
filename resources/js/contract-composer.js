@@ -369,6 +369,8 @@ document.addEventListener('alpine:init', () => {
         loading: false,
         submitting: false,
         leaveDays: null,
+        // Where a 2027 figure comes from (EntitlementNote); null otherwise.
+        leaveNote: null,
         serverErrors: {},
         requestSequence: 0,
         leaveTimer: null,
@@ -1945,18 +1947,22 @@ document.addEventListener('alpine:init', () => {
             if (!this.selected.employee || !this.startDate || !this.endDate
                 || Number(this.weeklyHours) < 1) {
                 this.leaveDays = null;
+                this.leaveNote = null;
 
                 return;
             }
 
             this.leaveTimer = setTimeout(async () => {
-                this.leaveDays = await this.$wire.leavePreview({
+                const preview = await this.$wire.leavePreviewDetail({
                     employeeId: this.selected.employee,
                     contractTypeId: this.selected.contractType,
                     startDate: this.startDate,
                     endDate: this.endDate,
                     weeklyHours: this.weeklyHours,
                 });
+
+                this.leaveDays = preview?.days ?? null;
+                this.leaveNote = preview?.note ?? null;
             }, 500);
         },
 

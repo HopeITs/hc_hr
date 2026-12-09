@@ -8,6 +8,7 @@ use App\Livewire\Forms\ContractForm;
 use App\Models\Contract;
 use App\Models\Employee;
 use App\Services\LeaveBalanceService;
+use App\Support\Leave\EntitlementNote;
 use Livewire\Attributes\Renderless;
 
 /**
@@ -33,6 +34,40 @@ trait DrivesContractComposer
      */
     #[Renderless]
     public function leavePreview(array $payload): ?float
+    {
+        $contract = $this->composerPreviewContract($payload);
+
+        return $contract ? app(LeaveBalanceService::class)->previewAnnual($contract) : null;
+    }
+
+    /**
+     * The same figure as leavePreview(), with the line that explains a 2027
+     * one ("18 months of service, tier 14 days until March, then 18"), worded
+     * from the calculator's own result. Contracts priced the old way get no
+     * line: their preview stays as it was (R15).
+     *
+     * @return array{days: ?float, note: ?string}
+     */
+    #[Renderless]
+    public function leavePreviewDetail(array $payload): array
+    {
+        // Through leavePreview(), so a screen that previews nothing (the
+        // amendment) explains nothing either.
+        $days = $this->leavePreview($payload);
+        $contract = $days === null ? null : $this->composerPreviewContract($payload);
+        $explained = $contract ? app(LeaveBalanceService::class)->explainAnnual($contract) : null;
+
+        return [
+            'days' => $days,
+            'note' => $explained ? EntitlementNote::for($explained['result'], $explained['carriedDays']) : null,
+        ];
+    }
+
+    /**
+     * The unsaved contract the preview prices, or null when the payload is
+     * incomplete or names an employee outside the caller's cities.
+     */
+    protected function composerPreviewContract(array $payload): ?Contract
     {
         $user = auth()->user();
 
@@ -75,7 +110,7 @@ trait DrivesContractComposer
             $contract->setAttribute('id', $existingId);
         }
 
-        return app(LeaveBalanceService::class)->previewAnnual($contract);
+        return $contract;
     }
 
     /**

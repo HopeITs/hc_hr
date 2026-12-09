@@ -13,6 +13,7 @@ use App\Models\Employee;
 use App\Models\LeaveBalance;
 use App\Models\LeaveType;
 use App\Services\Leave\AnnualEntitlementCalculator;
+use App\Services\Leave\EntitlementResult;
 use App\Services\Leave\ServicePeriod;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -268,6 +269,37 @@ class LeaveBalanceService
     }
 
     /**
+     * What the preview explains a 2027 figure with: the calculator's result for
+     * the contract's own months (service before it, the tier of each month)
+     * and the days carried over from the contract it continues (R9). Null for
+     * a contract priced the old way, or one that cannot be priced yet.
+     *
+     * @return array{result: EntitlementResult, carriedDays: float}|null
+     */
+    public function explainAnnual(Contract $contract): ?array
+    {
+        if (! $contract->employee_id || ! $contract->end_date || ! $this->usesNewRules($contract)) {
+            return null;
+        }
+
+        $own = $this->servicePeriod($contract);
+
+        if (! $own) {
+            return null;
+        }
+
+        $result = AnnualEntitlementCalculator::fromConfig()
+            ->price($this->allPeriods($contract, $own), $own, null, $this->annualTiers());
+
+        $previous = $this->carriedFrom($contract);
+
+        return [
+            'result' => $result,
+            'carriedDays' => $previous ? $this->remainingDays($previous) : 0.0,
+        ];
+    }
+
+    /**
      * Set an existing balance to a freshly priced figure, keeping the
      * conversion an amendment made to it (zero for a balance never converted).
      */
@@ -320,19 +352,9 @@ class LeaveBalanceService
             return 0.0;
         }
 
-        $tiers = AnnualLeaveRule::query()
-            ->pluck('days', 'years_of_volunteering')
-            ->mapWithKeys(fn ($days, $years) => [(int) $years => (int) $days])
-            ->all();
-
+        $tiers = $this->annualTiers();
         $calculator = AnnualEntitlementCalculator::fromConfig();
-
-        $all = $this->otherContracts($contract)
-            ->map(fn (Contract $c) => $this->servicePeriod($c))
-            ->filter()
-            ->values()
-            ->push($own)
-            ->all();
+        $all = $this->allPeriods($contract, $own);
 
         $previous = $this->carriedFrom($contract);
 
@@ -346,6 +368,31 @@ class LeaveBalanceService
         $withoutNew = $calculator->priceChain($all, $chain, null, $tiers)->days;
 
         return max(0.0, $this->remainingDays($previous) + $withNew - $withoutNew);
+    }
+
+    /** The tier table (R1), years of service => days. */
+    private function annualTiers(): array
+    {
+        return AnnualLeaveRule::query()
+            ->pluck('days', 'years_of_volunteering')
+            ->mapWithKeys(fn ($days, $years) => [(int) $years => (int) $days])
+            ->all();
+    }
+
+    /**
+     * Every period that counts in seniority: the employee's other contracts
+     * and this one (R2).
+     *
+     * @return list<ServicePeriod>
+     */
+    private function allPeriods(Contract $contract, ServicePeriod $own): array
+    {
+        return $this->otherContracts($contract)
+            ->map(fn (Contract $c) => $this->servicePeriod($c))
+            ->filter()
+            ->values()
+            ->push($own)
+            ->all();
     }
 
     /**

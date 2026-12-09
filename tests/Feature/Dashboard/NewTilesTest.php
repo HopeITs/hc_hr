@@ -258,8 +258,8 @@ class NewTilesTest extends TestCase
 
         $card = $this->as('lina', LeaveBalanceCard::class);
 
-        $this->assertSame($balance->int_remaining, $card->viewData('balance')['remaining']);
-        $this->assertSame($balance->int_total, $card->viewData('balance')['total']);
+        $this->assertSame((string) $balance->int_available, $card->viewData('balance')['remaining']);
+        $this->assertSame((string) $balance->int_total, $card->viewData('balance')['total']);
         $card->assertSeeHtml('hc-ring-arc')->assertSee('Request leave');
     }
 

@@ -32,7 +32,13 @@ class LeaveBalanceCard extends Component
         ]);
     }
 
-    /** @return array{remaining: int, total: int, share: float}|null */
+    /**
+     * The figures are strings: whole days before 2027, and from 2027 the
+     * balance as it is ("17½", LeaveBalance::available_days_figure). $choice
+     * picks the wording: a fraction reads as a plural ("17½ days left").
+     *
+     * @return array{remaining: string, total: string, choice: int, share: float}|null
+     */
     protected function annualBalance(): ?array
     {
         $balance = auth()->user()?->profile?->latestActiveContract()
@@ -48,8 +54,9 @@ class LeaveBalanceCard extends Component
         $deserved = (float) ($balance->deserved ?? 0);
 
         return [
-            'remaining' => $balance->int_available,
-            'total' => $balance->int_total,
+            'remaining' => $remaining = $balance->available_days_figure,
+            'total' => $balance->total_days_figure,
+            'choice' => ctype_digit($remaining) ? (int) $remaining : 11,
             'share' => $deserved > 0 ? max(0.0, min(1.0, $balance->availableHours() / $deserved)) : 0.0,
         ];
     }

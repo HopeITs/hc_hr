@@ -32,8 +32,8 @@ class MyLeavesCard extends Component
         $this->title = $leave->leaveType->name;
         $this->total = $leave->deserved_rounded;
         $this->remaining = $leave->available_rounded;
-        $this->totalDays = $leave->int_total;
-        $this->remainingDays = $leave->int_available;
+        $this->totalDays = $leave->total_days_figure;
+        $this->remainingDays = $leave->available_days_figure;
         $this->used = $leave->used_rounded;
         $this->pending = $leave->pending_rounded;
         $this->percentage = round($leave->used / $leave->deserved * 100);

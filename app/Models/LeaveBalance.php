@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\LeaveTypeCases;
 use App\Services\LeaveRequestPricing;
+use App\Support\Leave\DayFigure;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +37,10 @@ class LeaveBalance extends Model
 
     public function getDeservedFormattedAttribute(): string
     {
+        if ($this->usesNewRules()) {
+            return $this->exactLabel(($this->deserved ?? 0) + $this->creditHours());
+        }
+
         [$days, $remaining] = $this->splitIntoDays(($this->deserved ?? 0) + $this->creditHours());
 
         return $this->getFormattedLabel($days, $remaining);
@@ -43,6 +48,10 @@ class LeaveBalance extends Model
 
     public function getUsedFormattedAttribute(): string
     {
+        if ($this->usesNewRules()) {
+            return $this->exactLabel((float) ($this->used ?? 0));
+        }
+
         [$days, $remaining] = $this->splitIntoDays($this->used ?? 0);
 
         return $this->getFormattedLabel($days, $remaining);
@@ -141,6 +150,10 @@ class LeaveBalance extends Model
 
     public function getAvailableFormattedAttribute(): string
     {
+        if ($this->usesNewRules()) {
+            return $this->exactLabel($this->availableHours());
+        }
+
         [$days, $remaining] = $this->splitIntoDays(max(0, $this->availableHours()));
 
         return $this->getFormattedLabel($days, $remaining);
@@ -178,6 +191,12 @@ class LeaveBalance extends Model
 
     public function roundedLabel(float $hours): string
     {
+        // A 2027 balance is shown as it is: half days and parts of an hour
+        // are not rounded down to the half hour.
+        if ($this->usesNewRules()) {
+            return $this->exactLabel($hours);
+        }
+
         [$days, $rest] = $this->splitIntoDays($hours);
 
         return $this->roundedParts((int) $days, (float) $rest);
@@ -185,9 +204,47 @@ class LeaveBalance extends Model
 
     public function getRemainingAttribute(): string
     {
+        if ($this->usesNewRules()) {
+            return $this->exactLabel(($this->deserved ?? 0) + $this->creditHours() - ($this->used ?? 0));
+        }
+
         [$days, $remaining] = $this->splitIntoDays(($this->deserved ?? 0) + $this->creditHours() - ($this->used ?? 0));
 
         return $this->getFormattedLabel($days, $remaining);
+    }
+
+    /**
+     * The total as a day count for the big figures (the dashboard ring, "My
+     * leaves"): whole days before 2027, as they always were; from 2027 the
+     * figure as it is ("17½", R7).
+     */
+    public function getTotalDaysFigureAttribute(): string
+    {
+        return $this->usesNewRules()
+            ? $this->dayFigure(($this->deserved ?? 0) + $this->creditHours(), $this->int_total)
+            : (string) $this->int_total;
+    }
+
+    /** What may be taken today, as a day count; never below zero (R13). */
+    public function getAvailableDaysFigureAttribute(): string
+    {
+        return $this->usesNewRules()
+            ? $this->dayFigure($this->availableHours(), $this->int_available)
+            : (string) $this->int_available;
+    }
+
+    /**
+     * Whether the balance belongs to a contract priced by the 2027 rules
+     * (R15): those balances are kept to the half day, so they are shown to
+     * the half day and to the minute. Older ones keep the display they had.
+     */
+    public function usesNewRules(): bool
+    {
+        $start = $this->contract?->start_date;
+
+        return $start !== null
+            && Carbon::parse($start)->startOfDay()
+                ->gte(Carbon::parse(config('leave.annual.new_rules_from', '2027-01-01'))->startOfDay());
     }
 
     public function getFormattedLabel($days, $remaining): string
@@ -269,6 +326,35 @@ class LeaveBalance extends Model
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
+    }
+
+    /**
+     * A 2027 figure in words, never below zero (R13): "17½ days" when what is
+     * left over is exactly half a working day, otherwise days, hours and
+     * minutes as they are.
+     */
+    private function exactLabel(float $hours): string
+    {
+        [$days, $rest] = $this->splitIntoDays(max(0.0, $hours));
+        $dayLength = $this->workHoursPerDay();
+
+        if ($dayLength && $rest > 0 && abs($rest - $dayLength / 2) < 0.01) {
+            return trans_choice('leaves.balances.days-half', (int) $days, [
+                'count' => '<strong class="text-secondary-dark">'.DayFigure::format($days + 0.5).'</strong>',
+            ]);
+        }
+
+        return $this->getFormattedLabel($days, $rest);
+    }
+
+    /** Hours as a day figure ("17½"), or $fallback when the day length is unknown. */
+    private function dayFigure(float $hours, int $fallback): string
+    {
+        $dayLength = $this->workHoursPerDay();
+
+        return $dayLength
+            ? DayFigure::format(max(0.0, round($hours, 2)) / $dayLength)
+            : (string) $fallback;
     }
 
     /**
