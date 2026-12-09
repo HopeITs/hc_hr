@@ -37,6 +37,7 @@ use App\Models\User;
 use App\Models\Vacancy;
 use App\Notifications\NewEmployeeWelcome;
 use App\Notifications\RecruitmentCandidateHired;
+use App\Services\LeaveBalanceService;
 use App\Services\RecruitmentApplicationStatusService;
 use App\Services\RecruitmentHiringConversionService as Conversions;
 use App\Services\RecruitmentJobOfferService;
@@ -673,6 +674,36 @@ class RecruitmentHiringConversionTest extends TestCase
             ->assertSeeHtml('data-step="employee_existing"')
             ->assertDontSeeHtml('data-step="employee"')
             ->assertSeeHtml('data-step="announce"');
+    }
+
+    /** L4 (R10): linking someone whose contract this year ended over 30 days before asks HR to carry or reset. */
+    public function test_linking_after_a_long_break_this_year_needs_the_carry_over_choice(): void
+    {
+        [$application, $offer, $conversion] = $this->accepted(terms: ['startDate' => '2027-05-16', 'endDate' => '2027-12-31']);
+        $existing = $this->makeEmployee($this->homs, 'came.back', ['first_name_en' => 'Candidate', 'last_name_en' => 'One', 'personal_email' => $application->email_normalized]);
+        $previous = Contract::query()->create([
+            'employee_id' => $existing->id,
+            'position_id' => $offer->position_id,
+            'contract_type_id' => self::ANNUAL,
+            'type' => EmploymentType::FullTime,
+            'is_active' => false,
+            'start_date' => '2027-01-01',
+            'end_date' => '2027-03-31',
+            'weekly_hours' => 40,
+            'currency' => 1,
+            'salary_per' => 1,
+        ]);
+        app(LeaveBalanceService::class)->create($previous);
+        LeaveBalance::query()->where('contract_id', $previous->id)->where('type_id', LeaveTypeCases::Annual)->update(['deserved' => 40, 'used' => 0]);
+
+        $this->assertSame(45, $this->conversions()->carryQuestion($conversion, $existing->id)['gapDays']);
+
+        $link = ['mode' => Conversions::MODE_LINK, 'employeeId' => (string) $existing->id];
+        $this->assertValidationError(fn () => $this->hire($conversion, $link), 'leaveCarryOver', 'leave_carry_over_required');
+        $this->assertSame(1, Contract::query()->count());
+
+        $this->hire($conversion, $link + ['leaveCarryOver' => 'carry']);
+        $this->assertSame('carry', $conversion->fresh()->contract->leave_carry_over);
     }
 
     /** edge: HR confirms the same-name match is someone else, and a new employee is created. */

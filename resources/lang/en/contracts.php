@@ -71,7 +71,14 @@ return [
     ],
 
     // Validation attribute names for ContractForm.
+    'leave-carry-over' => [
+        'label' => 'Previous annual leave',
+        'gap' => 'This contract starts :gap days after the previous one ended. Choose what happens to the leave left from it.',
+        'carry' => 'Add the previous balance (:days days)',
+        'reset' => 'Start from zero',
+    ],
     'attributes' => [
+        'leave_carry_over' => 'previous annual leave',
         'employee_id' => 'employee',
         'position_id' => 'position',
         'contract_type_id' => 'contract type',

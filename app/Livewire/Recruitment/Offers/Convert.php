@@ -53,6 +53,9 @@ class Convert extends Component
 
     public string $sessionDuration = '';
 
+    /** R10: 'carry' | 'reset' when linking someone back after a long gap. */
+    public string $leaveCarryOver = '';
+
     /**
      * @var list<string> the electronics items IT will be asked for (a new
      *                   employee): the position's list, which HR may change
@@ -142,6 +145,7 @@ class Convert extends Component
                 'employee' => $this->employee,
                 'confirmNotDuplicate' => $this->confirmNotDuplicate,
                 'sessionDuration' => $this->sessionDuration,
+                'leaveCarryOver' => $this->leaveCarryOver,
                 // Linking keeps the position's list: whether a journey starts
                 // at all depends on the contracts the employee already has.
                 ...($this->mode === Conversions::MODE_CREATE ? ['electronics' => $this->electronics] : []),
@@ -225,6 +229,13 @@ class Convert extends Component
         ]);
         $offer = $conversion->jobOffer;
         $converted = $conversion->isConverted();
+        $matches = $converted ? collect() : $conversions->matches($conversion, $this->employee['nationalNumber'] ?? null);
+
+        // Asked only of an employee the candidate may be linked to: an id
+        // typed into the request learns nothing about anyone else's leave.
+        $linkable = $this->mode === Conversions::MODE_LINK && $matches->contains(
+            fn (array $match): bool => $match['kind'] === Conversions::MATCH_LINKABLE && (string) $match['employee']->getKey() === $this->employeeId,
+        );
 
         return view('livewire.recruitment.offers.convert', [
             'conversion' => $conversion,
@@ -233,7 +244,8 @@ class Convert extends Component
             'converted' => $converted,
             'canSeeSalary' => Gate::allows('viewSalary', $offer),
             'blockers' => $converted ? [] : $conversions->blockers($conversion),
-            'matches' => $converted ? collect() : $conversions->matches($conversion, $this->employee['nationalNumber'] ?? null),
+            'matches' => $matches,
+            'carryQuestion' => $linkable ? $conversions->carryQuestion($conversion, $this->employeeId) : null,
             'onboarding' => $converted ? app(OnboardingChecklist::class)->for($conversion, auth()->user()) : [],
             'canCreateLoginAccount' => $converted && $conversion->employee !== null
                 && (auth()->user()?->activeRoleIs('HR') ?? false) && Gate::allows('update', $conversion->employee),

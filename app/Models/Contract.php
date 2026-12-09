@@ -83,6 +83,7 @@ class Contract extends Model
         'auto_renew',
         'probation_days',
         'other_terms',
+        'leave_carry_over',
     ];
 
     protected $casts = [
@@ -660,6 +661,7 @@ class Contract extends Model
                 'work_days_en',
                 'work_days_ar',
                 'work_weekdays',
+                'leave_carry_over',
             ])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();

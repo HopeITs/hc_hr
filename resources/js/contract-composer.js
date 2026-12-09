@@ -273,6 +273,8 @@ document.addEventListener('alpine:init', () => {
         // ---- contract
         startDate: config.seed?.startDate ?? '',
         endDate: config.seed?.endDate ?? '',
+        // HR's answer after an interruption (R10): 'carry', 'reset' or ''.
+        leaveCarryOver: config.seed?.leaveCarryOver ?? '',
         type: str(config.seed?.type ?? '1'),
         place: str(config.seed?.place ?? '1'),
 
@@ -369,6 +371,10 @@ document.addEventListener('alpine:init', () => {
         loading: false,
         submitting: false,
         leaveDays: null,
+        // {gapDays, carryDays} when the contract follows a gap HR must
+        // answer; null hides the question.
+        carryQuestion: null,
+        carryTimer: null,
         serverErrors: {},
         requestSequence: 0,
         leaveTimer: null,
@@ -385,6 +391,7 @@ document.addEventListener('alpine:init', () => {
             this.$watch('selected.program', () => this.syncing || this.onProgramChange());
             this.$watch('selected.employee', () => this.syncing || this.onEmployeeChange());
             this.$watch('leaveInputs', () => this.scheduleLeavePreview());
+            this.$watch('carryInputs', () => this.scheduleCarryQuestion());
             this.$watch('dayPickMode', (mode) => this.onDayPickModeChange(mode));
             this.$watch('flexCustomOn', (on) => {
                 if (!on) {
@@ -410,6 +417,7 @@ document.addEventListener('alpine:init', () => {
             // entitlement input already complete, so the watcher above has
             // nothing to react to. Ask once, up front.
             this.scheduleLeavePreview();
+            this.scheduleCarryQuestion();
 
             // Kept so destroy() can remove it: this is a window listener, so
             // without cleanup every visit to the composer under wire:navigate
@@ -1932,7 +1940,34 @@ document.addEventListener('alpine:init', () => {
                 this.startDate,
                 this.endDate,
                 this.weeklyHours,
+                this.leaveCarryOver,
             ].join('|');
+        },
+
+        get carryInputs() {
+            return [this.selected.employee, this.startDate, this.endDate].join('|');
+        },
+
+        scheduleCarryQuestion() {
+            clearTimeout(this.carryTimer);
+
+            if (this.amending) {
+                return;
+            }
+
+            if (!this.selected.employee || !this.startDate) {
+                this.carryQuestion = null;
+
+                return;
+            }
+
+            this.carryTimer = setTimeout(async () => {
+                this.carryQuestion = await this.$wire.carryQuestion({
+                    employeeId: this.selected.employee,
+                    startDate: this.startDate,
+                    endDate: this.endDate,
+                });
+            }, 500);
         },
 
         scheduleLeavePreview() {
@@ -1956,6 +1991,7 @@ document.addEventListener('alpine:init', () => {
                     startDate: this.startDate,
                     endDate: this.endDate,
                     weeklyHours: this.weeklyHours,
+                    leaveCarryOver: this.carryQuestion ? this.leaveCarryOver : '',
                 });
             }, 500);
         },
@@ -1991,6 +2027,7 @@ document.addEventListener('alpine:init', () => {
                 place: this.place,
                 startDate: this.startDate,
                 endDate: this.endDate,
+                leaveCarryOver: this.leaveCarryOver,
                 scheduleMode: this.scheduleMode,
                 workHoursFrom: this.workHoursFrom,
                 workHoursTo: this.workHoursTo,

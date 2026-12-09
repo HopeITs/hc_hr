@@ -15,6 +15,7 @@ use App\Models\ContractType;
 use App\Models\Employee;
 use App\Models\Position;
 use App\Services\ContractWorkPatterns;
+use App\Services\Leave\CarryOverChoice;
 use App\Services\LeaveRequestPricing;
 use Carbon\Carbon;
 use Closure;
@@ -63,6 +64,13 @@ class ContractForm extends Form
     public ?string $reason_of_termination = null;
 
     public ?int $termination_reason_id = null;
+
+    /**
+     * HR's answer after an interruption of more than 30 days (R10): 'carry'
+     * or 'reset'. Asked only when CarryOverChoice::question() finds one, and
+     * stored as null otherwise.
+     */
+    public ?string $leave_carry_over = null;
 
     public int $weekly_hours = 40;
 
@@ -258,6 +266,8 @@ class ContractForm extends Form
         $this->terminated_at = null;
         $this->termination_reason_id = null;
         $this->reason_of_termination = null;
+        // The source's answer was about the gap before it, not this one.
+        $this->leave_carry_over = null;
 
         $this->start_date = $start;
         $this->end_date = $end;
@@ -284,6 +294,7 @@ class ContractForm extends Form
         $this->terminated_at = $contract->terminated_at?->toDateString();
         $this->termination_reason_id = $contract->termination_reason_id;
         $this->reason_of_termination = $contract->reason_of_termination;
+        $this->leave_carry_over = $contract->leave_carry_over;
         $this->weekly_hours = (int) $contract->weekly_hours;
 
         $this->pay_mode = (int) ($contract->pay_mode ?? PayMode::Fixed);
@@ -411,6 +422,34 @@ class ContractForm extends Form
         ]);
     }
 
+    /**
+     * The carry-over question is answered whenever it arises (R10). Kept apart
+     * from validateTerms(), which the amendment page also runs: an amendment
+     * changes hours and pay, never the gap before the contract.
+     */
+    public function validateLeaveCarryOver(): array
+    {
+        $asked = $this->leaveCarryOverQuestion() !== null;
+
+        return $this->validate([
+            'leave_carry_over' => [
+                Rule::requiredIf($asked),
+                'nullable',
+                Rule::in(CarryOverChoice::OPTIONS),
+            ],
+        ]);
+    }
+
+    /**
+     * The question for the contract this form describes, or null.
+     *
+     * @return array{gapDays: int, carryDays: float, previousId: int}|null
+     */
+    public function leaveCarryOverQuestion(): ?array
+    {
+        return app(CarryOverChoice::class)->question($this->carryOverProbe());
+    }
+
     public function validatePay(): array
     {
         if ($this->payIsHidden()) {
@@ -473,6 +512,7 @@ class ContractForm extends Form
     {
         $this->validateIdentity();
         $this->validateTerms();
+        $this->validateLeaveCarryOver();
         $this->validatePay();
 
         return DB::transaction(function () {
@@ -631,6 +671,21 @@ class ContractForm extends Form
         foreach ($values as $field => $value) {
             $this->{$field} = $value;
         }
+    }
+
+    /** An unsaved stand-in for the contract being composed, keyed like it. */
+    private function carryOverProbe(): Contract
+    {
+        $probe = new Contract;
+        $probe->employee_id = $this->employee_id;
+        $probe->start_date = $this->start_date;
+        $probe->end_date = $this->end_date;
+
+        if ($this->contract?->getKey()) {
+            $probe->setAttribute('id', $this->contract->getKey());
+        }
+
+        return $probe;
     }
 
     private function employeeIsCompleteRule(): Closure
@@ -816,6 +871,7 @@ class ContractForm extends Form
             'terminated_at' => $this->terminated_at ?? null,
             'termination_reason_id' => $this->termination_reason_id,
             'reason_of_termination' => $this->reason_of_termination ?? null,
+            'leave_carry_over' => app(CarryOverChoice::class)->normalize($this->carryOverProbe(), $this->leave_carry_over),
             'weekly_hours' => (int) $this->weekly_hours,
             'work_days_ar' => $this->work_days_ar,
             'work_days_en' => $this->work_days_en,

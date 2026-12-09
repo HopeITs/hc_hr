@@ -1299,6 +1299,7 @@ return [
             'already_on_position' => 'This employee already has an active contract on this position. That is a renewal (on the contract page), not a new hire.',
             'employee_out_of_scope' => 'This employee is outside the city you manage.',
             'session_duration_required' => 'The pay is per session: choose the session length.',
+            'leave_carry_over_required' => 'Choose whether the previous annual leave balance is added or the contract starts from zero.',
             'offer_not_accepted' => 'Only the accepted version of an accepted offer can be hired.',
             'vacancy_closed' => 'The vacancy has been closed. The seat must be reopened through a recruitment request.',
             'vacancy_full' => 'Every seat on the vacancy is already filled.',
